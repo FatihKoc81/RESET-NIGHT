@@ -49,6 +49,9 @@ func _input(event: InputEvent) -> void:
     elif event is InputEventScreenDrag and event.index == _look_touch:
         _rotate_camera(event.relative)
 
+## Kol düzeni (tüm kollar, device -1):
+## Sol çubuk yürü, L3 koş, sağ çubuk bak, X/LT vur, RT ateş, B doldur, RB molotof,
+## A ara, ▼ ilk yardım, ▲ fener, LB fener, Y çanta, START duraklat.
 func _install_gamepad_mappings() -> void:
     _bind_axis("move_left", JOY_AXIS_LEFT_X, -1.0)
     _bind_axis("move_right", JOY_AXIS_LEFT_X, 1.0)
@@ -59,17 +62,16 @@ func _install_gamepad_mappings() -> void:
     _bind_button("reload", JOY_BUTTON_B)
     _bind_button("toggle_inventory", JOY_BUTTON_Y)
     _bind_button("toggle_flashlight", JOY_BUTTON_LEFT_SHOULDER)
-    _bind_button("fire_shotgun", JOY_BUTTON_RIGHT_SHOULDER)
-    _bind_button("throw_molotov", JOY_BUTTON_RIGHT_STICK)
-    _bind_button("use_first_aid", JOY_BUTTON_LEFT_STICK)
+    _bind_button("toggle_flashlight", JOY_BUTTON_DPAD_UP)
+    _bind_button("throw_molotov", JOY_BUTTON_RIGHT_SHOULDER)
+    _bind_button("use_first_aid", JOY_BUTTON_DPAD_DOWN)
+    _bind_button("sprint", JOY_BUTTON_LEFT_STICK)
     _bind_button("pause_game", JOY_BUTTON_START)
-    _bind_button("toggle_map", JOY_BUTTON_BACK)
-    _bind_button("move_forward", JOY_BUTTON_DPAD_UP)
-    _bind_button("move_back", JOY_BUTTON_DPAD_DOWN)
-    _bind_button("move_left", JOY_BUTTON_DPAD_LEFT)
-    _bind_button("move_right", JOY_BUTTON_DPAD_RIGHT)
     _bind_axis("fire_shotgun", JOY_AXIS_TRIGGER_RIGHT, 1.0)
     _bind_axis("attack", JOY_AXIS_TRIGGER_LEFT, 1.0)
+    # Godot'nun varsayılan ui_accept/ui_cancel eylemlerinde kol yok: menüler için A/B ekle.
+    _bind_button("ui_accept", JOY_BUTTON_A)
+    _bind_button("ui_cancel", JOY_BUTTON_B)
 
 func _bind_button(action: String, button_index: int) -> void:
     if not InputMap.has_action(action):
@@ -78,6 +80,7 @@ func _bind_button(action: String, button_index: int) -> void:
         if existing is InputEventJoypadButton and existing.button_index == button_index:
             return
     var event := InputEventJoypadButton.new()
+    event.device = -1
     event.button_index = button_index
     InputMap.action_add_event(action, event)
 
@@ -88,6 +91,7 @@ func _bind_axis(action: String, axis_index: int, direction: float) -> void:
         if existing is InputEventJoypadMotion and existing.axis == axis_index and signf(existing.axis_value) == direction:
             return
     var event := InputEventJoypadMotion.new()
+    event.device = -1
     event.axis = axis_index
     event.axis_value = direction
     InputMap.action_add_event(action, event)
@@ -103,6 +107,8 @@ func _refresh_gamepad() -> void:
         print("RESET NIGHT gamepad connected: ", _last_gamepad_name)
 
 func is_sprint_requested() -> bool:
+    if InputMap.has_action("sprint") and Input.is_action_pressed("sprint"):
+        return true
     if _active_gamepad < 0:
         return false
     var stick := Vector2(

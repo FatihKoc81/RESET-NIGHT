@@ -4,7 +4,7 @@ const GAME_SCENE := "res://scenes/Main3D.tscn"
 const BUILDER = preload("res://scripts/ui_asset_builder.gd")
 const PORT := 2456
 const UPDATE_RELEASE_API := "https://api.github.com/repos/FatihKoc81/RESET-NIGHT/releases/tags/godot-android-latest"
-const CURRENT_VERSION_CODE := 25
+const CURRENT_VERSION_CODE := 26
 const UPDATE_FILE := "user://reset-night-update.apk"
 
 var _body: VBoxContainer
@@ -24,12 +24,15 @@ var _download_request: HTTPRequest
 var _update_button: Button
 var _update_asset_url := ""
 var _settings := ConfigFile.new()
+var _back_action := Callable()
 
 func _ready() -> void:
     # The whole app opens and stays in landscape, including the main menu.
     DisplayServer.screen_set_orientation(DisplayServer.SCREEN_LANDSCAPE)
     DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
     theme = BUILDER.new().setup_theme()
+    Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+    get_tree().paused = false
     _settings.load("user://settings.cfg")
     _selected_character = str(_settings.get_value("player", "character", "leader"))
     _selected_side = str(_settings.get_value("player", "side", "defense"))
@@ -67,6 +70,7 @@ func _build_shell() -> void:
     scroll.offset_right = -26
     scroll.offset_bottom = -16
     scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+    scroll.follow_focus = true
     add_child(scroll)
 
     _content = VBoxContainer.new()
@@ -176,6 +180,32 @@ func _clear_page() -> void:
     for child in _body.get_children():
         child.queue_free()
     _notice.text = ""
+    _back_action = Callable()
+    # Kol / klavye: her sayfada ilk düğme odak alır, B (ui_cancel) bir geri gider.
+    call_deferred("_focus_first")
+
+func _focus_first() -> void:
+    for child in _body.find_children("*", "Control", true, false):
+        var control := child as Control
+        if _is_freed_branch(control):
+            continue
+        if control.is_visible_in_tree() and control.focus_mode != Control.FOCUS_NONE and not (control is Label) and not (control is Container):
+            if control is BaseButton and (control as BaseButton).disabled:
+                continue
+            control.grab_focus()
+            return
+
+func _is_freed_branch(node: Node) -> bool:
+    while node != null and node != _body:
+        if node.is_queued_for_deletion():
+            return true
+        node = node.get_parent()
+    return false
+
+func _unhandled_input(event: InputEvent) -> void:
+    if event.is_action_pressed("ui_cancel") and _back_action.is_valid():
+        get_viewport().set_input_as_handled()
+        _back_action.call()
 
 func _add_button(caption: String, action: Callable, min_height: int = 54) -> Button:
     return _add_button_to(_body, caption, action, min_height)
@@ -214,6 +244,10 @@ func _show_home() -> void:
     _continue_button = _add_button_to(grid, "KAYITLI OYUNA DEVAM ET", _continue_game, 54)
     _continue_button.disabled = not FileAccess.file_exists("user://save_game.dat")
 
+    var records := ConfigFile.new()
+    records.load("user://records.cfg")
+    if bool(records.get_value("records", "chapter1_done", false)):
+        play_button.text = "OYNA  /  TARAFINI SEÇ   •   BÖLÜM 1 ✓"
     var exit_button := _add_button("ÇIKIŞ", _exit_game, 54)
     exit_button.add_theme_font_size_override("font_size", 17)
 
@@ -289,6 +323,7 @@ func _show_sides() -> void:
     _add_button("🛡  SAVUNMA\nGüvenli bölgeleri koru • Barikat kur • İnsan saldırganlara karşı koy", func(): _select_side("defense"), 88)
     _add_button("⚔  SALDIRI\nAcımasız insan çetesine katıl • Savunma hatlarını aş • Bölgeyi ele geçir", func(): _select_side("attack"), 88)
     _add_button("←  ANA MENÜ", _show_home, 46)
+    _back_action = _show_home
 
 func _select_side(value: String) -> void:
     _selected_side = value
@@ -304,10 +339,11 @@ func _show_modes() -> void:
     var side_title := "SAVUNMA TARAFI" if _selected_side == "defense" else "SALDIRI TARAFI"
     _add_page_title(side_title + " • OYUN MODLARI")
     _body.add_child(_label("Seçilen taraf: " + ("Savunma" if _selected_side == "defense" else "Saldırı"), 14, "#d4c4bd"))
-    _add_button("💀  SOLO\nTek kişilik oyun", _start_solo, 76)
+    _add_button("💀  SOLO  •  BÖLÜM 1: İLK GECE\nSandıkları bul • 3 dalgayı püskürt • Şafağa kadar dayan", _start_solo, 76)
     _add_button("👥  EKİP\n2–4 kişilik • Çevrimiçi / Yerel ağ", _show_coop, 76)
-    _add_button("📜  HİKÂYE & GÖREV\nŞehir görevleri ve bölge hedefleri", _start_story, 76)
+    _add_button("📜  HİKÂYE & GÖREV\nBölüm 1: İlk Gece  •  Bölüm 2 yakında", _start_story, 76)
     _add_button("←  TARAF SEÇİMİNE DÖN", _show_sides, 46)
+    _back_action = _show_sides
 
 func _start_solo() -> void:
     _start_map("solo")
@@ -344,6 +380,7 @@ func _show_coop() -> void:
     _add_button("OYUNU BAŞLAT (HOST)", _start_coop, 58)
     _add_button("LOBİDEN AYRIL", _leave_lobby, 46)
     _add_button("←  MODLARA DÖN", _show_modes, 46)
+    _back_action = _show_modes
     var manager := get_node_or_null("/root/NetworkManager")
     if is_instance_valid(manager):
         if not manager.lobby_status_changed.is_connected(_on_lobby_status_changed):
@@ -402,6 +439,7 @@ func _show_characters() -> void:
     _add_button("🪖  ÖNCÜ / TAKTİK EKİPMAN", func(): _select_character("vanguard"))
     _body.add_child(_label("Eşya ve envanter yönetimi oyun içinde açılır. Karakter görselleri çizgi roman shader stilindedir.", 13, "#c4b9b4"))
     _add_button("←  ANA MENÜ", _show_home, 46)
+    _back_action = _show_home
 
 func _select_character(value: String) -> void:
     _selected_character = value
@@ -435,6 +473,7 @@ func _show_settings() -> void:
     _add_page_title("UYGULAMA")
     _update_button = _add_button("⬇  GÜNCELLEMEYİ KONTROL ET", _check_for_updates, 72)
     _add_button("←  ANA MENÜ", _show_home, 64)
+    _back_action = _show_home
 
 func _set_master_volume(value: float) -> void:
     var bus := AudioServer.get_bus_index("Master")
@@ -455,6 +494,7 @@ func _show_leaderboard() -> void:
     _add_page_title("LİDERLİK TABLOSU")
     _body.add_child(_label("Çevrimiçi skor tablosu için sunucu/API henüz yapılandırılmadı. Bu ekran hazır; gerçek sıralama servisi bağlandığında skorlar burada gösterilecek.", 14, "#c4b9b4"))
     _add_button("←  ANA MENÜ", _show_home, 46)
+    _back_action = _show_home
 
 func _continue_game() -> void:
     _start_map("solo")

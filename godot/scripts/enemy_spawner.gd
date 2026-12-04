@@ -4,7 +4,7 @@ extends Node3D
 const ENEMY_SCENE := preload("res://scenes/enemies/Enemy.tscn")
 const MAP_LIMIT := 31.0
 @export var base_interval := 3.6
-@export var base_max := 8
+@export var base_max := 4
 var timer := 2.0
 var player: Node3D
 var _spawn_rng := RandomNumberGenerator.new()
@@ -19,12 +19,14 @@ func _process(delta: float) -> void:
     if is_instance_valid(director):
         if bool(director.finished):
             return
+        if director.has_method("allows_trickle") and not director.allows_trickle():
+            return
         intensity = float(director.get_intensity())
     timer -= delta
     if timer > 0.0:
         return
     timer = lerpf(base_interval, 0.9, intensity)
-    var max_now := base_max + int(round(intensity * 14.0))
+    var max_now := base_max + int(round(intensity * 6.0))
     if get_tree().get_nodes_in_group("enemies").size() >= max_now:
         return
     spawn_one(_pick_kind(intensity))
@@ -35,7 +37,9 @@ func spawn_wave(count: int) -> void:
     if is_instance_valid(director):
         intensity = float(director.get_intensity())
     for i in range(count):
-        spawn_one(_pick_kind(intensity + 0.15))
+        var enemy := spawn_one(_pick_kind(intensity + 0.15))
+        if enemy != null:
+            enemy.hunting = true
 
 func _pick_kind(intensity: float) -> String:
     var roll := _spawn_rng.randf()
@@ -45,13 +49,13 @@ func _pick_kind(intensity: float) -> String:
         return "runner"
     return "walker"
 
-func spawn_one(kind: String) -> void:
+func spawn_one(kind: String) -> Node:
     if not is_instance_valid(player):
         player = get_tree().get_first_node_in_group("player")
-        return
+        return null
     var spawn_position := _find_spawn_position()
     if spawn_position == Vector3.INF:
-        return
+        return null
     var enemy := ENEMY_SCENE.instantiate()
     enemy.kind = kind
     var session_manager := get_node_or_null("/root/NetworkManager")
@@ -63,9 +67,10 @@ func spawn_one(kind: String) -> void:
     if scene_root == null:
         push_warning("EnemySpawner: düşman için sahne kökü bulunamadı")
         enemy.queue_free()
-        return
+        return null
     scene_root.add_child(enemy)
     enemy.global_position = spawn_position
+    return enemy
 
 func _find_spawn_position() -> Vector3:
     if not is_instance_valid(player):

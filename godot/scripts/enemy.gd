@@ -23,6 +23,8 @@ var wander_timer := 0.0
 var pending_hit := -1.0
 var knock := Vector3.ZERO
 var dead := false
+## Dalga düşmanı: oyuncunun yerini bilir ve doğrudan üstüne gelir.
+var hunting := false
 
 func _ready() -> void:
     add_to_group("enemies")
@@ -78,7 +80,7 @@ func _physics_process(delta: float) -> void:
         var detection_range := base_detection_range
         if target.get("flashlight_on"):
             detection_range *= 1.7
-        var aware := (distance <= detection_range and _has_line_of_sight()) or distance <= hearing_range
+        var aware := hunting or (distance <= detection_range and _has_line_of_sight()) or distance <= hearing_range
         if aware and distance > 0.01:
             var direction := offset / distance
             rotation.y = atan2(-direction.x, -direction.z)

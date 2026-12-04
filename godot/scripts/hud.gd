@@ -17,6 +17,10 @@ var sensitivity_slider: HSlider
 var broadcast_label: Label
 var _last_inventory_text := ""
 var _last_ammo_text := ""
+var resume_button: Button
+var _inventory_paused := false
+var _touch_buttons: Array[Button] = []
+var _pad_check := 0.0
 
 func _ready() -> void:
     add_to_group("hud")
@@ -57,6 +61,12 @@ func _ready() -> void:
     _build_pause_controls(root)
     root.resized.connect(_layout_hud.bind(root))
     _layout_hud(root)
+    # Oyun sırasında kol tuşları (A = ara) dokunmatik düğmeleri tetiklemesin:
+    # yalnız duraklatma ve çanta açıkken odak alınır.
+    _disable_focus(root)
+    for button in pause_panel.find_children("*", "Button", true, false):
+        (button as Button).focus_mode = Control.FOCUS_ALL
+    _update_touch_visibility()
 
 func _layout_hud(root: Control) -> void:
     var view := root.size
@@ -225,6 +235,20 @@ func _toggle_inventory() -> void:
             settings_panel.visible = false
         inventory_panel.move_to_front()
         _refresh_inventory()
+        if has_gamepad():
+            # Kolla çanta: oyun durur, üretim düğmeleri D-pad/çubuk + A ile seçilir.
+            _inventory_paused = true
+            get_tree().paused = true
+            var craft := inventory_panel.find_children("*", "Button", true, false)
+            for button in craft:
+                (button as Button).focus_mode = Control.FOCUS_ALL
+            if not craft.is_empty():
+                (craft[0] as Button).grab_focus()
+    elif _inventory_paused:
+        _inventory_paused = false
+        for button in inventory_panel.find_children("*", "Button", true, false):
+            (button as Button).focus_mode = Control.FOCUS_NONE
+        get_tree().paused = false
 
 func _refresh_inventory() -> void:
     if not is_instance_valid(inventory_label) or not is_instance_valid(player):
@@ -261,6 +285,7 @@ func _make_action(parent: Control, title: String, offset: Vector2, method_name: 
     button.add_theme_color_override("font_color", Color.WHITE)
     button.pressed.connect(_call_player.bind(method_name))
     parent.add_child(button)
+    _touch_buttons.append(button)
 
 func _call_player(method_name: String) -> void:
     if is_instance_valid(player) and player.has_method(method_name):
@@ -286,10 +311,46 @@ func _notification(what: int) -> void:
             inventory_panel.visible = false
             get_viewport().set_input_as_handled()
 
-func _process(_delta: float) -> void:
+func _disable_focus(node: Node) -> void:
+    for child in node.get_children():
+        if child is Control:
+            (child as Control).focus_mode = Control.FOCUS_NONE
+        _disable_focus(child)
+
+func has_gamepad() -> bool:
+    var manager := get_node_or_null("/root/MobileInputManager")
+    return is_instance_valid(manager) and manager.has_method("has_gamepad") and manager.has_gamepad()
+
+## Kol bağlıyken telefondaki dokunmatik düğmeler ve joystick gizlenir.
+func _update_touch_visibility() -> void:
+    var show_touch := not has_gamepad()
+    for button in _touch_buttons:
+        if is_instance_valid(button):
+            button.visible = show_touch
+    var joystick := get_node_or_null("MobileControls") as CanvasItem
+    if joystick != null:
+        joystick.visible = show_touch
+
+func _process(delta: float) -> void:
+    _pad_check -= delta
+    if _pad_check <= 0.0:
+        _pad_check = 0.5
+        _update_touch_visibility()
+    var director := get_tree().get_first_node_in_group("director")
+    var ended := is_instance_valid(director) and bool(director.get("finished"))
+    if ended:
+        return
     if Input.is_action_just_pressed("pause_game"):
-        toggle_pause()
-    if Input.is_action_just_pressed("toggle_inventory") and is_instance_valid(inventory_panel):
+        if _inventory_paused:
+            _toggle_inventory()
+        else:
+            toggle_pause()
+    elif Input.is_action_just_pressed("ui_cancel"):
+        if is_instance_valid(pause_panel) and pause_panel.visible:
+            toggle_pause()
+        elif _inventory_paused:
+            _toggle_inventory()
+    if Input.is_action_just_pressed("toggle_inventory") and is_instance_valid(inventory_panel) and not (is_instance_valid(pause_panel) and pause_panel.visible):
         _toggle_inventory()
     if is_instance_valid(inventory_panel) and inventory_panel.visible:
         _refresh_inventory()
@@ -343,6 +404,7 @@ func _build_pause_controls(root: Control) -> void:
     column.add_child(heading)
 
     var resume := Button.new()
+    resume_button = resume
     resume.text = "OYUNA DEVAM ET"
     resume.custom_minimum_size.y = 54
     resume.pressed.connect(toggle_pause)
@@ -354,6 +416,13 @@ func _build_pause_controls(root: Control) -> void:
     menu.pressed.connect(_return_to_menu)
     column.add_child(menu)
 
+    var help := Label.new()
+    help.text = "KOL\nSol çubuk: yürü  •  L3: koş  •  Sağ çubuk: bak\nX / LT: sopa  •  RT: pompalı  •  B: doldur\nRB: molotof  •  A: sandık ara  •  Y: çanta\n▼: ilk yardım  •  ▲ / LB: fener  •  START: duraklat"
+    help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    help.add_theme_font_size_override("font_size", 13)
+    help.add_theme_color_override("font_color", Color(0.85, 0.8, 0.74))
+    column.add_child(help)
+
 func toggle_pause() -> void:
     if not is_instance_valid(pause_panel):
         return
@@ -362,8 +431,14 @@ func toggle_pause() -> void:
     get_tree().paused = opening
     if opening:
         pause_panel.move_to_front()
+        Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+        if is_instance_valid(resume_button):
+            resume_button.grab_focus()
     else:
         Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+        var focused := get_viewport().gui_get_focus_owner()
+        if focused != null:
+            focused.release_focus()
 
 func _return_to_menu() -> void:
     get_tree().paused = false

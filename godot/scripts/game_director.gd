@@ -7,20 +7,31 @@ const SUPPLY_CACHE_REWARD := 750
 const SAVE_PATH := "user://save_game.dat"
 const RECORD_PATH := "user://records.cfg"
 const MENU_SCENE := "res://scenes/ui/MainMenu3D.tscn"
-const WAVES := [
-    {"at": 0.20, "count": 5, "text": "İLK DALGA — MASKELİLER GELİYOR!"},
-    {"at": 0.45, "count": 8, "text": "SİRENLER ÇALIYOR — DALGA YAKLAŞIYOR!"},
-    {"at": 0.70, "count": 11, "text": "ÜÇÜNCÜ DALGA — SAVUN KENDİNİ!"},
-    {"at": 0.90, "count": 14, "text": "SON DALGA — ŞAFAĞA AZ KALDI!"}
-]
+## BÖLÜM 1 — İLK GECE: sandıklar → 3 insan saldırgan dalgası → tahliye noktasında dayan.
+const CHAPTER_TITLE := "BÖLÜM 1 — İLK GECE"
+const WAVE_COUNTS := [5, 7, 9]
+const WAVE_BREAK := 7.0
+const EXTRACT_POS := Vector3(-29.0, 0.0, -3.0)
+const EXTRACT_RADIUS := 4.0
+const EXTRACT_HOLD := 25.0
+const FINAL_RUSH := 6
+enum Stage { CACHES, WAVES, EXTRACT, DONE }
 
 var time_left := NIGHT_LENGTH
+var elapsed := 0.0
 var finished := false
+var won := false
+var stage := Stage.CACHES
+var wave := 0
+var wave_active := false
+var wave_break := 0.0
+var hold_left := EXTRACT_HOLD
+var rush_sent := false
+var player_side := "defense"
 var kills := 0
 var score := 0
 var caches_found := 0
 var _objective_refresh := 0.0
-var _wave_index := 0
 var _flash_alpha := 0.0
 var _phase_timer := 0.0
 var _layer: CanvasLayer
@@ -32,19 +43,57 @@ var _flash: ColorRect
 var _end_root: Control
 var _end_title: Label
 var _end_text: Label
+var _restart_button: Button
 var _fog_env: Environment
+var _beacons := {}
+var _extract_beacon: Node3D
 
 func _ready() -> void:
     add_to_group("director")
+    var manager := get_node_or_null("/root/NetworkManager")
+    if is_instance_valid(manager):
+        player_side = str(manager.player_side)
     _build_ui()
     var world := get_tree().root.find_child("WorldEnvironment", true, false)
     if world is WorldEnvironment:
         _fog_env = (world as WorldEnvironment).environment
-    _show_phase("ARINMA BAŞLADI — MAHALLEYİ SAVUN, ŞAFAĞI GÖR", 4.5)
+    call_deferred("_place_beacons")
+    var intro := CHAPTER_TITLE + "\n" + ("Erzak sandıklarını bul, dalgaları püskürt, tahliye noktasına ulaş." if _defense() else "Savunmanın sandıklarını yağmala, karşı saldırıyı kır, kontrol noktasını tut.")
+    var mobile_input := get_node_or_null("/root/MobileInputManager")
+    if is_instance_valid(mobile_input) and mobile_input.has_method("has_gamepad") and mobile_input.has_gamepad():
+        intro += "\nKOL: Sol çubuk yürü (L3 koş) • Sağ çubuk bak • X/LT vur • RT ateş • B doldur • RB molotof • A ara • ▼ ilk yardım • ▲ fener • Y çanta • START durdur"
+    _show_phase(intro, 7.0)
     _update_objective()
 
+func _defense() -> bool:
+    return player_side != "attack"
+
 func get_intensity() -> float:
-    return clampf(1.0 - time_left / NIGHT_LENGTH, 0.0, 1.0)
+    match stage:
+        Stage.CACHES:
+            return 0.08 * caches_found
+        Stage.WAVES:
+            return 0.3 + 0.18 * wave
+        _:
+            return 0.9
+
+func allows_trickle() -> bool:
+    return stage == Stage.CACHES or (stage == Stage.WAVES and not wave_active)
+
+func get_objective_position() -> Vector3:
+    var player := get_tree().get_first_node_in_group("player") as Node3D
+    if stage == Stage.CACHES:
+        var best := Vector3.INF
+        for container in get_tree().get_nodes_in_group("loot_containers"):
+            if not is_instance_valid(container) or bool(container.get("searched")):
+                continue
+            var pos: Vector3 = container.global_position
+            if best == Vector3.INF or (player != null and player.global_position.distance_to(pos) < player.global_position.distance_to(best)):
+                best = pos
+        return best
+    if stage == Stage.EXTRACT:
+        return EXTRACT_POS
+    return Vector3.INF
 
 func register_kill(points: int) -> void:
     kills += 1
@@ -57,32 +106,78 @@ func player_died() -> void:
     _end(false)
 
 func _process(delta: float) -> void:
+    tick(delta)
+
+## Bölüm mantığı; doğrulama betiği de doğrudan çağırır.
+func tick(delta: float) -> void:
     if finished:
         return
-    time_left = maxf(0.0, time_left - delta)
+    elapsed += delta
+    time_left = maxf(1.0, NIGHT_LENGTH - elapsed)
     _objective_refresh -= delta
     if _objective_refresh <= 0.0:
-        _objective_refresh = 0.35
+        _objective_refresh = 0.25
         _update_objective()
-    var secs := int(ceil(time_left))
-    _timer_label.text = "ŞAFAĞA  %02d:%02d" % [floori(secs / 60.0), secs % 60]
-    _stats_label.text = "ÖLDÜRÜLEN %d     SKOR %d" % [kills, score]
+    match stage:
+        Stage.CACHES:
+            if caches_found >= SUPPLY_CACHE_GOAL:
+                score += SUPPLY_CACHE_REWARD
+                stage = Stage.WAVES
+                wave_break = 4.0
+                _show_phase("SANDIKLAR TAMAM — " + ("SALDIRGANLAR GELİYOR!" if _defense() else "SAVUNMA KARŞI SALDIRIYA GEÇİYOR!"), 4.0)
+        Stage.WAVES:
+            if wave_active:
+                if _wave_alive() == 0:
+                    wave_active = false
+                    score += 400 * wave
+                    if wave >= WAVE_COUNTS.size():
+                        stage = Stage.EXTRACT
+                        _show_extract_beacon()
+                        _show_phase("DALGALAR PÜSKÜRTÜLDÜ — " + ("TAHLİYE NOKTASINA KOŞ!" if _defense() else "KONTROL NOKTASINI ELE GEÇİR!"), 4.5)
+                    else:
+                        wave_break = WAVE_BREAK
+                        _show_phase("DALGA %d TEMİZLENDİ — NEFES AL, MALZEME TOPLA" % wave, 3.5)
+            else:
+                wave_break -= delta
+                if wave_break <= 0.0:
+                    wave += 1
+                    wave_active = true
+                    _show_phase("DALGA %d / %d — %s" % [wave, WAVE_COUNTS.size(), "MASKELİ ÇETE GELİYOR!" if _defense() else "MİLİSLER GELİYOR!"], 3.5)
+                    _spawn_wave(int(WAVE_COUNTS[wave - 1]))
+        Stage.EXTRACT:
+            var player := get_tree().get_first_node_in_group("player") as Node3D
+            if player != null:
+                var flat := player.global_position - EXTRACT_POS
+                flat.y = 0.0
+                if flat.length() <= EXTRACT_RADIUS:
+                    if not rush_sent:
+                        rush_sent = true
+                        _show_phase("ŞAFAĞA KADAR DAYAN! SON SALDIRI!", 3.5)
+                        _spawn_wave(FINAL_RUSH)
+                    hold_left = maxf(0.0, hold_left - delta)
+                    if hold_left <= 0.0:
+                        stage = Stage.DONE
+                        _end(true)
+                        return
+    var secs := int(ceil(hold_left)) if stage == Stage.EXTRACT else int(elapsed)
+    if is_instance_valid(_timer_label):
+        _timer_label.text = ("ŞAFAĞA  %02d" % secs) if stage == Stage.EXTRACT else ("GECE  %02d:%02d" % [floori(secs / 60.0), secs % 60])
+        _stats_label.text = "ÖLDÜRÜLEN %d     SKOR %d" % [kills, score]
     if _flash_alpha > 0.0:
         _flash_alpha = maxf(0.0, _flash_alpha - delta * 0.9)
         _flash.color = Color(0.7, 0.0, 0.02, _flash_alpha)
     if _phase_timer > 0.0:
         _phase_timer -= delta
         _phase_label.modulate.a = clampf(_phase_timer, 0.0, 1.0)
-    if _wave_index < WAVES.size() and get_intensity() >= float(WAVES[_wave_index]["at"]):
-        var wave: Dictionary = WAVES[_wave_index]
-        _wave_index += 1
-        _show_phase(str(wave["text"]), 4.0)
-        _spawn_wave(int(wave["count"]))
     if _fog_env != null:
-        var t := get_intensity()
-        _fog_env.fog_light_color = Color(0.13, 0.15, 0.20).lerp(Color(0.26, 0.07, 0.08), t)
-    if time_left <= 0.0:
-        _end(true)
+        _fog_env.fog_light_color = Color(0.13, 0.15, 0.20).lerp(Color(0.26, 0.07, 0.08), get_intensity())
+
+func _wave_alive() -> int:
+    var alive := 0
+    for enemy in get_tree().get_nodes_in_group("enemies"):
+        if is_instance_valid(enemy) and bool(enemy.get("hunting")):
+            alive += 1
+    return alive
 
 func _spawn_wave(count: int) -> void:
     var scene := get_tree().current_scene
@@ -101,9 +196,92 @@ func _update_objective() -> void:
         total += 1
         if bool(container.get("searched")):
             found += 1
+            if _beacons.has(container):
+                var beacon: Node3D = _beacons[container]
+                if is_instance_valid(beacon):
+                    beacon.queue_free()
+                _beacons.erase(container)
     caches_found = found
-    if is_instance_valid(_objective_label):
-        _objective_label.text = "GÖREV: HAYATTA KAL  •  MALZEME SANDIKLARI %d/%d" % [found, mini(SUPPLY_CACHE_GOAL, total)]
+    if not is_instance_valid(_objective_label):
+        return
+    var text := ""
+    match stage:
+        Stage.CACHES:
+            text = "GÖREV 1/3: %s  %d/%d" % ["ERZAK SANDIKLARINI ARA" if _defense() else "SANDIKLARI YAĞMALA", found, mini(SUPPLY_CACHE_GOAL, total)]
+        Stage.WAVES:
+            text = "GÖREV 2/3: %s  •  DALGA %d/%d" % ["SALDIRGANLARI PÜSKÜRT" if _defense() else "KARŞI SALDIRIYI KIR", wave, WAVE_COUNTS.size()]
+            if wave_active:
+                text += "  •  KALAN %d" % _wave_alive()
+        Stage.EXTRACT:
+            text = "GÖREV 3/3: %s" % ("TAHLİYE NOKTASINDA DAYAN" if _defense() else "KONTROL NOKTASINI TUT")
+        _:
+            text = CHAPTER_TITLE + " TAMAMLANDI"
+    var target := get_objective_position()
+    var player := get_tree().get_first_node_in_group("player") as Node3D
+    if target != Vector3.INF and player != null:
+        var rel := target - player.global_position
+        rel.y = 0.0
+        var local := player.global_transform.basis.inverse() * rel
+        var side := "ÖNÜNDE"
+        if absf(local.x) > absf(local.z):
+            side = "SAĞINDA" if local.x > 0.0 else "SOLUNDA"
+        elif local.z > 0.0:
+            side = "ARKANDA"
+        text += "  •  %d m %s" % [int(rel.length()), side]
+    _objective_label.text = text
+
+func _place_beacons() -> void:
+    for container in get_tree().get_nodes_in_group("loot_containers"):
+        if is_instance_valid(container) and not bool(container.get("searched")):
+            var beacon := _make_beacon(Color(1.0, 0.72, 0.25))
+            container.add_child(beacon)
+            _beacons[container] = beacon
+
+func _show_extract_beacon() -> void:
+    var scene := get_tree().current_scene
+    if scene == null or is_instance_valid(_extract_beacon):
+        return
+    _extract_beacon = _make_beacon(Color(0.35, 1.0, 0.5))
+    scene.add_child(_extract_beacon)
+    _extract_beacon.global_position = EXTRACT_POS
+    var ring := MeshInstance3D.new()
+    var disc := CylinderMesh.new()
+    disc.top_radius = EXTRACT_RADIUS
+    disc.bottom_radius = EXTRACT_RADIUS
+    disc.height = 0.04
+    ring.mesh = disc
+    ring.position.y = 0.26
+    var mat := StandardMaterial3D.new()
+    mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+    mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+    mat.albedo_color = Color(0.35, 1.0, 0.5, 0.22)
+    ring.material_override = mat
+    _extract_beacon.add_child(ring)
+
+func _make_beacon(color: Color) -> Node3D:
+    var root := Node3D.new()
+    root.name = "ObjectiveBeacon"
+    var beam := MeshInstance3D.new()
+    var mesh := CylinderMesh.new()
+    mesh.top_radius = 0.12
+    mesh.bottom_radius = 0.22
+    mesh.height = 14.0
+    beam.mesh = mesh
+    beam.position.y = 7.0
+    beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    var mat := StandardMaterial3D.new()
+    mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+    mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+    mat.albedo_color = Color(color.r, color.g, color.b, 0.35)
+    beam.material_override = mat
+    root.add_child(beam)
+    var light := OmniLight3D.new()
+    light.light_color = color
+    light.light_energy = 1.6
+    light.omni_range = 5.0
+    light.position.y = 1.2
+    root.add_child(light)
+    return root
 
 func _show_phase(text: String, seconds: float) -> void:
     if _phase_label == null:
@@ -112,19 +290,22 @@ func _show_phase(text: String, seconds: float) -> void:
     _phase_timer = seconds
     _phase_label.modulate.a = 1.0
 
-func _end(won: bool) -> void:
+func _end(victory: bool) -> void:
     if finished:
         return
     finished = true
+    won = victory
     Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-    var survived := int(NIGHT_LENGTH - time_left)
-    var cache_bonus := SUPPLY_CACHE_REWARD if won and caches_found >= SUPPLY_CACHE_GOAL else 0
-    var final_score := score + (1500 if won else 0) + cache_bonus
-    var best := _save_record(final_score)
-    _end_title.text = "ŞAFAK DOĞDU — HAYATTA KALDIN" if won else "ARINMA SENİ ALDI"
-    _end_title.add_theme_color_override("font_color", Color("#7fd18b") if won else Color("#ff5b55"))
-    _end_text.text = "Dayanılan süre: %02d:%02d\nÖldürülen: %d\nMalzeme sandıkları: %d/%d\nGörev ödülü: %d\nSkor: %d\nREKOR: %d" % [floori(survived / 60.0), survived % 60, kills, caches_found, SUPPLY_CACHE_GOAL, cache_bonus, final_score, best]
+    var survived := int(elapsed)
+    var final_score := score + (1500 if victory else 0)
+    var best := _save_record(final_score, victory)
+    _end_title.text = (CHAPTER_TITLE + " TAMAMLANDI\nŞAFAK DOĞDU") if victory else "ARINMA SENİ ALDI"
+    _end_title.add_theme_color_override("font_color", Color("#7fd18b") if victory else Color("#ff5b55"))
+    _end_text.text = "Süre: %02d:%02d\nÖldürülen: %d\nSandıklar: %d/%d  •  Dalga: %d/%d\nSkor: %d\nREKOR: %d%s" % [floori(survived / 60.0), survived % 60, kills, caches_found, SUPPLY_CACHE_GOAL, wave, WAVE_COUNTS.size(), final_score, best, "\n\nBölüm 2 yakında." if victory else ""]
     _end_root.visible = true
+    if is_instance_valid(_restart_button):
+        _restart_button.text = "TEKRAR OYNA" if victory else "TEKRAR DENE"
+        _restart_button.call_deferred("grab_focus")
     var saver := get_node_or_null("/root/SaveManager")
     if is_instance_valid(saver):
         saver.set("_busy", true)
@@ -132,14 +313,16 @@ func _end(won: bool) -> void:
         DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH))
     get_tree().paused = true
 
-func _save_record(final_score: int) -> int:
+func _save_record(final_score: int, victory: bool) -> int:
     var config := ConfigFile.new()
     config.load(RECORD_PATH)
     var best := int(config.get_value("records", "best_score", 0))
     if final_score > best:
         best = final_score
         config.set_value("records", "best_score", best)
-        config.save(RECORD_PATH)
+    if victory:
+        config.set_value("records", "chapter1_done", true)
+    config.save(RECORD_PATH)
     return best
 
 func _release_save_lock() -> void:
@@ -184,7 +367,7 @@ func _build_ui() -> void:
     _timer_label.offset_right = 170.0
     _timer_label.offset_top = 62.0
     _timer_label.offset_bottom = 98.0
-    _timer_label.text = "ŞAFAĞA  07:00"
+    _timer_label.text = "GECE  00:00"
 
     _stats_label = _make_label(root, 15, Color("#e8dccf"))
     _stats_label.anchor_left = 0.5
@@ -197,8 +380,8 @@ func _build_ui() -> void:
     _objective_label = _make_label(root, 14, Color("#e8dccf"))
     _objective_label.anchor_left = 0.5
     _objective_label.anchor_right = 0.5
-    _objective_label.offset_left = -230.0
-    _objective_label.offset_right = 230.0
+    _objective_label.offset_left = -330.0
+    _objective_label.offset_right = 330.0
     _objective_label.offset_top = 126.0
     _objective_label.offset_bottom = 151.0
     _phase_label = _make_label(root, 30, Color("#ff5b55"))
@@ -278,7 +461,8 @@ func _build_end_screen(root: Control) -> void:
     _end_text.add_theme_font_size_override("font_size", 19)
     _end_text.add_theme_color_override("font_color", Color("#e8dccf"))
     column.add_child(_end_text)
-    column.add_child(_make_button("TEKRAR DENE", _restart))
+    _restart_button = _make_button("TEKRAR DENE", _restart)
+    column.add_child(_restart_button)
     column.add_child(_make_button("ANA MENÜ", _to_menu))
 
 func _make_button(caption: String, action: Callable) -> Button:

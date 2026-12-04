@@ -15,6 +15,7 @@ func _initialize() -> void:
 
 func _validate() -> void:
     var failures: Array[String] = []
+    await _validate_menu_gamepad(failures)
     for path in SCENES:
         var packed := ResourceLoader.load(path) as PackedScene
         if packed == null:
@@ -119,6 +120,10 @@ func _validate() -> void:
                         enemy.queue_free()
                     await physics_frame
 
+            if is_instance_valid(director) and is_instance_valid(player) and is_instance_valid(spawner):
+                await _validate_chapter(failures, director, player)
+                await _validate_gamepad_play(failures, player, hud, director)
+
             if is_instance_valid(hud):
                 if not hud.has_method("toggle_pause") or not hud.has_method("toggle_inventory"):
                     failures.append("Main3D: pause/inventory HUD actions eksik")
@@ -151,3 +156,199 @@ func _validate() -> void:
         return
     print("SCENE VALIDATION PASSED")
     quit(0)
+
+
+func _pad_button(button: int, pressed: bool) -> void:
+    var event := InputEventJoypadButton.new()
+    event.device = 3
+    event.button_index = button
+    event.pressed = pressed
+    event.pressure = 1.0 if pressed else 0.0
+    Input.parse_input_event(event)
+
+func _pad_axis(axis: int, value: float) -> void:
+    var event := InputEventJoypadMotion.new()
+    event.device = 3
+    event.axis = axis
+    event.axis_value = value
+    Input.parse_input_event(event)
+
+func _press(button: int) -> void:
+    _pad_button(button, true)
+    await process_frame
+    await physics_frame
+    _pad_button(button, false)
+    await process_frame
+    await physics_frame
+
+func _validate_menu_gamepad(failures: Array[String]) -> void:
+    var menu := (ResourceLoader.load("res://scenes/ui/MainMenu3D.tscn") as PackedScene).instantiate()
+    root.add_child(menu)
+    for i in range(4):
+        await process_frame
+    var focused := root.gui_get_focus_owner()
+    if not (focused is Button) or not str((focused as Button).text).begins_with("OYNA"):
+        failures.append("Menü: kol için ilk düğme odak almadı")
+    else:
+        # A (ui_accept) taraf seçimine geçmeli, B (ui_cancel) geri dönmeli.
+        await _press(JOY_BUTTON_A)
+        for i in range(3):
+            await process_frame
+        focused = root.gui_get_focus_owner()
+        if not (focused is Button) or not str((focused as Button).text).contains("SAVUNMA"):
+            failures.append("Menü: kol A ile taraf seçimi açılmadı")
+        await _press(JOY_BUTTON_B)
+        for i in range(3):
+            await process_frame
+        focused = root.gui_get_focus_owner()
+        if not (focused is Button) or not str((focused as Button).text).begins_with("OYNA"):
+            failures.append("Menü: kol B ile ana menüye dönülmedi")
+    menu.queue_free()
+    await process_frame
+    print("MENU GAMEPAD OK" if failures.is_empty() else "MENU GAMEPAD FAIL")
+
+func _kill_all() -> void:
+    for enemy in get_nodes_in_group("enemies"):
+        if is_instance_valid(enemy):
+            enemy.take_damage(99999.0)
+
+func _validate_chapter(failures: Array[String], director: Node, player: Node3D) -> void:
+    var before := failures.size()
+    var manager := root.get_node_or_null("NetworkManager")
+    if is_instance_valid(manager):
+        manager.player_side = "defense"
+    _kill_all()
+    await physics_frame
+    if int(director.stage) != 0:
+        failures.append("Bölüm 1: sandık aşamasıyla başlamadı")
+    if director.get_objective_position() == Vector3.INF:
+        failures.append("Bölüm 1: sandık hedefi gösterilmiyor")
+    # Gerçek arama: oyuncu sandığa gider ve etkileşir.
+    for container in get_nodes_in_group("loot_containers"):
+        player.global_position = container.global_position + Vector3(0.0, 0.4, 0.0)
+        player.interact()
+        if not bool(container.searching):
+            failures.append("Bölüm 1: sandık araması başlamadı (%s, ölü %s, mesafe %.2f)" % [container.container_label, str(player.dead), player.global_position.distance_to(container.global_position)])
+        container.search_progress = container.search_time
+        await process_frame
+        await process_frame
+    director.tick(0.3)
+    if int(director.stage) != 1:
+        failures.append("Bölüm 1: üç sandıktan sonra dalga aşamasına geçilmedi (%d sandık)" % int(director.caches_found))
+    player.global_position = Vector3(0, 0.3, 0)
+    await physics_frame
+    for w in range(3):
+        for i in range(12):
+            director.tick(1.0)
+            if bool(director.wave_active):
+                break
+        await physics_frame
+        if not bool(director.wave_active) or int(director.wave) != w + 1:
+            failures.append("Bölüm 1: dalga %d başlamadı" % (w + 1))
+            break
+        var hunters := 0
+        for enemy in get_nodes_in_group("enemies"):
+            if bool(enemy.hunting):
+                hunters += 1
+                if str(enemy.faction) != "attack" or not enemy.is_in_group("human_raiders"):
+                    failures.append("Bölüm 1: dalga düşmanı insan SALDIRI fraksiyonu değil")
+                    break
+        if hunters < 3:
+            failures.append("Bölüm 1: dalga %d çok az düşman üretti (%d)" % [w + 1, hunters])
+        director.tick(0.5)
+        if not bool(director.wave_active):
+            failures.append("Bölüm 1: dalga düşmanlar ölmeden bitti")
+        _kill_all()
+        await physics_frame
+        director.tick(0.3)
+    if int(director.stage) != 2:
+        failures.append("Bölüm 1: dalgalardan sonra tahliye aşamasına geçilmedi")
+    else:
+        director.tick(5.0)
+        if float(director.hold_left) < float(director.EXTRACT_HOLD):
+            failures.append("Bölüm 1: oyuncu noktada değilken sayaç ilerledi")
+        player.global_position = director.EXTRACT_POS + Vector3(0, 0.4, 0)
+        await physics_frame
+        await physics_frame
+        for i in range(30):
+            director.tick(1.0)
+            if bool(director.finished):
+                break
+        if not bool(director.finished) or not bool(director.won):
+            failures.append("Bölüm 1: tahliye noktasında dayanınca bölüm kazanılmadı (oyuncu %s, kalan %.1f, ölü %s)" % [player.global_position, float(director.hold_left), str(player.dead)])
+        elif not paused:
+            failures.append("Bölüm 1: bitiş ekranı oyunu durdurmadı")
+        else:
+            await process_frame
+            var focused := root.gui_get_focus_owner()
+            if not (focused is Button):
+                failures.append("Bölüm 1: bitiş ekranında kol odağı yok")
+    if failures.size() == before:
+        print("CHAPTER 1 OK: sandıklar, 3 dalga, tahliye, zafer ekranı")
+    # Sonraki testler için durumu sıfırla.
+    paused = false
+    director.finished = false
+    director.won = false
+    director.stage = 0
+    director.wave = 0
+    director.wave_active = false
+    director._end_root.visible = false
+    _kill_all()
+    await physics_frame
+    player.global_position = Vector3(0, 0.3, 0)
+
+func _validate_gamepad_play(failures: Array[String], player: Node3D, hud: Node, director: Node) -> void:
+    var before := failures.size()
+    var mobile := root.get_node_or_null("MobileInputManager")
+    var expect := {
+        "attack": InputEventJoypadButton, "fire_shotgun": InputEventJoypadMotion,
+        "interact": InputEventJoypadButton, "pause_game": InputEventJoypadButton,
+        "throw_molotov": InputEventJoypadButton, "use_first_aid": InputEventJoypadButton,
+        "sprint": InputEventJoypadButton, "move_forward": InputEventJoypadMotion
+    }
+    for action in expect:
+        var bound := false
+        for event in InputMap.action_get_events(action):
+            if is_instance_of(event, expect[action]) and event.device == -1:
+                bound = true
+        if not bound:
+            failures.append("Kol: '%s' tüm kollara (device -1) bağlı değil" % action)
+    # Sol çubuk ileri: oyuncu yürümeli.
+    var start := player.global_position
+    _pad_axis(JOY_AXIS_LEFT_Y, -1.0)
+    for i in range(30):
+        await physics_frame
+    _pad_axis(JOY_AXIS_LEFT_Y, 0.0)
+    await physics_frame
+    if player.global_position.distance_to(start) < 1.0:
+        failures.append("Kol: sol çubukla oyuncu yürümedi")
+    # RT ateş: mermi azalmalı.
+    var ammo := int(player.shotgun_ammo)
+    _pad_axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
+    await physics_frame
+    await physics_frame
+    _pad_axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
+    await physics_frame
+    if int(player.shotgun_ammo) != ammo - 1:
+        failures.append("Kol: RT pompalıyı ateşlemedi")
+    # X: sopa.
+    player.bat_timer = 0.0
+    await _press(JOY_BUTTON_X)
+    if float(player.bat_timer) <= 0.0:
+        failures.append("Kol: X sopayı sallamadı")
+    # START duraklatır, odak DEVAM ET'te, B devam ettirir.
+    await _press(JOY_BUTTON_START)
+    if not paused:
+        failures.append("Kol: START oyunu duraklatmadı")
+    else:
+        var focused := root.gui_get_focus_owner()
+        if not (focused is Button) or (focused as Button).text != "OYUNA DEVAM ET":
+            failures.append("Kol: duraklatmada DEVAM ET odak almadı")
+        await _press(JOY_BUTTON_B)
+        if paused:
+            failures.append("Kol: B ile oyuna dönülmedi")
+    # Oyun sırasında A, dokunmatik düğmelere basmamalı (odak yok).
+    if root.gui_get_focus_owner() != null:
+        failures.append("Kol: oyun sırasında bir arayüz düğmesi odakta")
+    if failures.size() == before:
+        print("GAMEPAD PLAY OK: yürü, ateş, sopa, duraklat/devam")
