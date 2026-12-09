@@ -437,7 +437,7 @@ func _show_characters() -> void:
     _body.add_child(_label("Aktif karakter: " + _character_title(_selected_character), 16, "#e6d8cf"))
     _add_button("🧥  LİDER / DERİ CEKET", func(): _select_character("leader"))
     _add_button("🪖  ÖNCÜ / TAKTİK EKİPMAN", func(): _select_character("vanguard"))
-    _body.add_child(_label("Eşya ve envanter yönetimi oyun içinde açılır. Karakter görselleri çizgi roman shader stilindedir.", 13, "#c4b9b4"))
+    _body.add_child(_label("Eşya ve envanter yönetimi oyun içinde açılır. Karakterler ve şehir gerçekçi 3B modellerdir (CC0 Quaternius).", 13, "#c4b9b4"))
     _add_button("←  ANA MENÜ", _show_home, 46)
     _back_action = _show_home
 

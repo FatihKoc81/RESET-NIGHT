@@ -1,392 +1,709 @@
 extends Node3D
+## RESET NIGHT — Bölüm 1 haritası "Kestane Sokağı": gerçek dokulu şehir binaları (Quaternius
+## Downtown City MegaKit, CC0), 4 şeritli cadde, kaldırım meydanı, polis kontrol noktası,
+## yanan araçlar ve Arınma gecesi aydınlatması. Oynanış koordinatları (sandıklar, tahliye
+## noktası, sınırlar) game_director.gd ve doğrulama betiğiyle aynıdır.
 
 const LOOT_SCENE := preload("res://scenes/interactables/LootContainer3D.tscn")
 const DIRECTOR_SCRIPT := preload("res://scripts/game_director.gd")
-## RESET NIGHT procedural 3D street kit. Primitive meshes are placeholders for final art assets.
+const EXTRACT_POS := Vector3(-29.0, 0.0, -3.0)
+const GROUND_Y := -0.05
 
-var asphalt: StandardMaterial3D
-var sidewalk: StandardMaterial3D
 var concrete: StandardMaterial3D
 var brick: StandardMaterial3D
 var metal: StandardMaterial3D
 var car_paint: StandardMaterial3D
+var car_colors: Array[StandardMaterial3D] = []
+var glass: StandardMaterial3D
+var rubber: StandardMaterial3D
 var warm_glow: StandardMaterial3D
-var window_lit: StandardMaterial3D
-var window_dark: StandardMaterial3D
+var head_glow: StandardMaterial3D
+var tail_glow: StandardMaterial3D
+var lamp_glow: StandardMaterial3D
 var neon_red: StandardMaterial3D
+var police_blue: StandardMaterial3D
+var police_red: StandardMaterial3D
 var dumpster_green: StandardMaterial3D
+var trash_black: StandardMaterial3D
+var tape_yellow: StandardMaterial3D
+var wood: StandardMaterial3D
+var _police_lights: Array[OmniLight3D] = []
+var _fire_lights: Array[OmniLight3D] = []
+var _time := 0.0
 
 func _ready() -> void:
-    _make_materials()
-    _build_ground()
-    _build_street_props()
-    _build_walls_and_fences()
-    _build_loot_containers()
-    _build_city()
-    _apply_mobile_visibility_ranges()
-    _start_director()
+	_make_materials()
+	_build_ground()
+	_build_buildings()
+	_build_street_props()
+	_build_walls_and_fences()
+	_build_checkpoint()
+	_build_loot_containers()
+	_build_boundary()
+	_apply_mobile_visibility_ranges()
+	_start_director()
+
+func _process(delta: float) -> void:
+	_time += delta
+	# Polis tepe lambaları ve yangın titremesi.
+	for i in range(_police_lights.size()):
+		var light := _police_lights[i]
+		if is_instance_valid(light):
+			var phase := fmod(_time * 2.6 + float(i) * 0.5, 1.0)
+			light.light_energy = 3.2 if phase < 0.5 else 0.15
+	for i in range(_fire_lights.size()):
+		var fire := _fire_lights[i]
+		if is_instance_valid(fire):
+			fire.light_energy = 2.2 + sin(_time * 13.0 + float(i) * 2.1) * 0.45 + sin(_time * 7.3 + float(i)) * 0.35
+
+# ------------------------------------------------------------------ malzemeler
 
 func _make_materials() -> void:
-    asphalt = _mat(Color(0.055, 0.063, 0.073), 0.95)
-    sidewalk = _mat(Color(0.19, 0.20, 0.21), 0.9)
-    concrete = _mat(Color(0.12, 0.13, 0.14), 0.9)
-    brick = _mat(Color(0.19, 0.105, 0.085), 0.95)
-    metal = _mat(Color(0.095, 0.11, 0.12), 0.72, 0.45)
-    car_paint = _mat(Color(0.12, 0.16, 0.17), 0.82, 0.2)
-    warm_glow = _mat(Color(0.8, 0.24, 0.045), 0.5, 0.0, true)
-    window_lit = _mat(Color(0.95, 0.62, 0.22), 0.5, 0.0, true)
-    window_dark = _mat(Color(0.025, 0.03, 0.04), 0.25, 0.1)
-    neon_red = _mat(Color(1.0, 0.1, 0.22), 0.4, 0.0, true)
-    dumpster_green = _mat(Color(0.07, 0.15, 0.10), 0.7, 0.3)
-    _texture_material(asphalt, 0.22, 0.04)
-    _texture_material(sidewalk, 0.3, 0.06)
-    _texture_material(concrete, 0.3, 0.05)
-    _texture_material(brick, 0.45, 0.09)
+	concrete = _mat(Color(0.32, 0.32, 0.31), 0.9)
+	brick = _mat(Color(0.36, 0.17, 0.13), 0.95)
+	metal = _mat(Color(0.16, 0.17, 0.18), 0.55, 0.6)
+	car_paint = _mat(Color(0.12, 0.16, 0.17), 0.45, 0.4)
+	for c in [Color("#7d1b1b"), Color("#1f3550"), Color("#c9c5bc"), Color("#2c2f33"), Color("#5c6b3a")]:
+		car_colors.append(_mat(c, 0.32, 0.45))
+	glass = _mat(Color(0.05, 0.07, 0.09), 0.08, 0.3)
+	rubber = _mat(Color(0.04, 0.04, 0.045), 0.95)
+	warm_glow = _glow(Color(1.0, 0.42, 0.08), 3.0)
+	head_glow = _glow(Color(1.0, 0.95, 0.82), 2.6)
+	tail_glow = _glow(Color(0.9, 0.05, 0.05), 2.0)
+	lamp_glow = _glow(Color(1.0, 0.78, 0.5), 3.4)
+	neon_red = _glow(Color(1.0, 0.1, 0.22), 2.2)
+	police_blue = _glow(Color(0.15, 0.35, 1.0), 3.0)
+	police_red = _glow(Color(1.0, 0.08, 0.08), 3.0)
+	dumpster_green = _mat(Color(0.08, 0.2, 0.13), 0.6, 0.3)
+	trash_black = _mat(Color(0.03, 0.03, 0.035), 0.35)
+	tape_yellow = _glow(Color(1.0, 0.82, 0.05), 0.6)
+	wood = _mat(Color(0.34, 0.24, 0.15), 0.9)
+	_texture_material(concrete, 0.35, 0.05)
+	_texture_material(brick, 0.45, 0.09)
 
-func _mat(color: Color, rough: float, metallic: float = 0.0, emission: bool = false) -> StandardMaterial3D:
-    var material := StandardMaterial3D.new()
-    material.albedo_color = color
-    material.roughness = rough
-    material.metallic = metallic
-    if emission:
-        material.emission_enabled = true
-        material.emission = color
-        material.emission_energy_multiplier = 1.4
-    return material
+func _mat(color: Color, rough: float, metallic: float = 0.0) -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.roughness = rough
+	material.metallic = metallic
+	return material
+
+func _glow(color: Color, energy: float) -> StandardMaterial3D:
+	var material := _mat(color, 0.4)
+	material.emission_enabled = true
+	material.emission = color
+	material.emission_energy_multiplier = energy
+	return material
+
+func _noise_texture(frequency: float, as_normal: bool) -> NoiseTexture2D:
+	var noise := FastNoiseLite.new()
+	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	noise.frequency = frequency
+	var texture := NoiseTexture2D.new()
+	texture.width = 256
+	texture.height = 256
+	texture.seamless = true
+	texture.noise = noise
+	if as_normal:
+		texture.as_normal_map = true
+		texture.bump_strength = 7.0
+	else:
+		var ramp := Gradient.new()
+		ramp.set_color(0, Color(0.55, 0.55, 0.55))
+		ramp.set_color(1, Color(1.0, 1.0, 1.0))
+		texture.color_ramp = ramp
+	return texture
+
+func _texture_material(material: StandardMaterial3D, tiling: float, frequency: float) -> void:
+	material.albedo_texture = _noise_texture(frequency, false)
+	material.normal_enabled = true
+	material.normal_texture = _noise_texture(frequency * 2.5, true)
+	material.normal_scale = 0.9
+	material.uv1_triplanar = true
+	material.uv1_scale = Vector3(tiling, tiling, tiling)
+
+# ------------------------------------------------------------------ zemin
+
+func _props() -> Node3D:
+	return $NavigationRegion3D/EnvironmentProps3D
 
 func _build_ground() -> void:
-    _box(null, Vector3(0, -0.42, 0), Vector3(70, 0.8, 70), asphalt, true)
-    _box(null, Vector3(0, 0.015, -7.0), Vector3(70, 0.08, 12), asphalt, false)
-    _box(null, Vector3(0, 0.08, -14.0), Vector3(70, 0.22, 1.8), sidewalk, true)
-    _box(null, Vector3(0, 0.08, 0.0), Vector3(70, 0.22, 1.8), sidewalk, true)
-    _box(null, Vector3(0, 0.08, 7.0), Vector3(70, 0.22, 1.8), sidewalk, true)
-    _box(null, Vector3(0, 0.08, 14.0), Vector3(70, 0.22, 1.8), sidewalk, true)
-    for i in range(12):
-        var x := -28.0 + float(i) * 5.0
-        _box(null, Vector3(x, 0.025, -7.0), Vector3(0.12, 0.025, 0.75), concrete, false)
-    for i in range(8):
-        var x := -25.0 + float(i) * 7.0
-        _box(null, Vector3(x, 0.025, 0.0), Vector3(0.08, 0.025, 0.45), concrete, false)
+	var tiles := $NavigationRegion3D/GroundTiles/GridMap3D
+	# Tek çarpışma zemini (görünmez); görüntüyü dokulu parçalar verir.
+	var floor_body := StaticBody3D.new()
+	floor_body.name = "GroundCollision"
+	floor_body.position = Vector3(0, GROUND_Y - 0.4, 0)
+	var floor_shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(72, 0.8, 72)
+	floor_shape.shape = box
+	floor_body.add_child(floor_shape)
+	tiles.add_child(floor_body)
+	# Ana cadde: 4 şerit + iki kaldırım (parça 6 m boy, 18 m en), x boyunca.
+	var avenue: Array = []
+	for i in range(12):
+		avenue.append(CityKit.xform(Vector3(-33.0 + float(i) * 6.0, 0.0, -7.0)))
+	CityKit.tile(tiles, "Street_4Lane", avenue)
+	# Güney meydanı ve kuzey bina önü: 3 m kaldırım karoları.
+	var plaza: Array = []
+	for ix in range(24):
+		for iz in range(6):
+			plaza.append(CityKit.xform(Vector3(-34.5 + float(ix) * 3.0, 0.0, 3.5 + float(iz) * 3.0)))
+	for ix in range(24):
+		plaza.append(CityKit.xform(Vector3(-34.5 + float(ix) * 3.0, 0.0, -17.5)))
+		plaza.append(CityKit.xform(Vector3(-34.5 + float(ix) * 3.0, 0.0, -20.5)))
+	CityKit.tile(tiles, "Sidewalk_Straight_3m", plaza)
+	# Islak asfalt etkisi: cadde malzemesinin pürüzlülüğünü düşür.
+	var street_mesh := CityKit.mesh("Street_4Lane")
+	if street_mesh != null:
+		for s in range(street_mesh.get_surface_count()):
+			var m := street_mesh.surface_get_material(s) as StandardMaterial3D
+			if m != null:
+				m.roughness = 0.62
+	# Kapak, mazgal, yaya geçidi.
+	for pos in [Vector3(-14, 0, -7.5), Vector3(8, 0, -4.5), Vector3(22, 0, -9.5)]:
+		CityKit.place(_props(), "Prop_ManholeCover", pos + Vector3(0, -0.14, 0), randf() * 90.0)
+	for pos in [Vector3(-20, 0, -1.4), Vector3(4, 0, -1.4), Vector3(16, 0, -12.6)]:
+		CityKit.place(_props(), "Prop_Drain", pos + Vector3(0, -0.14, 0), 0.0 if pos.z > -7.0 else 180.0)
+	# Çatlaklar/kan lekeleri: koyu düz yamalar.
+	var stain := _mat(Color(0.12, 0.015, 0.02, 0.85), 0.25)
+	stain.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	for pos in [Vector3(3, 0, -6), Vector3(-9, 0, 8), Vector3(18, 0, -3), Vector3(-24, 0, -10)]:
+		var patch := MeshInstance3D.new()
+		var plane := PlaneMesh.new()
+		plane.size = Vector2(randf_range(0.8, 1.6), randf_range(0.6, 1.2))
+		patch.mesh = plane
+		patch.material_override = stain
+		patch.position = pos + Vector3(0, -0.13 if pos.z < -1.0 else 0.012, 0)
+		patch.rotation.y = randf() * TAU
+		patch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_props().add_child(patch)
+
+# ------------------------------------------------------------------ binalar
+
+func _build_buildings() -> void:
+	var props := _props()
+	# Kuzey sırası: ön cephe güneye (+Z).
+	_building(props, "Building_Medium_2_001", Vector3(-26.0, 0.0, -17.6), 0.0)
+	_building(props, "Building_Large_2", Vector3(-8.0, 0.0, -17.3), 0.0)
+	_building(props, "Building_Small_1", Vector3(10.5, 0.0, -19.3), 0.0)
+	# Güney sırası: ön cephe kuzeye (-Z).
+	_building(props, "Building_Small_1", Vector3(-26.0, 0.0, 21.8), 180.0)
+	_building(props, "Building_Large_2", Vector3(-5.0, 0.0, 19.8), 180.0)
+	_building(props, "Building_Medium_2_001", Vector3(13.0, 0.0, 20.1), 180.0)
+	_building(props, "Building_Medium_2_001", Vector3(29.0, 0.0, 20.1), 180.0)
+	_abandoned_house(Vector3(25, 0, -21))
+	# Gece pencereleri: aydınlık iç mekân dokularını parlat.
+	for piece in ["Building_Medium_2_001", "Building_Large_2", "Building_Small_1"]:
+		var m := CityKit.mesh(piece)
+		if m == null:
+			continue
+		for s in range(m.get_surface_count()):
+			var mat := m.surface_get_material(s) as StandardMaterial3D
+			if mat == null or mat.albedo_texture == null:
+				continue
+			var path := mat.albedo_texture.resource_path
+			if path.contains("lit_interior"):
+				mat.emission_enabled = true
+				mat.emission_texture = mat.albedo_texture
+				mat.emission = Color(1.0, 0.72, 0.42)
+				mat.emission_energy_multiplier = 1.25
+	# Çatı kenarı klimaları ve saksılar.
+	for item in [[Vector3(-20, 3.2, -16.2), 0.0], [Vector3(-2, 3.6, -16.0), 0.0], [Vector3(14, 4.0, -16.6), 0.0], [Vector3(-12, 3.4, 18.5), 180.0], [Vector3(20, 3.8, 18.6), 180.0]]:
+		CityKit.place(props, "Prop_ACUnit", item[0], item[1], 60.0)
+	for pos in [Vector3(-16, 0, -15.6), Vector3(0, 0, -15.6), Vector3(-14, 0, 18.4), Vector3(6, 0, 18.4), Vector3(22, 0, 18.4)]:
+		CityKit.place(props, "Prop_Planter_Single", pos, 0.0, 60.0)
+
+func _building(parent: Node3D, piece: String, pos: Vector3, yaw: float) -> void:
+	var node := CityKit.place(parent, piece, pos, yaw, 120.0)
+	node.name = "Building_%d_%s" % [parent.get_child_count(), piece]
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	var aabb := CityKit.world_aabb(piece, pos, yaw)
+	var body := StaticBody3D.new()
+	body.name = piece + "_Collision"
+	parent.add_child(body)
+	var shape_node := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	# Merdivenler/çıkıntılar yürünebilir kalsın: kutuyu cepheden 1.2 m geri çek.
+	var size := aabb.size
+	var center := aabb.get_center()
+	var front_sign := 1.0 if yaw < 90.0 else -1.0
+	size.z = maxf(1.0, size.z - 1.2)
+	center.z -= front_sign * 0.6
+	shape.size = size
+	shape_node.shape = shape
+	shape_node.position = center
+	body.add_child(shape_node)
+
+# ------------------------------------------------------------------ sokak eşyası
 
 func _build_street_props() -> void:
-    _car_wreck(Vector3(-8, 0, -7), -0.12)
-    _car_wreck(Vector3(11, 0, -9), 0.18)
-    _abandoned_house(Vector3(25, 0, -18))
-    _street_lamp(Vector3(-15, 0, -13))
-    _street_lamp(Vector3(17, 0, -13))
-    _street_lamp(Vector3(-18, 0, 8))
-    _burning_barrel(Vector3(5, 0, 5))
-    _burning_barrel(Vector3(-12, 0, 3))
+	_car(Vector3(-8, 0, -7.6), -0.12, 0, true)
+	_car(Vector3(11, 0, -9.5), 0.18, 1, false)
+	_car(Vector3(-20, 0, -8.5), 0.5, 2, false)
+	_car(Vector3(18, 0, -4.6), -0.4, 3, true)
+	_car(Vector3(1, 0, 12), 1.4, 4, false)
+	_car(Vector3(28, 0, -11.2), 0.0, 1, false)
+	_car(Vector3(-2, 0, -11.4), 3.14, 2, false)
+	for x in [-24.0, -12.0, 0.0, 12.0, 24.0]:
+		_street_lamp(Vector3(x, 0, -14.4), 1.0)
+	for x in [-18.0, -6.0, 6.0, 18.0, 30.0]:
+		_street_lamp(Vector3(x, 0, 0.4), -1.0)
+	_burning_barrel(Vector3(5, 0, 5))
+	_burning_barrel(Vector3(-12, 0, 3))
+	_burning_barrel(Vector3(20, 0, 6))
+	_burning_barrel(Vector3(-20, 0, -15))
+	_box(_props(), Vector3(-13, 0.65, -15.0), Vector3(2.2, 1.3, 1.2), dumpster_green, true)
+	_box(_props(), Vector3(13, 0.65, 8.5), Vector3(2.2, 1.3, 1.2), dumpster_green, true)
+	for crate in [Vector3(8, 0.5, 12), Vector3(9.1, 0.5, 12.2), Vector3(8.5, 1.5, 12.1), Vector3(-9, 0.5, -3), Vector3(-26, 0.5, 4)]:
+		var c := _box(_props(), crate, Vector3(1.0, 1.0, 1.0), wood, true)
+		c.rotation.y = randf_range(-0.3, 0.3)
+	for pos in [Vector3(-11.5, 0, -15.2), Vector3(-12, 0, -14.4), Vector3(14.6, 0, 8.7), Vector3(12.2, 0, 9.6), Vector3(-4, 0, 17.4)]:
+		_trash_bag(pos)
+	for pos in [Vector3(-30, 0, 1.8), Vector3(-24, 0, 1.8), Vector3(26, 0, 1.8), Vector3(32, 0, 1.8)]:
+		CityKit.place(_props(), "Prop_Bollard", pos, 0.0, 50.0)
+	_bench(Vector3(-6, 0, 4.5), 0.0)
+	_bench(Vector3(16, 0, 15.5), PI)
+	_bus_stop(Vector3(-16, 0, 1.0))
 
-func _build_walls_and_fences() -> void:
-    for i in range(5):
-        _box($NavigationRegion3D/EnvironmentProps3D, Vector3(-25.0 + float(i) * 2.0, 0.8, 15.0), Vector3(1.95, 1.6, 0.45), brick, true)
-    _fence(Vector3(22, 0, 4), 10.0)
-    _fence(Vector3(-22, 0, -5), 8.0)
-    _box($NavigationRegion3D/EnvironmentProps3D, Vector3(4, 0.45, -2), Vector3(2.1, 0.9, 1.2), concrete, true)
-    _box($NavigationRegion3D/EnvironmentProps3D, Vector3(-3, 0.35, 9), Vector3(1.5, 0.7, 1.0), concrete, true)
+func _car(pos: Vector3, angle: float, color_index: int, burning: bool) -> void:
+	var root := StaticBody3D.new()
+	root.position = pos
+	root.rotation.y = angle
+	_props().add_child(root)
+	var paint: StandardMaterial3D = car_colors[color_index % car_colors.size()]
+	if burning:
+		paint = _mat(Color(0.07, 0.06, 0.055), 0.9)
+	# Gövde: alt kasa, kaput, bagaj, kabin (eğimli camlar), tekerler, farlar.
+	_add_box_mesh(root, Vector3(0, 0.55, 0), Vector3(4.3, 0.62, 1.82), paint, true)
+	_add_box_mesh(root, Vector3(1.55, 0.92, 0), Vector3(1.2, 0.14, 1.76), paint, false)
+	_add_box_mesh(root, Vector3(-1.65, 0.92, 0), Vector3(1.0, 0.14, 1.76), paint, false)
+	_add_box_mesh(root, Vector3(-0.15, 1.2, 0), Vector3(1.9, 0.58, 1.62), glass, false)
+	_add_box_mesh(root, Vector3(-0.15, 1.5, 0), Vector3(1.75, 0.06, 1.6), paint, false)
+	for side in [-0.82, 0.82]:
+		_add_box_mesh(root, Vector3(-0.15, 1.2, side), Vector3(0.07, 0.56, 0.04), paint, false)
+	_add_box_mesh(root, Vector3(2.16, 0.55, 0), Vector3(0.04, 0.18, 1.5), metal, false)
+	_add_box_mesh(root, Vector3(-2.16, 0.62, 0), Vector3(0.04, 0.12, 1.4), metal, false)
+	for z in [-0.62, 0.62]:
+		_add_box_mesh(root, Vector3(2.16, 0.72, z), Vector3(0.05, 0.14, 0.34), head_glow if not burning else glass, false)
+		_add_box_mesh(root, Vector3(-2.16, 0.74, z), Vector3(0.05, 0.12, 0.3), tail_glow if not burning else glass, false)
+	for x in [-1.35, 1.35]:
+		for z in [-0.88, 0.88]:
+			var wheel := MeshInstance3D.new()
+			var wheel_mesh := CylinderMesh.new()
+			wheel_mesh.top_radius = 0.36
+			wheel_mesh.bottom_radius = 0.36
+			wheel_mesh.height = 0.24
+			wheel_mesh.radial_segments = 16
+			wheel.mesh = wheel_mesh
+			wheel.material_override = rubber
+			wheel.position = Vector3(x, 0.36, z)
+			wheel.rotation.x = PI / 2
+			root.add_child(wheel)
+			var rim := MeshInstance3D.new()
+			var rim_mesh := CylinderMesh.new()
+			rim_mesh.top_radius = 0.2
+			rim_mesh.bottom_radius = 0.2
+			rim_mesh.height = 0.26
+			rim.mesh = rim_mesh
+			rim.material_override = metal
+			rim.position = wheel.position
+			rim.rotation.x = PI / 2
+			root.add_child(rim)
+	if burning:
+		var fire := Node3D.new()
+		fire.position = Vector3(1.2, 1.1, 0)
+		root.add_child(fire)
+		fire.add_child(_flame_emitter(1.4))
+		fire.add_child(_smoke_emitter())
+		var light := OmniLight3D.new()
+		light.position = Vector3(0, 0.6, 0)
+		light.light_color = Color(1.0, 0.45, 0.12)
+		light.light_energy = 2.4
+		light.omni_range = 9.0
+		fire.add_child(light)
+		_fire_lights.append(light)
 
-func _box(parent: Node, pos: Vector3, size: Vector3, material: Material, collision: bool) -> StaticBody3D:
-    var body := StaticBody3D.new()
-    body.position = pos
-    if parent:
-        parent.add_child(body)
-    else:
-        $NavigationRegion3D/GroundTiles/GridMap3D.add_child(body)
-    var mesh_instance := MeshInstance3D.new()
-    var mesh := BoxMesh.new()
-    mesh.size = size
-    mesh_instance.mesh = mesh
-    mesh_instance.material_override = material
-    body.add_child(mesh_instance)
-    if collision:
-        var shape_node := CollisionShape3D.new()
-        var shape := BoxShape3D.new()
-        shape.size = size
-        shape_node.shape = shape
-        body.add_child(shape_node)
-    return body
-
-func _cylinder(parent: Node, pos: Vector3, radius: float, height: float, material: Material, collision: bool = false) -> StaticBody3D:
-    var body := StaticBody3D.new()
-    body.position = pos
-    parent.add_child(body)
-    var mesh_instance := MeshInstance3D.new()
-    var mesh := CylinderMesh.new()
-    mesh.top_radius = radius
-    mesh.bottom_radius = radius
-    mesh.height = height
-    mesh_instance.mesh = mesh
-    mesh_instance.material_override = material
-    body.add_child(mesh_instance)
-    if collision:
-        var shape_node := CollisionShape3D.new()
-        var shape := CylinderShape3D.new()
-        shape.radius = radius
-        shape.height = height
-        shape_node.shape = shape
-        body.add_child(shape_node)
-    return body
-
-func _car_wreck(pos: Vector3, angle: float) -> void:
-    var root := StaticBody3D.new()
-    root.position = pos
-    root.rotation.y = angle
-    $NavigationRegion3D/EnvironmentProps3D.add_child(root)
-    _add_box_mesh(root, Vector3(0, 0.75, 0), Vector3(3.7, 1.05, 1.75), car_paint, true)
-    _add_box_mesh(root, Vector3(0, 1.35, 0), Vector3(1.8, 0.65, 1.55), concrete, false)
-    for x in [-1.25, 1.25]:
-        for z in [-0.92, 0.92]:
-            var wheel := MeshInstance3D.new()
-            var wheel_mesh := CylinderMesh.new()
-            wheel_mesh.top_radius = 0.42
-            wheel_mesh.bottom_radius = 0.42
-            wheel_mesh.height = 0.24
-            wheel.mesh = wheel_mesh
-            wheel.material_override = metal
-            wheel.position = Vector3(x, 0.42, z)
-            wheel.rotation.z = PI / 2
-            root.add_child(wheel)
-
-func _add_box_mesh(parent: Node, pos: Vector3, size: Vector3, material: Material, collision: bool) -> void:
-    var mesh_instance := MeshInstance3D.new()
-    var mesh := BoxMesh.new()
-    mesh.size = size
-    mesh_instance.mesh = mesh
-    mesh_instance.material_override = material
-    mesh_instance.position = pos
-    parent.add_child(mesh_instance)
-    if collision:
-        var shape_node := CollisionShape3D.new()
-        var shape := BoxShape3D.new()
-        shape.size = size
-        shape_node.shape = shape
-        shape_node.position = pos
-        parent.add_child(shape_node)
-
-func _street_lamp(pos: Vector3) -> void:
-    var root := Node3D.new()
-    root.position = pos
-    $NavigationRegion3D/EnvironmentProps3D.add_child(root)
-    _cylinder(root, Vector3(0, 3.0, 0), 0.09, 6.0, metal, true)
-    _box(root, Vector3(0.48, 5.85, 0), Vector3(1.0, 0.12, 0.16), metal, false)
-    var lamp := OmniLight3D.new()
-    lamp.position = Vector3(0.85, 5.6, 0)
-    lamp.light_color = Color(1.0, 0.68, 0.38)
-    lamp.light_energy = 1.15
-    lamp.omni_range = 9.0
-    lamp.shadow_enabled = false
-    root.add_child(lamp)
+func _street_lamp(pos: Vector3, facing: float) -> void:
+	var root := Node3D.new()
+	root.position = pos
+	_props().add_child(root)
+	_cylinder(root, Vector3(0, 0.3, 0), 0.16, 0.6, metal, false)
+	_cylinder(root, Vector3(0, 3.3, 0), 0.08, 6.6, metal, true)
+	_box(root, Vector3(0, 6.55, facing * 0.8), Vector3(0.1, 0.1, 1.7), metal, false)
+	_box(root, Vector3(0, 6.45, facing * 1.55), Vector3(0.36, 0.14, 0.6), metal, false)
+	_box(root, Vector3(0, 6.37, facing * 1.55), Vector3(0.3, 0.03, 0.5), lamp_glow, false)
+	var lamp := SpotLight3D.new()
+	lamp.position = Vector3(0, 6.3, facing * 1.55)
+	lamp.rotation_degrees = Vector3(-90, 0, 0)
+	lamp.light_color = Color(1.0, 0.72, 0.42)
+	lamp.light_energy = 3.2
+	lamp.spot_range = 12.0
+	lamp.spot_angle = 55.0
+	lamp.spot_attenuation = 0.8
+	lamp.shadow_enabled = false
+	root.add_child(lamp)
 
 func _burning_barrel(pos: Vector3) -> void:
-    var root := Node3D.new()
-    root.position = pos
-    $NavigationRegion3D/EnvironmentProps3D.add_child(root)
-    _cylinder(root, Vector3(0, 0.55, 0), 0.42, 1.1, metal, true)
-    var flame := MeshInstance3D.new()
-    var flame_mesh := SphereMesh.new()
-    flame_mesh.radius = 0.28
-    flame_mesh.height = 0.8
-    flame.mesh = flame_mesh
-    flame.material_override = warm_glow
-    flame.position = Vector3(0, 1.25, 0)
-    root.add_child(flame)
-    var light := OmniLight3D.new()
-    light.position = Vector3(0, 1.4, 0)
-    light.light_color = Color(1.0, 0.28, 0.07)
-    light.light_energy = 2.0
-    light.omni_range = 7.0
-    light.shadow_enabled = false
-    root.add_child(light)
-    root.add_child(_spark_emitter())
+	var root := Node3D.new()
+	root.position = pos
+	_props().add_child(root)
+	var rust := _mat(Color(0.28, 0.13, 0.07), 0.85, 0.4)
+	_cylinder(root, Vector3(0, 0.5, 0), 0.32, 1.0, rust, true)
+	for y in [0.2, 0.8]:
+		_cylinder(root, Vector3(0, y, 0), 0.335, 0.05, metal, false)
+	var fire := Node3D.new()
+	fire.position = Vector3(0, 1.0, 0)
+	root.add_child(fire)
+	fire.add_child(_flame_emitter(0.6))
+	fire.add_child(_spark_emitter())
+	var light := OmniLight3D.new()
+	light.position = Vector3(0, 1.4, 0)
+	light.light_color = Color(1.0, 0.36, 0.08)
+	light.light_energy = 2.2
+	light.omni_range = 8.0
+	light.shadow_enabled = false
+	root.add_child(light)
+	_fire_lights.append(light)
 
+func _particle_quad(size: float, color: Color, additive: bool) -> QuadMesh:
+	var quad := QuadMesh.new()
+	quad.size = Vector2(size, size)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	if additive:
+		mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.vertex_color_use_as_albedo = true
+	mat.albedo_color = color
+	var grad := GradientTexture2D.new()
+	var g := Gradient.new()
+	g.set_color(0, Color(1, 1, 1, 1))
+	g.set_color(1, Color(1, 1, 1, 0))
+	grad.gradient = g
+	grad.fill = GradientTexture2D.FILL_RADIAL
+	grad.fill_from = Vector2(0.5, 0.5)
+	grad.fill_to = Vector2(1.0, 0.5)
+	grad.width = 64
+	grad.height = 64
+	mat.albedo_texture = grad
+	quad.material = mat
+	return quad
+
+func _flame_emitter(width: float) -> CPUParticles3D:
+	var flames := CPUParticles3D.new()
+	flames.amount = 22
+	flames.lifetime = 0.8
+	flames.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	flames.emission_box_extents = Vector3(width * 0.4, 0.05, width * 0.3)
+	flames.direction = Vector3.UP
+	flames.spread = 12.0
+	flames.initial_velocity_min = 1.0
+	flames.initial_velocity_max = 2.0
+	flames.gravity = Vector3(0, 1.2, 0)
+	flames.scale_amount_min = 0.7
+	flames.scale_amount_max = 1.3
+	flames.mesh = _particle_quad(0.55, Color(1.0, 0.55, 0.15), true)
+	var ramp := Gradient.new()
+	ramp.set_color(0, Color(1.0, 0.85, 0.4, 1.0))
+	ramp.add_point(0.4, Color(1.0, 0.4, 0.08, 0.9))
+	ramp.set_color(ramp.get_point_count() - 1, Color(0.4, 0.05, 0.0, 0.0))
+	flames.color_ramp = ramp
+	flames.visibility_range_end = 60.0
+	return flames
+
+func _smoke_emitter() -> CPUParticles3D:
+	var smoke := CPUParticles3D.new()
+	smoke.amount = 14
+	smoke.lifetime = 4.0
+	smoke.position = Vector3(0, 0.8, 0)
+	smoke.direction = Vector3.UP
+	smoke.spread = 15.0
+	smoke.initial_velocity_min = 1.0
+	smoke.initial_velocity_max = 1.6
+	smoke.gravity = Vector3(0.35, 0.25, 0.1)
+	smoke.scale_amount_min = 1.0
+	smoke.scale_amount_max = 2.4
+	smoke.mesh = _particle_quad(1.4, Color(0.09, 0.085, 0.08), false)
+	var ramp := Gradient.new()
+	ramp.set_color(0, Color(0.2, 0.18, 0.16, 0.55))
+	ramp.set_color(1, Color(0.1, 0.1, 0.1, 0.0))
+	smoke.color_ramp = ramp
+	smoke.visibility_range_end = 70.0
+	return smoke
 
 ## Cheap ember/spark plume for fires (CPU particles work on the Compatibility renderer).
 func _spark_emitter() -> CPUParticles3D:
-    var sparks := CPUParticles3D.new()
-    sparks.position = Vector3(0, 1.35, 0)
-    sparks.amount = 14
-    sparks.lifetime = 1.6
-    sparks.randomness = 0.6
-    sparks.direction = Vector3.UP
-    sparks.spread = 22.0
-    sparks.initial_velocity_min = 0.8
-    sparks.initial_velocity_max = 2.2
-    sparks.gravity = Vector3(0.15, 0.35, 0)
-    sparks.scale_amount_min = 0.5
-    sparks.scale_amount_max = 1.0
-    var quad := QuadMesh.new()
-    quad.size = Vector2(0.05, 0.05)
-    var mat := StandardMaterial3D.new()
-    mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-    mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-    mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-    mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-    mat.vertex_color_use_as_albedo = true
-    mat.albedo_color = Color(1.0, 0.55, 0.18)
-    quad.material = mat
-    sparks.mesh = quad
-    var fade := Gradient.new()
-    fade.set_color(0, Color(1.0, 0.75, 0.3, 1.0))
-    fade.set_color(1, Color(1.0, 0.2, 0.05, 0.0))
-    sparks.color_ramp = fade
-    sparks.visibility_range_end = 40.0
-    return sparks
+	var sparks := CPUParticles3D.new()
+	sparks.position = Vector3(0, 0.35, 0)
+	sparks.amount = 14
+	sparks.lifetime = 1.6
+	sparks.randomness = 0.6
+	sparks.direction = Vector3.UP
+	sparks.spread = 22.0
+	sparks.initial_velocity_min = 0.8
+	sparks.initial_velocity_max = 2.2
+	sparks.gravity = Vector3(0.15, 0.35, 0)
+	sparks.scale_amount_min = 0.5
+	sparks.scale_amount_max = 1.0
+	sparks.mesh = _particle_quad(0.06, Color(1.0, 0.6, 0.2), true)
+	var fade := Gradient.new()
+	fade.set_color(0, Color(1.0, 0.75, 0.3, 1.0))
+	fade.set_color(1, Color(1.0, 0.2, 0.05, 0.0))
+	sparks.color_ramp = fade
+	sparks.visibility_range_end = 40.0
+	return sparks
+
+func _trash_bag(pos: Vector3) -> void:
+	var bag := MeshInstance3D.new()
+	var sphere := SphereMesh.new()
+	sphere.radius = 0.32
+	sphere.height = 0.6
+	bag.mesh = sphere
+	bag.material_override = trash_black
+	bag.position = pos + Vector3(0, 0.26, 0)
+	bag.scale = Vector3(1.0, 0.85, randf_range(0.8, 1.15))
+	bag.rotation.y = randf() * TAU
+	_props().add_child(bag)
+
+func _bench(pos: Vector3, yaw: float) -> void:
+	var root := StaticBody3D.new()
+	root.position = pos
+	root.rotation.y = yaw
+	_props().add_child(root)
+	_add_box_mesh(root, Vector3(0, 0.45, 0), Vector3(1.8, 0.06, 0.5), wood, true)
+	_add_box_mesh(root, Vector3(0, 0.8, 0.24), Vector3(1.8, 0.4, 0.05), wood, false)
+	for x in [-0.8, 0.8]:
+		_add_box_mesh(root, Vector3(x, 0.22, 0), Vector3(0.06, 0.45, 0.45), metal, false)
+
+func _bus_stop(pos: Vector3) -> void:
+	var root := StaticBody3D.new()
+	root.position = pos
+	_props().add_child(root)
+	var shelter_glass := _mat(Color(0.6, 0.75, 0.8, 0.25), 0.05)
+	shelter_glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_add_box_mesh(root, Vector3(0, 2.4, 0.4), Vector3(3.6, 0.1, 1.6), metal, false)
+	_add_box_mesh(root, Vector3(0, 1.2, 1.15), Vector3(3.6, 2.3, 0.05), shelter_glass, true)
+	for x in [-1.75, 1.75]:
+		_add_box_mesh(root, Vector3(x, 1.2, 0.4), Vector3(0.08, 2.4, 1.5), metal, false)
+	_add_box_mesh(root, Vector3(1.4, 1.3, 1.1), Vector3(1.0, 1.8, 0.08), _glow(Color(0.85, 0.82, 0.7), 1.2), false)
+	_add_box_mesh(root, Vector3(-0.4, 0.45, 0.85), Vector3(2.2, 0.06, 0.4), metal, false)
+
+func _build_walls_and_fences() -> void:
+	for i in range(5):
+		_box(_props(), Vector3(-25.0 + float(i) * 2.0, 0.8, 15.0), Vector3(1.95, 1.6, 0.45), brick, true)
+	_fence(Vector3(22, 0, 4), 10.0)
+	_fence(Vector3(-22, 0, -5), 8.0)
+	_box(_props(), Vector3(4, 0.45, -2), Vector3(2.1, 0.9, 1.2), concrete, true)
+	_box(_props(), Vector3(-3, 0.35, 9), Vector3(1.5, 0.7, 1.0), concrete, true)
 
 func _fence(pos: Vector3, length: float) -> void:
-    var root := Node3D.new()
-    root.position = pos
-    $NavigationRegion3D/EnvironmentProps3D.add_child(root)
-    var count := int(length / 2.0)
-    for i in range(count + 1):
-        _cylinder(root, Vector3(float(i) * 2.0, 1.25, 0), 0.055, 2.5, metal, true)
-    _box(root, Vector3(length * 0.5, 0.25, 0), Vector3(length, 0.07, 0.07), metal, false)
-    _box(root, Vector3(length * 0.5, 2.35, 0), Vector3(length, 0.07, 0.07), metal, false)
+	var root := Node3D.new()
+	root.position = pos
+	_props().add_child(root)
+	var count := int(length / 2.0)
+	for i in range(count + 1):
+		_cylinder(root, Vector3(float(i) * 2.0, 1.1, 0), 0.04, 2.2, metal, true)
+	var mesh_mat := _mat(Color(0.5, 0.52, 0.55, 0.55), 0.5, 0.7)
+	mesh_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mesh_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_box(root, Vector3(length * 0.5, 1.1, 0), Vector3(length, 2.0, 0.02), mesh_mat, false)
+	_box(root, Vector3(length * 0.5, 0.12, 0), Vector3(length, 0.05, 0.05), metal, false)
+	_box(root, Vector3(length * 0.5, 2.15, 0), Vector3(length, 0.05, 0.05), metal, false)
+
+## Tahliye noktası: barikatlı polis kontrol noktası (merkezi boş, çevresi korunaklı).
+func _build_checkpoint() -> void:
+	var root := Node3D.new()
+	root.name = "PoliceCheckpoint"
+	root.position = EXTRACT_POS
+	_props().add_child(root)
+	for item in [[Vector3(-1.5, 0, -5.4), 0.0], [Vector3(1.5, 0, -5.4), 0.0], [Vector3(4.6, 0, -3.2), 60.0], [Vector3(-4.4, 0, 3.0), -50.0], [Vector3(1.4, 0, 4.9), 0.0]]:
+		_jersey_barrier(root, item[0], item[1])
+	# Polis aracı.
+	var car := StaticBody3D.new()
+	car.position = Vector3(-3.4, 0, -2.6)
+	car.rotation_degrees.y = 25.0
+	root.add_child(car)
+	var white := _mat(Color(0.9, 0.9, 0.88), 0.3, 0.3)
+	var navy := _mat(Color(0.05, 0.08, 0.18), 0.35, 0.3)
+	_add_box_mesh(car, Vector3(0, 0.55, 0), Vector3(4.4, 0.62, 1.84), white, true)
+	_add_box_mesh(car, Vector3(0, 0.6, 0.93), Vector3(2.6, 0.3, 0.02), navy, false)
+	_add_box_mesh(car, Vector3(0, 0.6, -0.93), Vector3(2.6, 0.3, 0.02), navy, false)
+	_add_box_mesh(car, Vector3(-0.15, 1.2, 0), Vector3(1.9, 0.58, 1.62), glass, false)
+	_add_box_mesh(car, Vector3(-0.15, 1.5, 0), Vector3(1.75, 0.06, 1.6), white, false)
+	_add_box_mesh(car, Vector3(-0.15, 1.6, -0.35), Vector3(0.3, 0.12, 0.55), police_blue, false)
+	_add_box_mesh(car, Vector3(-0.15, 1.6, 0.35), Vector3(0.3, 0.12, 0.55), police_red, false)
+	for x in [-1.35, 1.35]:
+		for z in [-0.88, 0.88]:
+			var wheel := MeshInstance3D.new()
+			var wm := CylinderMesh.new()
+			wm.top_radius = 0.36
+			wm.bottom_radius = 0.36
+			wm.height = 0.24
+			wheel.mesh = wm
+			wheel.material_override = rubber
+			wheel.position = Vector3(x, 0.36, z)
+			wheel.rotation.x = PI / 2
+			car.add_child(wheel)
+	for item in [[Vector3(-0.15, 1.9, -0.4), Color(0.2, 0.35, 1.0)], [Vector3(-0.15, 1.9, 0.4), Color(1.0, 0.1, 0.1)]]:
+		var light := OmniLight3D.new()
+		light.position = item[0]
+		light.light_color = item[1]
+		light.omni_range = 11.0
+		light.light_energy = 3.0
+		car.add_child(light)
+		_police_lights.append(light)
+	# Projektör ve şerit.
+	_cylinder(root, Vector3(3.2, 1.4, 2.6), 0.05, 2.8, metal, true)
+	_box(root, Vector3(3.2, 2.85, 2.6), Vector3(0.6, 0.4, 0.3), lamp_glow, false)
+	var flood := SpotLight3D.new()
+	flood.position = Vector3(3.2, 2.9, 2.4)
+	flood.rotation_degrees = Vector3(-35, 140, 0)
+	flood.light_color = Color(0.95, 0.97, 1.0)
+	flood.light_energy = 4.0
+	flood.spot_range = 16.0
+	flood.spot_angle = 40.0
+	root.add_child(flood)
+	_box(root, Vector3(3.0, 0.9, -4.6), Vector3(4.0, 0.06, 0.02), tape_yellow, false)
+	_box(root, Vector3(-3.2, 0.9, 4.4), Vector3(3.4, 0.06, 0.02), tape_yellow, false)
+
+func _jersey_barrier(parent: Node3D, pos: Vector3, yaw: float) -> void:
+	var body := StaticBody3D.new()
+	body.position = pos
+	body.rotation_degrees.y = yaw
+	parent.add_child(body)
+	_add_box_mesh(body, Vector3(0, 0.2, 0), Vector3(2.8, 0.4, 0.62), concrete, true)
+	_add_box_mesh(body, Vector3(0, 0.62, 0), Vector3(2.8, 0.5, 0.32), concrete, true)
+	_add_box_mesh(body, Vector3(0, 0.62, 0.17), Vector3(2.0, 0.12, 0.01), _glow(Color(0.9, 0.3, 0.05), 0.5), false)
+
+func _box(parent: Node, pos: Vector3, size: Vector3, material: Material, collision: bool) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.position = pos
+	(parent if parent != null else _props()).add_child(body)
+	var mesh_instance := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	mesh_instance.mesh = mesh
+	mesh_instance.material_override = material
+	body.add_child(mesh_instance)
+	if collision:
+		var shape_node := CollisionShape3D.new()
+		var shape := BoxShape3D.new()
+		shape.size = size
+		shape_node.shape = shape
+		body.add_child(shape_node)
+	return body
+
+func _cylinder(parent: Node, pos: Vector3, radius: float, height: float, material: Material, collision: bool = false) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.position = pos
+	parent.add_child(body)
+	var mesh_instance := MeshInstance3D.new()
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = radius
+	mesh.bottom_radius = radius
+	mesh.height = height
+	mesh_instance.mesh = mesh
+	mesh_instance.material_override = material
+	body.add_child(mesh_instance)
+	if collision:
+		var shape_node := CollisionShape3D.new()
+		var shape := CylinderShape3D.new()
+		shape.radius = radius
+		shape.height = height
+		shape_node.shape = shape
+		body.add_child(shape_node)
+	return body
+
+func _add_box_mesh(parent: Node, pos: Vector3, size: Vector3, material: Material, collision: bool) -> void:
+	var mesh_instance := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	mesh_instance.mesh = mesh
+	mesh_instance.material_override = material
+	mesh_instance.position = pos
+	parent.add_child(mesh_instance)
+	if collision:
+		var shape_node := CollisionShape3D.new()
+		var shape := BoxShape3D.new()
+		shape.size = size
+		shape_node.shape = shape
+		shape_node.position = pos
+		parent.add_child(shape_node)
 
 func _abandoned_house(pos: Vector3) -> void:
-    var root := StaticBody3D.new()
-    root.position = pos
-    $NavigationRegion3D/EnvironmentProps3D.add_child(root)
-    _add_box_mesh(root, Vector3(0, 0.12, 0), Vector3(11.0, 0.24, 8.0), concrete, true)
-    _add_box_mesh(root, Vector3(0, 1.65, -3.85), Vector3(11.0, 3.3, 0.3), brick, true)
-    _add_box_mesh(root, Vector3(-5.35, 1.65, 0), Vector3(0.3, 3.3, 7.7), brick, true)
-    _add_box_mesh(root, Vector3(5.35, 1.65, 0), Vector3(0.3, 3.3, 7.7), brick, true)
-    _add_box_mesh(root, Vector3(-3.75, 1.65, 3.85), Vector3(3.2, 3.3, 0.3), brick, true)
-    _add_box_mesh(root, Vector3(3.75, 1.65, 3.85), Vector3(3.2, 3.3, 0.3), brick, true)
-    _add_box_mesh(root, Vector3(0, 3.05, 3.85), Vector3(4.3, 0.5, 0.3), brick, true)
-    _add_box_mesh(root, Vector3(0, 1.25, -1.0), Vector3(0.25, 2.5, 4.8), concrete, true)
-    _add_box_mesh(root, Vector3(-5.12, 2.0, -1.2), Vector3(0.12, 0.18, 2.0), metal, true)
-    _add_box_mesh(root, Vector3(5.12, 2.0, -1.2), Vector3(0.12, 0.18, 2.0), metal, true)
-    _add_box_mesh(root, Vector3(0, 3.35, 0), Vector3(11.4, 0.28, 8.4), concrete, true)
-
-    # Ev içi keşif alanı: mobilya, devrilmiş dolap ve barikatlı pencere.
-    _add_box_mesh(root, Vector3(-2.7, 0.55, -1.7), Vector3(2.8, 0.85, 1.0), car_paint, false)
-    _add_box_mesh(root, Vector3(-2.7, 1.05, -2.0), Vector3(2.8, 0.28, 0.35), concrete, false)
-    _add_box_mesh(root, Vector3(1.8, 0.42, -1.0), Vector3(1.5, 0.12, 0.9), brick, false)
-    for leg_x in [-0.62, 0.62]:
-        for leg_z in [-0.32, 0.32]:
-            _add_box_mesh(root, Vector3(1.8 + leg_x, 0.20, -1.0 + leg_z), Vector3(0.10, 0.42, 0.10), metal, false)
-    _add_box_mesh(root, Vector3(4.35, 0.95, -2.1), Vector3(0.85, 1.9, 0.65), car_paint, false)
-    _add_box_mesh(root, Vector3(4.35, 1.95, -2.1), Vector3(0.95, 0.12, 0.75), metal, false)
-    # Pencere tahtaları ve kırık cam etkisi.
-    for board_i in range(3):
-        var board := MeshInstance3D.new()
-        var board_mesh := BoxMesh.new()
-        board_mesh.size = Vector3(1.8, 0.12, 0.10)
-        board.mesh = board_mesh
-        board.material_override = car_paint
-        board.position = Vector3(-3.5 + board_i * 0.12, 2.0 + board_i * 0.42, -3.66)
-        board.rotation.z = -0.18 if board_i % 2 == 0 else 0.18
-        root.add_child(board)
-    var interior_light := OmniLight3D.new()
-    interior_light.position = Vector3(0.0, 2.7, 0.0)
-    interior_light.light_color = Color(1.0, 0.58, 0.32)
-    interior_light.light_energy = 0.42
-    interior_light.omni_range = 5.5
-    interior_light.shadow_enabled = false
-    root.add_child(interior_light)
+	var root := StaticBody3D.new()
+	root.position = pos
+	_props().add_child(root)
+	_add_box_mesh(root, Vector3(0, 0.12, 0), Vector3(11.0, 0.24, 8.0), concrete, true)
+	_add_box_mesh(root, Vector3(0, 1.65, -3.85), Vector3(11.0, 3.3, 0.3), brick, true)
+	_add_box_mesh(root, Vector3(-5.35, 1.65, 0), Vector3(0.3, 3.3, 7.7), brick, true)
+	_add_box_mesh(root, Vector3(5.35, 1.65, 0), Vector3(0.3, 3.3, 7.7), brick, true)
+	_add_box_mesh(root, Vector3(-3.75, 1.65, 3.85), Vector3(3.2, 3.3, 0.3), brick, true)
+	_add_box_mesh(root, Vector3(3.75, 1.65, 3.85), Vector3(3.2, 3.3, 0.3), brick, true)
+	_add_box_mesh(root, Vector3(0, 3.05, 3.85), Vector3(4.3, 0.5, 0.3), brick, true)
+	_add_box_mesh(root, Vector3(0, 1.25, -1.0), Vector3(0.25, 2.5, 4.8), concrete, true)
+	_add_box_mesh(root, Vector3(0, 3.35, 0), Vector3(11.4, 0.28, 8.4), concrete, true)
+	# Ev içi: kanepe, masa, dolap, barikatlı pencere.
+	_add_box_mesh(root, Vector3(-2.7, 0.55, -1.7), Vector3(2.8, 0.85, 1.0), car_colors[1], false)
+	_add_box_mesh(root, Vector3(-2.7, 1.05, -2.0), Vector3(2.8, 0.28, 0.35), car_colors[1], false)
+	_add_box_mesh(root, Vector3(1.8, 0.62, -1.0), Vector3(1.5, 0.08, 0.9), wood, false)
+	for leg_x in [-0.62, 0.62]:
+		for leg_z in [-0.32, 0.32]:
+			_add_box_mesh(root, Vector3(1.8 + leg_x, 0.4, -1.0 + leg_z), Vector3(0.07, 0.42, 0.07), wood, false)
+	_add_box_mesh(root, Vector3(4.35, 1.2, -2.1), Vector3(0.85, 1.9, 0.65), wood, false)
+	for board_i in range(3):
+		var board := MeshInstance3D.new()
+		var board_mesh := BoxMesh.new()
+		board_mesh.size = Vector3(1.8, 0.12, 0.10)
+		board.mesh = board_mesh
+		board.material_override = wood
+		board.position = Vector3(-3.5 + board_i * 0.12, 2.0 + board_i * 0.42, 4.02)
+		board.rotation.z = -0.18 if board_i % 2 == 0 else 0.18
+		root.add_child(board)
+	var interior_light := OmniLight3D.new()
+	interior_light.position = Vector3(0.0, 2.7, 0.0)
+	interior_light.light_color = Color(1.0, 0.58, 0.32)
+	interior_light.light_energy = 0.8
+	interior_light.omni_range = 6.5
+	interior_light.shadow_enabled = false
+	root.add_child(interior_light)
 
 func _build_loot_containers() -> void:
-    _spawn_loot(Vector3(24.0, 0.0, -18.0), "Ev içi malzeme sandığı")
-    _spawn_loot(Vector3(14.0, 0.0, 2.0), "Araç bagajı")
-    _spawn_loot(Vector3(-17.0, 0.0, 10.0), "Malzeme dolabı")
+	_spawn_loot(Vector3(27.5, 0.24, -22.0), "Terk edilmiş evdeki erzak")
+	_spawn_loot(Vector3(14.0, 0.0, 2.0), "Araç bagajı")
+	_spawn_loot(Vector3(-17.0, 0.0, 10.0), "Malzeme dolabı")
 
 func _spawn_loot(pos: Vector3, label: String) -> void:
-    var container := LOOT_SCENE.instantiate()
-    container.position = pos
-    container.container_label = label
-    $NavigationRegion3D/EnvironmentProps3D.add_child(container)
+	var container := LOOT_SCENE.instantiate()
+	container.position = pos
+	container.container_label = label
+	_props().add_child(container)
+
+func _build_boundary() -> void:
+	var props := _props()
+	# Sınır duvarları: oyuncu ve düşmanlar haritadan düşmesin (doğu/batı sokak sonu barikatları).
+	_box(props, Vector3(0, 2.0, -34.6), Vector3(70, 4.0, 0.8), concrete, true)
+	_box(props, Vector3(0, 2.0, 34.6), Vector3(70, 4.0, 0.8), concrete, true)
+	for x in [-34.6, 34.6]:
+		var wall := _box(props, Vector3(x, 1.4, 0), Vector3(0.8, 2.8, 70), concrete, true)
+		wall.name = "StreetEndBarricade"
+		# Konteyner ve ızgara görünümü.
+		for z in [-12.0, -7.0, -2.0, 5.0, 11.0]:
+			_box(props, Vector3(x - signf(x) * 1.4, 1.3, z), Vector3(2.4, 2.6, 4.8), _mat(Color(0.3, 0.1, 0.08), 0.6, 0.5) if int(z) % 2 == 0 else _mat(Color(0.1, 0.22, 0.3), 0.6, 0.5), false)
 
 func _apply_mobile_visibility_ranges() -> void:
-    var props := $NavigationRegion3D/EnvironmentProps3D
-    for node in props.find_children("*", "MeshInstance3D", true, false):
-        var mesh_instance := node as MeshInstance3D
-        mesh_instance.visibility_range_end = 70.0
-        mesh_instance.visibility_range_end_margin = 10.0
-        mesh_instance.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
-
-# ------------------------------------------------------------ gerçekçilik / şehir
-
-func _noise_texture(frequency: float, as_normal: bool) -> NoiseTexture2D:
-    var noise := FastNoiseLite.new()
-    noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-    noise.frequency = frequency
-    var texture := NoiseTexture2D.new()
-    texture.width = 256
-    texture.height = 256
-    texture.seamless = true
-    texture.noise = noise
-    if as_normal:
-        texture.as_normal_map = true
-        texture.bump_strength = 7.0
-    else:
-        var ramp := Gradient.new()
-        ramp.set_color(0, Color(0.45, 0.45, 0.45))
-        ramp.set_color(1, Color(1.0, 1.0, 1.0))
-        texture.color_ramp = ramp
-    return texture
-
-func _texture_material(material: StandardMaterial3D, tiling: float, frequency: float) -> void:
-    material.albedo_texture = _noise_texture(frequency, false)
-    material.normal_enabled = true
-    material.normal_texture = _noise_texture(frequency * 2.5, true)
-    material.normal_scale = 0.9
-    material.uv1_triplanar = true
-    material.uv1_scale = Vector3(tiling, tiling, tiling)
-
-func _build_city() -> void:
-    var props := $NavigationRegion3D/EnvironmentProps3D
-    # Sınır duvarları: oyuncu ve düşmanlar haritadan düşmesin.
-    _box(props, Vector3(0, 2.0, -34.6), Vector3(70, 4.0, 0.8), concrete, true)
-    _box(props, Vector3(0, 2.0, 34.6), Vector3(70, 4.0, 0.8), concrete, true)
-    _box(props, Vector3(-34.6, 2.0, 0), Vector3(0.8, 4.0, 70), concrete, true)
-    _box(props, Vector3(34.6, 2.0, 0), Vector3(0.8, 4.0, 70), concrete, true)
-    # Kuzey sırası (ön yüz güneye bakar) ve güney sırası (ön yüz kuzeye bakar).
-    _building(Vector3(-24, 0, -26), Vector3(12, 9, 10), 1.0)
-    _building(Vector3(-9, 0, -26), Vector3(12, 12, 10), 1.0)
-    _building(Vector3(6, 0, -26), Vector3(12, 8, 10), 1.0)
-    _building(Vector3(-22, 0, 26), Vector3(12, 10, 10), -1.0)
-    _building(Vector3(-6, 0, 26), Vector3(14, 12, 10), -1.0)
-    _building(Vector3(12, 0, 26), Vector3(12, 9, 10), -1.0)
-    _building(Vector3(27, 0, 26), Vector3(10, 11, 10), -1.0)
-    # Ek araçlar, çöp konteynerleri ve yanan variller
-    _car_wreck(Vector3(-20, 0, -8), 0.5)
-    _car_wreck(Vector3(18, 0, -5), -0.4)
-    _car_wreck(Vector3(1, 0, 12), 1.4)
-    _burning_barrel(Vector3(20, 0, -8))
-    _burning_barrel(Vector3(-20, 0, -15))
-    _box(props, Vector3(-13, 0.65, -15.5), Vector3(2.2, 1.3, 1.2), dumpster_green, true)
-    _box(props, Vector3(13, 0.65, 8.5), Vector3(2.2, 1.3, 1.2), dumpster_green, true)
-    for crate in [Vector3(8, 0.5, 12), Vector3(9.1, 0.5, 12.2), Vector3(8.5, 1.5, 12.1), Vector3(-9, 0.5, -3), Vector3(-26, 0.5, 4)]:
-        _box(props, crate, Vector3(1.0, 1.0, 1.0), brick, true)
-
-func _building(pos: Vector3, size: Vector3, front_sign: float) -> void:
-    var props := $NavigationRegion3D/EnvironmentProps3D
-    _box(props, pos + Vector3(0, size.y * 0.5, 0), size, brick, true)
-    _box(props, pos + Vector3(0, size.y + 0.15, 0), Vector3(size.x + 0.5, 0.3, size.z + 0.5), concrete, false)
-    var front_z := pos.z + front_sign * (size.z * 0.5 + 0.05)
-    var columns := maxi(1, int(size.x / 3.0))
-    var rows := maxi(1, int((size.y - 1.5) / 3.2))
-    for row in range(rows):
-        for column in range(columns):
-            var window_x := pos.x - size.x * 0.5 + (float(column) + 0.5) * (size.x / float(columns))
-            var window_y := 2.6 + float(row) * 3.2
-            var lit := randf() < 0.3
-            _add_box_mesh(props, Vector3(window_x, window_y, front_z), Vector3(1.3, 1.5, 0.1), window_lit if lit else window_dark, false)
-    var door_mat := metal
-    _add_box_mesh(props, Vector3(pos.x, 1.1, front_z), Vector3(1.4, 2.2, 0.12), door_mat, false)
-    if randf() < 0.5:
-        var sign_y := 4.2
-        _add_box_mesh(props, Vector3(pos.x + size.x * 0.3, sign_y, front_z + front_sign * 0.1), Vector3(2.2, 0.5, 0.1), neon_red, false)
-        var glow := OmniLight3D.new()
-        glow.position = Vector3(pos.x + size.x * 0.3, sign_y, front_z + front_sign * 1.5)
-        glow.light_color = Color(1.0, 0.1, 0.22)
-        glow.light_energy = 1.4
-        glow.omni_range = 8.0
-        props.add_child(glow)
+	for node in _props().find_children("*", "MeshInstance3D", true, false):
+		var mesh_instance := node as MeshInstance3D
+		if mesh_instance.visibility_range_end > 0.0:
+			continue
+		mesh_instance.visibility_range_end = 70.0
+		mesh_instance.visibility_range_end_margin = 10.0
+		mesh_instance.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 
 func _start_director() -> void:
-    var director := Node.new()
-    director.name = "GameDirector"
-    director.set_script(DIRECTOR_SCRIPT)
-    add_child(director)
+	var director := Node.new()
+	director.name = "GameDirector"
+	director.set_script(DIRECTOR_SCRIPT)
+	add_child(director)

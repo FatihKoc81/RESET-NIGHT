@@ -27,6 +27,11 @@ var flashlight_on := true
 var player_side := "defense"
 var nearby_loot: Node3D
 var dead := false
+## Sinematik sırasında girdi kilitli.
+var controls_locked := false
+var _shake := 0.0
+var _pivot_base := Vector3.ZERO
+var _hurt_cd := 0.0
 
 @onready var camera: Camera3D = $CameraPivot/SpringArm3D/Camera3D
 @onready var flashlight: SpotLight3D = $CameraPivot/Flashlight
@@ -52,6 +57,14 @@ func _ready() -> void:
     var mobile_input := get_node_or_null("/root/MobileInputManager")
     if is_instance_valid(mobile_input):
         mobile_input.is_flashlight_on = flashlight_on
+    # Silahı karakter elinde taşır; eski kutu tüfek görselini gizle (atış mantığı kalır).
+    var gun := get_node_or_null("WeaponPivot/Gun3D")
+    if gun != null:
+        for mesh in gun.find_children("*", "MeshInstance3D", true, false):
+            (mesh as MeshInstance3D).visible = false
+    var pivot := get_node_or_null("CameraPivot") as Node3D
+    if pivot != null:
+        _pivot_base = pivot.position
     $InventoryManager.add_item("spiked_bat", 1)
     $InventoryManager.add_item("molotov", molotov_count)
     $InventoryManager.add_item("first_aid", 1)
@@ -79,19 +92,55 @@ func _find_hud() -> void:
         hud.set_health(health, max_health)
 
 func _unhandled_input(event: InputEvent) -> void:
-    if dead:
+    if dead or controls_locked:
         return
     if event is InputEventMouseMotion and not OS.has_feature("mobile"):
         yaw -= event.relative.x * 0.003
         rotation.y = yaw
 
+func _visual() -> Node:
+    return get_node_or_null("Visual")
+
+func _sfx(sound: String, volume_db := 0.0) -> void:
+    var sfx := get_node_or_null("/root/Sfx")
+    if sfx != null:
+        sfx.play(sound, volume_db)
+
+## Kamera sarsıntısı (atış, darbe).
+func shake(amount: float) -> void:
+    _shake = maxf(_shake, amount)
+
+func on_hit_confirmed(kill: bool) -> void:
+    var director := get_tree().get_first_node_in_group("director")
+    if is_instance_valid(director) and director.has_method("hit_marker"):
+        director.hit_marker(kill)
+
+func _update_camera_fx(delta: float) -> void:
+    var pivot := get_node_or_null("CameraPivot") as Node3D
+    if pivot == null:
+        return
+    _shake = maxf(0.0, _shake - delta * 2.8)
+    var s := _shake * _shake
+    pivot.position = _pivot_base + Vector3(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0), 0.0) * s * 0.12
+
 func _physics_process(delta: float) -> void:
+    _update_camera_fx(delta)
+    _hurt_cd = maxf(0.0, _hurt_cd - delta)
     if dead:
         velocity.x = 0.0
         velocity.z = 0.0
         if not is_on_floor():
             velocity.y -= 20.0 * delta
         move_and_slide()
+        return
+    if controls_locked:
+        velocity.x = 0.0
+        velocity.z = 0.0
+        velocity.y = 0.0 if is_on_floor() else velocity.y - 20.0 * delta
+        move_and_slide()
+        var idle_visual := _visual()
+        if idle_visual != null and idle_visual.has_method("locomotion"):
+            idle_visual.locomotion(0.0)
         return
     bat_timer = maxf(0.0, bat_timer - delta)
     shotgun_timer = maxf(0.0, shotgun_timer - delta)
@@ -103,6 +152,7 @@ func _physics_process(delta: float) -> void:
             shotgun_ammo += amount
             shotgun_reserve -= amount
             _notify("Pompalı dolduruldu")
+            _sfx("reload", -4.0)
     var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
     var mobile_input := get_node_or_null("/root/MobileInputManager")
     var touch_magnitude := 0.0
@@ -137,6 +187,9 @@ func _physics_process(delta: float) -> void:
     else:
         velocity.y = 0.0
     move_and_slide()
+    var visual := _visual()
+    if visual != null and visual.has_method("locomotion"):
+        visual.locomotion(Vector2(velocity.x, velocity.z).length(), shotgun_timer > 0.45)
     if Input.is_action_just_pressed("attack"):
         use_bat()
     if Input.is_action_just_pressed("throw_molotov"):
@@ -154,11 +207,13 @@ func _physics_process(delta: float) -> void:
 
 func add_ammo(amount: int) -> void:
     shotgun_reserve += amount
+    _sfx("pickup", -8.0)
     _notify("+%d pompalı kartuşu" % amount)
 
 func add_first_aid(amount: int) -> void:
     var overflow: int = $InventoryManager.add_item("first_aid", amount)
     if overflow < amount:
+        _sfx("pickup", -8.0)
         _notify("İlk yardım kiti bulundu")
 
 func add_molotov(amount: int) -> void:
@@ -179,6 +234,9 @@ func interact() -> void:
             nearest = container
             nearest_distance = distance
     if nearest:
+        var model := _visual()
+        if model != null and model.has_method("trigger_interact") and not nearest.searched:
+            model.trigger_interact()
         if nearest.searched:
             _notify("Bu sandık zaten arandı")
         elif nearest.searching:
@@ -225,6 +283,7 @@ func use_bat() -> void:
     var visual := get_node_or_null("Visual")
     if is_instance_valid(visual) and visual.has_method("trigger_swing"):
         visual.trigger_swing()
+    _sfx("swing", -3.0)
     var target := _nearest_enemy(BAT_RANGE, true)
     var damage := BAT_DAMAGE
     if bat_durability <= 0.0:
@@ -236,6 +295,8 @@ func use_bat() -> void:
         bat_durability = maxf(0.0, bat_durability - 0.5)
         if randf() < STUN_CHANCE:
             target.stun(1.0)
+        _sfx("hit", -1.0)
+        shake(0.35)
         _notify("Çivili sopa: %d hasar" % int(damage) if bat_durability > 0.0 else "Sopa kırıldı — yumruk: 8 hasar")
     else:
         _notify("Sopa havayı yardı")
@@ -250,6 +311,7 @@ func throw_molotov() -> void:
     get_tree().current_scene.add_child(bottle)
     bottle.global_position = global_position + Vector3(0, 1.1, 0) - global_transform.basis.z * 0.8
     bottle.launch(-global_transform.basis.z, 16.0)
+    _sfx("swing", -6.0)
     _notify("Molotof: %d" % int($InventoryManager.inventory.get("molotov", 0)))
 
 func fire_shotgun() -> void:
@@ -266,12 +328,18 @@ func fire_shotgun() -> void:
     var gun := get_node_or_null("WeaponPivot/Gun3D")
     if is_instance_valid(gun):
         gun.fire(self, camera)
+    var visual := _visual()
+    if visual != null and visual.has_method("trigger_shoot"):
+        visual.trigger_shoot()
+    _sfx("shotgun", 0.0)
+    shake(0.75)
     _notify("Pompalı %d / %d" % [shotgun_ammo, shotgun_reserve])
 
 func reload_shotgun() -> void:
     if dead or reload_timer > 0.0 or shotgun_ammo >= MAG_SIZE or shotgun_reserve <= 0:
         return
     reload_timer = 1.6
+    _sfx("reload", -6.0)
     _notify("Dolduruluyor…")
 
 func take_damage(amount: float) -> void:
@@ -286,9 +354,16 @@ func take_damage(amount: float) -> void:
     var director := get_tree().get_first_node_in_group("director")
     if is_instance_valid(director):
         director.on_player_hit(amount)
+    shake(0.5)
+    if _hurt_cd <= 0.0:
+        _hurt_cd = 0.35
+        _sfx("hurt", -2.0)
     if health <= 0.0:
         _die()
         return
+    var visual := _visual()
+    if visual != null and visual.has_method("trigger_hit") and randf() < 0.5:
+        visual.trigger_hit()
     var saver := get_node_or_null("/root/SaveManager")
     if is_instance_valid(saver):
         saver.save_game()
@@ -296,10 +371,9 @@ func take_damage(amount: float) -> void:
 func _die() -> void:
     dead = true
     _notify("ARINMA SENİ ALDI")
-    var visual := get_node_or_null("Visual") as Node3D
-    if visual != null:
-        visual.rotation_degrees.x = -80.0
-        visual.position.y = 0.25
+    var visual := _visual()
+    if visual != null and visual.has_method("die"):
+        visual.die()
     var director := get_tree().get_first_node_in_group("director")
     if is_instance_valid(director):
         director.player_died()
