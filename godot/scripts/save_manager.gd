@@ -2,6 +2,8 @@ extends Node
 ## Local Android/desktop persistence. File lives in Godot's user:// directory.
 
 const SAVE_PATH := "user://save_game.dat"
+## Harita yeniden yapılınca artar: eski kayıttaki konum/barikat/sandık durumu yeni haritaya uymaz.
+const MAP_VERSION := 2
 const BARRICADE_SCENE := preload("res://scenes/Barricade.tscn")
 var elapsed_time_seconds := 0.0
 var current_night := 1
@@ -68,6 +70,7 @@ func save_game() -> bool:
         })
     var data := {
         "version": 1,
+        "map": MAP_VERSION,
         "saved_at_unix": int(Time.get_unix_time_from_system()),
         "player_stats": {
             "health": float(player.health),
@@ -118,8 +121,10 @@ func load_game() -> bool:
     var stats: Dictionary = data.get("player_stats", {})
     player.health = clampf(float(stats.get("health", player.max_health)), 0.0, player.max_health)
     player.stamina = clampf(float(stats.get("stamina", 100.0)), 0.0, 100.0)
-    player.global_position = _dict_to_vector(stats.get("position", {"x":0.0,"y":1.0,"z":0.0}))
-    player.rotation.y = float(stats.get("rotation_y", 0.0))
+    var same_map := int(data.get("map", 1)) == MAP_VERSION
+    if same_map:
+        player.global_position = _dict_to_vector(stats.get("position", {"x":0.0,"y":1.0,"z":0.0}))
+        player.rotation.y = float(stats.get("rotation_y", 0.0))
     player.flashlight_on = bool(stats.get("flashlight_on", true))
     player.flashlight.set_enabled(player.flashlight_on)
     player.shotgun_ammo = int(stats.get("shotgun_ammo", 2))
@@ -139,8 +144,9 @@ func load_game() -> bool:
     elapsed_time_seconds = float(survival.get("elapsed_time_seconds", 0.0))
     enemies_eliminated = int(survival.get("enemies_eliminated", 0))
     total_score = int(survival.get("total_score", 0))
-    _restore_barricades(data.get("placed_barricades", []))
-    _restore_loot_states(data.get("loot_containers", []))
+    if same_map:
+        _restore_barricades(data.get("placed_barricades", []))
+        _restore_loot_states(data.get("loot_containers", []))
     if is_instance_valid(player.hud):
         player.hud.set_health(player.health, player.max_health)
     player._notify("Kayıt yüklendi")

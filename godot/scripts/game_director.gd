@@ -7,6 +7,8 @@ const SUPPLY_CACHE_REWARD := 750
 const SAVE_PATH := "user://save_game.dat"
 const RECORD_PATH := "user://records.cfg"
 const MENU_SCENE := "res://scenes/ui/MainMenu3D.tscn"
+const FX := preload("res://scripts/fx.gd")
+const CONE_SHADER := preload("res://shaders/light_cone.gdshader")
 ## BÖLÜM 1 — İLK GECE: sandıklar → 3 insan saldırgan dalgası → tahliye noktasında dayan.
 const CHAPTER_TITLE := "BÖLÜM 1 — İLK GECE"
 const WAVE_COUNTS := [5, 7, 9]
@@ -107,6 +109,20 @@ func player_died() -> void:
 
 func _process(delta: float) -> void:
     tick(delta)
+    _animate_beacons()
+
+func _animate_beacons() -> void:
+    var t := Time.get_ticks_msec() * 0.001
+    var list: Array = _beacons.values()
+    if is_instance_valid(_extract_beacon):
+        list.append(_extract_beacon)
+    for beacon in list:
+        if not is_instance_valid(beacon):
+            continue
+        var marker := (beacon as Node3D).get_node_or_null("Marker") as Node3D
+        if marker != null:
+            marker.position.y = float(marker.get_meta("base_y", 1.9)) + sin(t * 2.2) * 0.08
+            marker.rotation.y = t * 1.6
 
 ## Bölüm mantığı; doğrulama betiği de doğrudan çağırır.
 func tick(delta: float) -> void:
@@ -241,45 +257,67 @@ func _show_extract_beacon() -> void:
     var scene := get_tree().current_scene
     if scene == null or is_instance_valid(_extract_beacon):
         return
-    _extract_beacon = _make_beacon(Color(0.35, 1.0, 0.5))
+    _extract_beacon = _make_beacon(Color(0.35, 1.0, 0.5), EXTRACT_RADIUS, 2.6)
     scene.add_child(_extract_beacon)
     _extract_beacon.global_position = EXTRACT_POS
-    var ring := MeshInstance3D.new()
-    var disc := CylinderMesh.new()
-    disc.top_radius = EXTRACT_RADIUS
-    disc.bottom_radius = EXTRACT_RADIUS
-    disc.height = 0.04
-    ring.mesh = disc
-    ring.position.y = 0.26
-    var mat := StandardMaterial3D.new()
-    mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-    mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-    mat.albedo_color = Color(0.35, 1.0, 0.5, 0.22)
-    ring.material_override = mat
-    _extract_beacon.add_child(ring)
 
-func _make_beacon(color: Color) -> Node3D:
+## Göze batmayan görev işareti: yerde parlayan halka, alçak ışık sütunu ve dönen küçük elmas.
+func _make_beacon(color: Color, radius: float = 1.0, marker_y: float = 1.9) -> Node3D:
     var root := Node3D.new()
     root.name = "ObjectiveBeacon"
-    var beam := MeshInstance3D.new()
-    var mesh := CylinderMesh.new()
-    mesh.top_radius = 0.12
-    mesh.bottom_radius = 0.22
-    mesh.height = 14.0
-    beam.mesh = mesh
-    beam.position.y = 7.0
-    beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    var ring := Decal.new()
+    ring.texture_emission = FX.tinted(FX.ring_texture(), color)
+    ring.texture_albedo = FX.ring_texture()
+    ring.modulate = Color(color.r * 0.3, color.g * 0.3, color.b * 0.3, 0.6)
+    ring.emission_energy = 0.75
+    ring.albedo_mix = 1.0
+    ring.size = Vector3(radius * 2.2, 1.6, radius * 2.2)
+    ring.position.y = 0.2
+    ring.upper_fade = 0.2
+    ring.lower_fade = 0.2
+    root.add_child(ring)
+    var column := MeshInstance3D.new()
+    var cyl := CylinderMesh.new()
+    cyl.top_radius = minf(radius * 0.45, 0.9)
+    cyl.bottom_radius = cyl.top_radius
+    cyl.height = 2.4
+    cyl.radial_segments = 12
+    cyl.rings = 1
+    cyl.cap_top = false
+    cyl.cap_bottom = false
+    column.mesh = cyl
+    var cm := ShaderMaterial.new()
+    cm.shader = CONE_SHADER
+    cm.set_shader_parameter("color", color)
+    cm.set_shader_parameter("intensity", 0.16)
+    cm.set_shader_parameter("height", 2.4)
+    column.material_override = cm
+    column.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    # Koni gölgelendiricisi üstte parlak: ters çevrilince parlaklık yerde, yukarı doğru söner.
+    column.rotation.x = PI
+    column.position.y = 1.2
+    root.add_child(column)
+    var marker := MeshInstance3D.new()
+    marker.name = "Marker"
+    var gem := SphereMesh.new()
+    gem.radius = 0.13
+    gem.height = 0.34
+    gem.radial_segments = 4
+    gem.rings = 2
+    marker.mesh = gem
     var mat := StandardMaterial3D.new()
     mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-    mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-    mat.albedo_color = Color(color.r, color.g, color.b, 0.35)
-    beam.material_override = mat
-    root.add_child(beam)
+    mat.albedo_color = Color(color.r * 1.25, color.g * 1.25, color.b * 1.25)
+    marker.material_override = mat
+    marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    marker.position.y = marker_y
+    marker.set_meta("base_y", marker_y)
+    root.add_child(marker)
     var light := OmniLight3D.new()
     light.light_color = color
-    light.light_energy = 1.6
-    light.omni_range = 5.0
-    light.position.y = 1.2
+    light.light_energy = 0.9
+    light.omni_range = maxf(3.0, radius * 1.4)
+    light.position.y = 1.0
     root.add_child(light)
     return root
 

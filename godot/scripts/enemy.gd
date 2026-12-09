@@ -1,10 +1,12 @@
 extends CharacterBody3D
 ## İnsan savaşçı AI. Tür ve karşı fraksiyon spawner tarafından add_child'dan ÖNCE atanır.
 
+const FX := preload("res://scripts/fx.gd")
+
 const KIND_STATS := {
     "walker": {"health": 60.0, "speed": 2.1, "damage": 8.0, "points": 100, "scale": 1.0},
     "runner": {"health": 40.0, "speed": 3.7, "damage": 6.0, "points": 150, "scale": 0.96},
-    "brute": {"health": 190.0, "speed": 1.8, "damage": 18.0, "points": 300, "scale": 1.28}
+    "brute": {"health": 190.0, "speed": 1.8, "damage": 18.0, "points": 300, "scale": 1.12}
 }
 
 @export var health := 60.0
@@ -27,6 +29,9 @@ var dead := false
 var hunting := false
 
 func _ready() -> void:
+    # Katman 2: kamera kolu (maske 1) saldırganlara çarpıp kamerayı oyuncunun içine itmesin.
+    collision_layer = 2
+    collision_mask = 3
     add_to_group("enemies")
     add_to_group("human_raiders")
     add_to_group("faction_" + faction)
@@ -83,10 +88,12 @@ func _physics_process(delta: float) -> void:
         var aware := hunting or (distance <= detection_range and _has_line_of_sight()) or distance <= hearing_range
         if aware and distance > 0.01:
             var direction := offset / distance
-            rotation.y = atan2(-direction.x, -direction.z)
+            var face := atan2(-direction.x, -direction.z)
             if distance > 1.45:
                 direction = _steer_around_obstacles(direction)
-                rotation.y = atan2(-direction.x, -direction.z)
+                face = atan2(-direction.x, -direction.z)
+            rotation.y = lerp_angle(rotation.y, face, 1.0 - exp(-12.0 * delta))
+            if distance > 1.45:
                 velocity.x = direction.x * walk_speed
                 velocity.z = direction.z * walk_speed
             else:
@@ -167,6 +174,9 @@ func take_damage(amount: float) -> void:
     health -= amount
     if amount >= 3.0:
         _hit_fx()
+    var visual := get_node_or_null("Visual")
+    if is_instance_valid(visual) and visual.has_method("trigger_hit"):
+        visual.trigger_hit()
     if health <= 0.0:
         _die()
 
@@ -184,27 +194,10 @@ func _hit_fx() -> void:
     var scene := get_tree().current_scene
     if scene == null:
         return
-    var splash := CPUParticles3D.new()
-    splash.one_shot = true
-    splash.amount = 14
-    splash.lifetime = 0.5
-    splash.explosiveness = 1.0
-    splash.direction = Vector3.UP
-    splash.spread = 70.0
-    splash.initial_velocity_min = 2.0
-    splash.initial_velocity_max = 4.5
-    splash.gravity = Vector3(0, -12, 0)
-    var drop := SphereMesh.new()
-    drop.radius = 0.04
-    drop.height = 0.08
-    splash.mesh = drop
-    var blood := StandardMaterial3D.new()
-    blood.albedo_color = Color(0.42, 0.02, 0.03)
-    splash.material_override = blood
-    scene.add_child(splash)
-    splash.global_position = global_position + Vector3(0, 1.3, 0)
-    splash.emitting = true
-    get_tree().create_timer(1.0).timeout.connect(splash.queue_free)
+    var away := global_position - (target.global_position if is_instance_valid(target) else global_position)
+    away.y = 0.0
+    var dir := (away.normalized() if away.length() > 0.01 else Vector3.ZERO) + Vector3.UP * 0.6
+    FX.blood(scene, global_position + Vector3(0, 1.3, 0), dir)
 
 func _die() -> void:
     if dead:
@@ -220,11 +213,18 @@ func _die() -> void:
     if is_instance_valid(director):
         director.register_kill(points)
     _drop_loot()
-    var tween := create_tween()
     var visual := get_node_or_null("Visual") as Node3D
-    if visual != null:
-        tween.tween_property(visual, "rotation_degrees:x", -88.0, 0.4)
-    tween.tween_interval(2.5)
+    if visual != null and visual.has_method("play_death"):
+        visual.play_death()
+    elif visual != null:
+        create_tween().tween_property(visual, "rotation_degrees:x", -88.0, 0.4)
+    velocity = Vector3.ZERO
+    var scene := get_tree().current_scene
+    if scene != null:
+        var pool_at := global_position + global_transform.basis.z * 0.9
+        get_tree().create_timer(0.7).timeout.connect(func() -> void: FX.blood_pool(scene, pool_at, 1.6))
+    var tween := create_tween()
+    tween.tween_interval(6.0)
     tween.tween_callback(queue_free)
 
 func _drop_loot() -> void:

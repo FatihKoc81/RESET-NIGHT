@@ -81,14 +81,14 @@ func _find_spawn_position() -> Vector3:
         var angle := _spawn_rng.randf_range(0.0, TAU)
         var distance := _spawn_rng.randf_range(15.0, 24.0)
         var candidate := player.global_position + Vector3(cos(angle) * distance, 0.0, sin(angle) * distance)
-        if absf(candidate.x) > MAP_LIMIT or absf(candidate.z) > MAP_LIMIT:
+        if absf(candidate.x) > MAP_LIMIT or candidate.z < -11.5 or candidate.z > 23.0:
             continue
-        var floor_query := PhysicsRayQueryParameters3D.create(candidate + Vector3.UP * 8.0, candidate + Vector3.DOWN * 12.0)
+        var floor_query := PhysicsRayQueryParameters3D.create(candidate + Vector3.UP * 30.0, candidate + Vector3.DOWN * 4.0)
         floor_query.exclude = [player.get_rid()]
         var floor_hit := space.intersect_ray(floor_query)
         if floor_hit.is_empty():
             continue
-        if floor_hit.normal.dot(Vector3.UP) < 0.72:
+        if floor_hit.normal.dot(Vector3.UP) < 0.72 or floor_hit.position.y > 0.5:
             continue
         var grounded_position: Vector3 = floor_hit.position + Vector3.UP * 0.06
         var sight_query := PhysicsRayQueryParameters3D.create(player.global_position + Vector3.UP * 1.2, grounded_position + Vector3.UP * 1.0)
