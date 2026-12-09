@@ -1,78 +1,208 @@
 extends Control
-## Drawn HUD layer for health, stamina, radar and weapon status.
+## Çizilen HUD katmanı: ince sağlık/dayanıklılık çubukları, görev işareti, yakındaki saldırgan
+## okları; kol modunda silah köşesi ve ARA ipucu.
 
-var _player: Node
+const ICONS := preload("res://scripts/hud_icons.gd")
+const AMBER := Color("#f2b45a")
+const THREAT_RANGE := 14.0
+
+var _player: Node3D
+var _director: Node
+var _hud: Node
+var _t := 0.0
+var _trail := 1.0
 
 func _ready() -> void:
     set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     mouse_filter = Control.MOUSE_FILTER_IGNORE
     process_mode = Node.PROCESS_MODE_ALWAYS
+    _hud = get_parent()
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+    _t += delta
     if not is_instance_valid(_player):
-        _player = get_tree().get_first_node_in_group("player")
+        _player = get_tree().get_first_node_in_group("player") as Node3D
+    if not is_instance_valid(_director):
+        _director = get_tree().get_first_node_in_group("director")
+    if is_instance_valid(_player):
+        var ratio := float(_player.get("health")) / maxf(1.0, float(_player.get("max_health")))
+        _trail = ratio if ratio > _trail else move_toward(_trail, ratio, delta * 0.45)
     queue_redraw()
 
 func _draw() -> void:
-    var font := ThemeDB.fallback_font
     if not is_instance_valid(_player):
         return
-    var health := float(_player.get("health"))
-    var max_health := maxf(1.0, float(_player.get("max_health")))
-    var stamina := float(_player.get("stamina"))
-    # Thin bottom-left bars (art direction: green health, white stamina), kept
-    # below the virtual joystick, which is centred at 78% of the screen height.
-    var bars_y := size.y - 30.0
-    _draw_bar(Vector2(22, bars_y - 12.0), Vector2(170, 7), health / max_health, Color("#4fbf5a"), "")
-    _draw_bar(Vector2(22, bars_y), Vector2(140, 5), stamina / 100.0, Color("#e9ecef"), "")
-    _draw_heart(Vector2(10, bars_y - 8.5))
-    var radar := Rect2(size.x - 166, 18, 144, 144)
-    draw_rect(radar, Color(0.035, 0.055, 0.065, 0.92), true)
-    draw_rect(radar, Color("#8b3030"), false, 2.0)
-    var center := radar.position + radar.size * 0.5
-    for i in range(1, 4):
-        var p := float(i) / 4.0
-        draw_line(Vector2(radar.position.x + radar.size.x * p, radar.position.y + 8), Vector2(radar.position.x + radar.size.x * p, radar.end.y - 8), Color(0.7, 0.18, 0.2, 0.25), 1.0)
-        draw_line(Vector2(radar.position.x + 8, radar.position.y + radar.size.y * p), Vector2(radar.end.x - 8, radar.position.y + radar.size.y * p), Color(0.7, 0.18, 0.2, 0.25), 1.0)
+    _draw_status()
+    var camera := get_viewport().get_camera_3d()
+    if camera != null and not get_tree().paused:
+        _draw_objective(camera)
+        _draw_threats(camera)
+    if is_instance_valid(_hud) and not bool(_hud.get("touch_mode")):
+        _draw_pad_panel()
+        _draw_pad_prompt()
+
+## Sol alt: yeşil sağlık, beyaz dayanıklılık (sanat yönergesi); az canda kırmızı nabız.
+func _draw_status() -> void:
+    var ratio := float(_player.get("health")) / maxf(1.0, float(_player.get("max_health")))
+    var stamina := float(_player.get("stamina")) / 100.0
+    var low := ratio < 0.3
+    var col := Color("#4fbf5a")
+    if low:
+        col = Color("#d9403a").lerp(Color("#ff8070"), 0.5 + 0.5 * sin(_t * 7.0))
+    var x := 34.0
+    var y := size.y - 34.0
+    _draw_heart(Vector2(x - 14.0, y - 4.5), col)
+    var hp := Rect2(Vector2(x, y - 8.0), Vector2(190, 7))
+    draw_rect(hp, Color(0.03, 0.035, 0.04, 0.7), true)
+    if _trail > ratio:
+        draw_rect(Rect2(hp.position + Vector2(1, 1), Vector2((hp.size.x - 2.0) * clampf(_trail, 0.0, 1.0), hp.size.y - 2.0)), Color(0.95, 0.85, 0.75, 0.55), true)
+    draw_rect(Rect2(hp.position + Vector2(1, 1), Vector2((hp.size.x - 2.0) * clampf(ratio, 0.0, 1.0), hp.size.y - 2.0)), col, true)
+    draw_rect(hp, Color(0.8, 0.82, 0.84, 0.28), false, 1.0)
+    var st := Rect2(Vector2(x, y + 4.0), Vector2(150, 4))
+    draw_rect(st, Color(0.03, 0.035, 0.04, 0.6), true)
+    draw_rect(Rect2(st.position, Vector2(st.size.x * clampf(stamina, 0.0, 1.0), st.size.y)), Color(0.92, 0.93, 0.94, 0.85), true)
+
+func _draw_heart(pos: Vector2, c: Color) -> void:
+    draw_circle(pos + Vector2(-2.4, 0), 3.0, c)
+    draw_circle(pos + Vector2(2.4, 0), 3.0, c)
+    draw_colored_polygon(PackedVector2Array([pos + Vector2(-5.3, 0.8), pos + Vector2(5.3, 0.8), pos + Vector2(0, 6.4)]), c)
+
+## Görev hedefi: ekrandaysa üstünde elmas + mesafe, değilse kenarda yön oku.
+func _draw_objective(camera: Camera3D) -> void:
+    if not is_instance_valid(_director) or not _director.has_method("get_objective_position"):
+        return
+    var target: Vector3 = _director.get_objective_position()
+    if target == Vector3.INF:
+        return
+    var world := target + Vector3(0, 1.5, 0)
+    var flat := target - _player.global_position
+    flat.y = 0.0
+    var dist := flat.length()
+    var font := ThemeDB.fallback_font
+    var text := "%d m" % int(round(dist))
+    var area := Rect2(Vector2(70, 110), size - Vector2(140, 200))
+    var p := Vector2.ZERO
+    var visible_on_screen := not camera.is_position_behind(world)
+    if visible_on_screen:
+        p = camera.unproject_position(world)
+        visible_on_screen = area.has_point(p)
+    var bob := sin(_t * 3.0) * 2.0
+    if visible_on_screen:
+        var a := clampf((dist - 1.5) / 3.0, 0.0, 1.0)
+        if a <= 0.0:
+            return
+        var c := Color(AMBER, 0.9 * a)
+        p.y += bob
+        _diamond(p, 8.0, c)
+        _text(font, p + Vector2(0, 24), text, 13, Color(1, 0.95, 0.86, 0.9 * a))
+        return
+    var dir := _flat_dir(camera, target - _player.global_position)
+    var edge := _edge(area, dir)
+    var tip := edge + dir * 12.0
+    var side := Vector2(-dir.y, dir.x)
+    draw_colored_polygon(PackedVector2Array([tip, edge - dir * 4.0 + side * 9.0, edge - dir * 4.0 - side * 9.0]), Color(AMBER, 0.92))
+    var mark := edge - dir * 20.0
+    _diamond(mark, 6.0, Color(AMBER, 0.8))
+    _text(font, mark - dir * 22.0 + Vector2(0, 5), text, 12, Color(1, 0.95, 0.86, 0.85))
+
+## Görüş dışındaki yakın saldırganlar: nişangâh çevresinde kırmızı köşeli oklar.
+func _draw_threats(camera: Camera3D) -> void:
+    var center := size * 0.5
+    var ring := minf(size.x, size.y) * 0.24
+    var view := Rect2(Vector2.ZERO, size).grow(-24.0)
+    var shown := 0
     for enemy in get_tree().get_nodes_in_group("enemies"):
-        if not is_instance_valid(enemy):
+        if shown >= 6:
+            break
+        if not is_instance_valid(enemy) or not (enemy is Node3D) or enemy.get("dead") == true:
             continue
-        var rel: Vector3 = enemy.global_position - _player.global_position
-        var local_pos: Vector3 = _player.global_transform.basis.inverse() * rel
-        var dot := Vector2(local_pos.x, local_pos.z) * 2.4
-        if absf(dot.x) < 64.0 and absf(dot.y) < 64.0:
-            draw_circle(center + dot, 3.0, Color("#ffb347"))
-    draw_circle(center, 4.0, Color("#ff4545"))
-    draw_line(center, center + Vector2(0, -42), Color("#ff4545"), 2.0)
-    draw_string(font, radar.position + Vector2(9, 17), "RADAR", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#d9b8b8"))
-    var ammo := int(_player.get("shotgun_ammo"))
-    var reserve := int(_player.get("shotgun_reserve"))
-    # Keep weapon information centered along the bottom so it never sits beneath
-    # the right-hand action buttons on phones with different aspect ratios.
-    var weapon := Rect2((size.x - 190.0) * 0.5, size.y - 62.0, 190.0, 46.0)
-    draw_rect(weapon, Color(0.035, 0.045, 0.055, 0.88), true)
-    draw_rect(weapon, Color("#8b3030"), false, 1.5)
-    _draw_shotgun_icon(weapon.position + Vector2(118, 14))
-    draw_string(font, weapon.position + Vector2(10, 17), "POMPALI", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#bdb4ad"))
-    draw_string(font, weapon.position + Vector2(10, 38), "%02d / %02d" % [ammo, reserve], HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color("#f4e9d2"))
+        var rel: Vector3 = (enemy as Node3D).global_position - _player.global_position
+        var dist := Vector2(rel.x, rel.z).length()
+        if dist > THREAT_RANGE:
+            continue
+        var head: Vector3 = (enemy as Node3D).global_position + Vector3(0, 1.3, 0)
+        if not camera.is_position_behind(head) and view.has_point(camera.unproject_position(head)):
+            continue
+        var dir := _flat_dir(camera, rel)
+        var a := clampf(1.15 - dist / THREAT_RANGE, 0.3, 1.0) * (0.75 + 0.25 * sin(_t * 9.0))
+        var tip := center + dir * (ring + 22.0)
+        var base := center + dir * ring
+        var side := Vector2(-dir.y, dir.x)
+        var shape := PackedVector2Array([tip, base + side * 17.0, base + dir * 7.0, base - side * 17.0])
+        draw_colored_polygon(shape, Color(1.0, 0.24, 0.2, a))
+        shape.append(tip)
+        draw_polyline(shape, Color(0.0, 0.0, 0.0, a * 0.6), 1.5, true)
+        shown += 1
 
-func _draw_bar(pos: Vector2, bar_size: Vector2, ratio: float, fill: Color, caption: String) -> void:
-    if caption != "":
-        draw_string(ThemeDB.fallback_font, pos + Vector2(0, -5), caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#d4c9c2"))
-    draw_rect(Rect2(pos, bar_size), Color(0.06, 0.065, 0.07, 0.75), true)
-    var inner := Rect2(pos + Vector2(1, 1), Vector2(maxf(0.0, (bar_size.x - 2.0) * clampf(ratio, 0.0, 1.0)), bar_size.y - 2.0))
-    draw_rect(inner, fill, true)
-    draw_rect(Rect2(pos, bar_size), Color(0.75, 0.78, 0.8, 0.35), false, 1.0)
+## Kamera yönüne göre yatay yön (ekranda yukarı = ileri).
+func _flat_dir(camera: Camera3D, rel: Vector3) -> Vector2:
+    var forward := -camera.global_transform.basis.z
+    forward.y = 0.0
+    if forward.length() < 0.01:
+        forward = Vector3(0, 0, -1)
+    forward = forward.normalized()
+    var right := forward.cross(Vector3.UP)
+    var dir := Vector2(rel.dot(right), -rel.dot(forward))
+    if dir.length() < 0.01:
+        return Vector2(0, 1)
+    return dir.normalized()
 
-func _draw_heart(pos: Vector2) -> void:
-    var c := Color("#4fbf5a")
-    draw_circle(pos + Vector2(-2.0, 0), 2.6, c)
-    draw_circle(pos + Vector2(2.0, 0), 2.6, c)
-    draw_colored_polygon(PackedVector2Array([pos + Vector2(-4.6, 0.6), pos + Vector2(4.6, 0.6), pos + Vector2(0, 5.5)]), c)
+func _edge(area: Rect2, dir: Vector2) -> Vector2:
+    var center := area.get_center()
+    var half := area.size * 0.5
+    var t := INF
+    if absf(dir.x) > 0.0001:
+        t = minf(t, half.x / absf(dir.x))
+    if absf(dir.y) > 0.0001:
+        t = minf(t, half.y / absf(dir.y))
+    return center + dir * t
 
-## Minimal silhouette of the pump shotgun for the weapon slot.
-func _draw_shotgun_icon(pos: Vector2) -> void:
-    var c := Color("#e9e2d6")
-    draw_rect(Rect2(pos, Vector2(52, 4)), c, true)
-    draw_rect(Rect2(pos + Vector2(20, 4), Vector2(16, 3)), c, true)
-    draw_colored_polygon(PackedVector2Array([pos + Vector2(-2, 0), pos + Vector2(-16, 3), pos + Vector2(-18, 12), pos + Vector2(-8, 12), pos + Vector2(2, 6)]), c)
+func _diamond(p: Vector2, r: float, c: Color) -> void:
+    draw_colored_polygon(PackedVector2Array([p + Vector2(0, -r * 1.25), p + Vector2(r, 0), p + Vector2(0, r * 1.25), p + Vector2(-r, 0)]), c)
+    draw_polyline(PackedVector2Array([p + Vector2(0, -r * 1.25 - 3.0), p + Vector2(r + 3.0, 0), p + Vector2(0, r * 1.25 + 3.0), p + Vector2(-r - 3.0, 0), p + Vector2(0, -r * 1.25 - 3.0)]), Color(c, c.a * 0.45), 1.0, true)
+
+func _text(font: Font, p: Vector2, text: String, font_size: int, c: Color) -> void:
+    var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+    var at := p - Vector2(w * 0.5, 0)
+    draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 4, Color(0, 0, 0, c.a * 0.85))
+    draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, c)
+
+## Kol modu: sağ altta sade silah bilgisi (dokunmatik düğmeler gizliyken).
+func _draw_pad_panel() -> void:
+    var font := ThemeDB.fallback_font
+    var bag := _player.get_node_or_null("InventoryManager")
+    var molotovs := 0
+    var kits := 0
+    if is_instance_valid(bag):
+        molotovs = int(bag.inventory.get("molotov", 0))
+        kits = int(bag.inventory.get("first_aid", 0))
+    var base := Vector2(size.x - 34.0, size.y - 34.0)
+    var white := Color(0.94, 0.94, 0.95, 0.92)
+    ICONS.draw_icon(self, "bat", base + Vector2(-18, -14), 22.0, white)
+    var gun_x := base.x - 150.0
+    ICONS.draw_icon(self, "shotgun", Vector2(gun_x, base.y - 18.0), 26.0, white)
+    _text(font, Vector2(gun_x, base.y + 8.0), "%d / %d" % [int(_player.get("shotgun_ammo")), int(_player.get("shotgun_reserve"))], 15, Color(1, 0.94, 0.84, 0.95))
+    ICONS.draw_icon(self, "molotov", Vector2(base.x - 236.0, base.y - 16.0), 14.0, Color(white, 0.92 if molotovs > 0 else 0.35))
+    _text(font, Vector2(base.x - 236.0, base.y + 8.0), "x%d" % molotovs, 13, Color(1, 0.94, 0.84, 0.9))
+    ICONS.draw_icon(self, "medkit", Vector2(base.x - 290.0, base.y - 14.0), 13.0, Color(white, 0.92 if kits > 0 else 0.35))
+    _text(font, Vector2(base.x - 290.0, base.y + 8.0), "x%d" % kits, 13, Color(1, 0.94, 0.84, 0.9))
+
+func _draw_pad_prompt() -> void:
+    var target = _hud.get("search_target")
+    if target == null or not is_instance_valid(target):
+        return
+    var font := ThemeDB.fallback_font
+    var p := Vector2(size.x * 0.5, size.y * 0.5 + 92.0)
+    var searching := bool(target.get("searching"))
+    var caption := "ARANIYOR…" if searching else "SANDIĞI ARA"
+    var w := font.get_string_size(caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
+    var start := p - Vector2((w + 34.0) * 0.5, 0)
+    draw_circle(start + Vector2(11, -6), 12.0, Color(0.25, 0.75, 0.35, 0.95))
+    draw_string(font, start + Vector2(6, -0.5), "A", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color.WHITE)
+    draw_string_outline(font, start + Vector2(32, 0), caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, 4, Color(0, 0, 0, 0.85))
+    draw_string(font, start + Vector2(32, 0), caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(1, 0.94, 0.84))
+    if searching:
+        var ratio := float(target.get("search_progress")) / maxf(0.1, float(target.get("search_time")))
+        var bar := Rect2(p + Vector2(-70, 12), Vector2(140, 4))
+        draw_rect(bar, Color(0, 0, 0, 0.6), true)
+        draw_rect(Rect2(bar.position, Vector2(bar.size.x * clampf(ratio, 0.0, 1.0), bar.size.y)), AMBER, true)

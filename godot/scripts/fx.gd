@@ -258,13 +258,19 @@ static func muzzle(parent: Node, xform: Transform3D) -> void:
 	smoke.explosiveness = 0.9
 	root.add_child(smoke)
 	smoke.emitting = true
-	var tree := parent.get_tree()
-	tree.create_timer(0.055).timeout.connect(func() -> void:
-		if is_instance_valid(flame):
-			flame.queue_free()
-		if is_instance_valid(light):
-			light.queue_free())
-	tree.create_timer(1.3).timeout.connect(root.queue_free)
+	# Zamanlayıcılar kökün altında: sahne kapanırsa onlarla birlikte silinir (boşa çağrı yok).
+	_after(root, 0.055, flame.queue_free)
+	_after(root, 0.055, light.queue_free)
+	_after(root, 1.3, root.queue_free)
+
+static func _after(host: Node, seconds: float, action: Callable) -> void:
+	var timer := Timer.new()
+	timer.one_shot = true
+	timer.wait_time = seconds
+	timer.autostart = true
+	timer.timeout.connect(action)
+	timer.timeout.connect(timer.queue_free)
+	host.add_child(timer)
 
 static func tracer(parent: Node, from: Vector3, to: Vector3) -> void:
 	if parent == null or from.distance_to(to) < 0.5:

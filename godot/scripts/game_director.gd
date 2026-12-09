@@ -40,8 +40,10 @@ var _layer: CanvasLayer
 var _timer_label: Label
 var _stats_label: Label
 var _objective_label: Label
+var _objective_title: Label
 var _phase_label: Label
-var _flash: ColorRect
+var _flash: TextureRect
+var _low_health := 0.0
 var _end_root: Control
 var _end_title: Label
 var _end_text: Label
@@ -178,15 +180,27 @@ func tick(delta: float) -> void:
     var secs := int(ceil(hold_left)) if stage == Stage.EXTRACT else int(elapsed)
     if is_instance_valid(_timer_label):
         _timer_label.text = ("ŞAFAĞA  %02d" % secs) if stage == Stage.EXTRACT else ("GECE  %02d:%02d" % [floori(secs / 60.0), secs % 60])
-        _stats_label.text = "ÖLDÜRÜLEN %d     SKOR %d" % [kills, score]
-    if _flash_alpha > 0.0:
-        _flash_alpha = maxf(0.0, _flash_alpha - delta * 0.9)
-        _flash.color = Color(0.7, 0.0, 0.02, _flash_alpha)
+        _stats_label.text = "ÖLDÜRÜLEN %d   •   SKOR %d" % [kills, score]
+    _update_vignette(delta)
     if _phase_timer > 0.0:
         _phase_timer -= delta
         _phase_label.modulate.a = clampf(_phase_timer, 0.0, 1.0)
     if _fog_env != null:
         _fog_env.fog_light_color = Color(0.13, 0.15, 0.20).lerp(Color(0.26, 0.07, 0.08), get_intensity())
+
+## Kenarlardan kırmızı vinyet: darbede parlar, can azken yavaşça nabız atar.
+func _update_vignette(delta: float) -> void:
+    if _flash == null:
+        return
+    _flash_alpha = maxf(0.0, _flash_alpha - delta * 0.9)
+    var player := get_tree().get_first_node_in_group("player")
+    var target := 0.0
+    if is_instance_valid(player):
+        var ratio := float(player.get("health")) / maxf(1.0, float(player.get("max_health")))
+        if ratio < 0.35:
+            target = (0.35 - ratio) / 0.35 * (0.55 + 0.25 * sin(elapsed * 5.0))
+    _low_health = move_toward(_low_health, target, delta * 2.0)
+    _flash.modulate.a = clampf(maxf(_flash_alpha * 1.6, _low_health), 0.0, 1.0)
 
 func _wave_alive() -> int:
     var alive := 0
@@ -220,30 +234,27 @@ func _update_objective() -> void:
     caches_found = found
     if not is_instance_valid(_objective_label):
         return
+    # Başlık (GÖREV n/3) ve görev satırı; yön ve mesafe ekrandaki işarette.
+    var title := ""
     var text := ""
     match stage:
         Stage.CACHES:
-            text = "GÖREV 1/3: %s  %d/%d" % ["ERZAK SANDIKLARINI ARA" if _defense() else "SANDIKLARI YAĞMALA", found, mini(SUPPLY_CACHE_GOAL, total)]
+            title = "GÖREV 1/3"
+            text = "%s  %d/%d" % ["Erzak sandıklarını ara" if _defense() else "Sandıkları yağmala", found, mini(SUPPLY_CACHE_GOAL, total)]
         Stage.WAVES:
-            text = "GÖREV 2/3: %s  •  DALGA %d/%d" % ["SALDIRGANLARI PÜSKÜRT" if _defense() else "KARŞI SALDIRIYI KIR", wave, WAVE_COUNTS.size()]
+            title = "GÖREV 2/3  •  DALGA %d/%d" % [mini(wave + (0 if wave_active else 1), WAVE_COUNTS.size()), WAVE_COUNTS.size()]
+            text = "Saldırganları püskürt" if _defense() else "Karşı saldırıyı kır"
             if wave_active:
-                text += "  •  KALAN %d" % _wave_alive()
+                text += "  •  kalan %d" % _wave_alive()
+            elif wave < WAVE_COUNTS.size():
+                text += "  •  sıradaki dalga %d sn" % int(ceil(wave_break))
         Stage.EXTRACT:
-            text = "GÖREV 3/3: %s" % ("TAHLİYE NOKTASINDA DAYAN" if _defense() else "KONTROL NOKTASINI TUT")
+            title = "GÖREV 3/3"
+            text = "Tahliye noktasında dayan" if _defense() else "Kontrol noktasını tut"
         _:
-            text = CHAPTER_TITLE + " TAMAMLANDI"
-    var target := get_objective_position()
-    var player := get_tree().get_first_node_in_group("player") as Node3D
-    if target != Vector3.INF and player != null:
-        var rel := target - player.global_position
-        rel.y = 0.0
-        var local := player.global_transform.basis.inverse() * rel
-        var side := "ÖNÜNDE"
-        if absf(local.x) > absf(local.z):
-            side = "SAĞINDA" if local.x > 0.0 else "SOLUNDA"
-        elif local.z > 0.0:
-            side = "ARKANDA"
-        text += "  •  %d m %s" % [int(rel.length()), side]
+            title = CHAPTER_TITLE
+            text = "Tamamlandı"
+    _objective_title.text = title
     _objective_label.text = text
 
 func _place_beacons() -> void:
@@ -390,38 +401,66 @@ func _build_ui() -> void:
     root.mouse_filter = Control.MOUSE_FILTER_IGNORE
     _layer.add_child(root)
 
-    _flash = ColorRect.new()
+    # Hasar vinyeti: ortası saydam, kenarları koyu kırmızı (tam ekran kırmızı perde yerine).
+    var gradient := Gradient.new()
+    gradient.offsets = PackedFloat32Array([0.0, 0.55, 1.0])
+    gradient.colors = PackedColorArray([Color(0.45, 0.0, 0.02, 0.0), Color(0.45, 0.0, 0.02, 0.08), Color(0.42, 0.0, 0.02, 0.88)])
+    var vignette := GradientTexture2D.new()
+    vignette.gradient = gradient
+    vignette.fill = GradientTexture2D.FILL_RADIAL
+    vignette.fill_from = Vector2(0.5, 0.5)
+    vignette.fill_to = Vector2(1.08, 0.5)
+    vignette.width = 128
+    vignette.height = 128
+    _flash = TextureRect.new()
+    _flash.texture = vignette
+    _flash.stretch_mode = TextureRect.STRETCH_SCALE
+    _flash.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
     _flash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     _flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    _flash.color = Color(0.7, 0.0, 0.02, 0.0)
+    _flash.modulate.a = 0.0
     root.add_child(_flash)
 
     _add_crosshair(root)
 
-    _timer_label = _make_label(root, 26, Color("#f2c078"))
+    # Üst orta: küçük gece sayacı ve skor; sol üst: görev.
+    _timer_label = _make_label(root, 19, Color("#f2c078"))
     _timer_label.anchor_left = 0.5
     _timer_label.anchor_right = 0.5
     _timer_label.offset_left = -170.0
     _timer_label.offset_right = 170.0
-    _timer_label.offset_top = 62.0
-    _timer_label.offset_bottom = 98.0
+    _timer_label.offset_top = 14.0
+    _timer_label.offset_bottom = 40.0
     _timer_label.text = "GECE  00:00"
 
-    _stats_label = _make_label(root, 15, Color("#e8dccf"))
+    _stats_label = _make_label(root, 12, Color(0.88, 0.84, 0.78, 0.85))
     _stats_label.anchor_left = 0.5
     _stats_label.anchor_right = 0.5
     _stats_label.offset_left = -170.0
     _stats_label.offset_right = 170.0
-    _stats_label.offset_top = 98.0
-    _stats_label.offset_bottom = 124.0
+    _stats_label.offset_top = 40.0
+    _stats_label.offset_bottom = 58.0
 
-    _objective_label = _make_label(root, 14, Color("#e8dccf"))
-    _objective_label.anchor_left = 0.5
-    _objective_label.anchor_right = 0.5
-    _objective_label.offset_left = -330.0
-    _objective_label.offset_right = 330.0
-    _objective_label.offset_top = 126.0
-    _objective_label.offset_bottom = 151.0
+    _objective_title = _make_label(root, 13, Color("#f2b45a"))
+    _objective_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+    _objective_title.offset_left = 26.0
+    _objective_title.offset_right = 520.0
+    _objective_title.offset_top = 18.0
+    _objective_title.offset_bottom = 36.0
+    var rule := ColorRect.new()
+    rule.color = Color(0.95, 0.7, 0.35, 0.5)
+    rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    rule.offset_left = 26.0
+    rule.offset_right = 56.0
+    rule.offset_top = 38.0
+    rule.offset_bottom = 40.0
+    root.add_child(rule)
+    _objective_label = _make_label(root, 16, Color(0.96, 0.92, 0.86))
+    _objective_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+    _objective_label.offset_left = 26.0
+    _objective_label.offset_right = 520.0
+    _objective_label.offset_top = 42.0
+    _objective_label.offset_bottom = 64.0
     _phase_label = _make_label(root, 30, Color("#ff5b55"))
     _phase_label.anchor_left = 0.0
     _phase_label.anchor_right = 1.0

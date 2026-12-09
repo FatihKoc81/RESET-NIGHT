@@ -222,7 +222,7 @@ func _die() -> void:
     var scene := get_tree().current_scene
     if scene != null:
         var pool_at := global_position + global_transform.basis.z * 0.9
-        get_tree().create_timer(0.7).timeout.connect(func() -> void: FX.blood_pool(scene, pool_at, 1.6))
+        FX._after(scene, 0.7, Callable(FX, "blood_pool").bind(scene, pool_at, 1.6))
     var tween := create_tween()
     tween.tween_interval(6.0)
     tween.tween_callback(queue_free)

@@ -274,12 +274,13 @@ func use_bat() -> void:
             target.knockback(global_position, 5.0)
         add_shake(0.32)
         FX.hit_stop(get_tree(), 0.06)
+        var was_intact := bat_durability > 0.0
         bat_durability = maxf(0.0, bat_durability - 0.5)
         if randf() < STUN_CHANCE:
             target.stun(1.0)
-        _notify("Çivili sopa: %d hasar" % int(damage) if bat_durability > 0.0 else "Sopa kırıldı — yumruk: 8 hasar")
-    else:
-        _notify("Sopa havayı yardı")
+        # Vuruş geri bildirimi sarsıntı/kan ile; yazı yalnız sopa kırılınca.
+        if was_intact and bat_durability <= 0.0:
+            _notify("Sopa kırıldı — yumruk: 8 hasar")
 
 func throw_molotov() -> void:
     if dead:
@@ -294,7 +295,6 @@ func throw_molotov() -> void:
     get_tree().current_scene.add_child(bottle)
     bottle.global_position = global_position + Vector3(0, 1.1, 0) - global_transform.basis.z * 0.8
     bottle.launch(-global_transform.basis.z, 16.0)
-    _notify("Molotof: %d" % int($InventoryManager.inventory.get("molotov", 0)))
 
 func fire_shotgun() -> void:
     if dead or shotgun_timer > 0.0 or reload_timer > 0.0:
@@ -314,7 +314,6 @@ func fire_shotgun() -> void:
     if is_instance_valid(gun):
         gun.fire(self, camera)
     add_shake(0.45)
-    _notify("Pompalı %d / %d" % [shotgun_ammo, shotgun_reserve])
 
 func reload_shotgun() -> void:
     if dead or reload_timer > 0.0 or shotgun_ammo >= MAG_SIZE or shotgun_reserve <= 0:
