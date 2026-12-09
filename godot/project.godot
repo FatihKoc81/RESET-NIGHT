@@ -6,7 +6,7 @@ config/name="RESET NIGHT"
 config/icon="res://assets/reset_night_icon.png"
 run/main_scene="res://scenes/ui/MainMenu3D.tscn"
 run/max_fps=60
-config/features=PackedStringArray("4.3", "Mobile")
+config/features=PackedStringArray("4.3", "GL Compatibility")
 
 [display]
 window/size/viewport_width=1280
@@ -16,15 +16,11 @@ window/stretch/aspect="expand"
 window/handheld/orientation=0
 
 [rendering]
-renderer/rendering_method="mobile"
-renderer/rendering_method.mobile="mobile"
-gl_compatibility/fallback_to_gles=true
-anti_aliasing/quality/msaa_3d=1
-lights_and_shadows/directional_shadow/soft_shadow_filter_quality=1
-lights_and_shadows/positional_shadow/soft_shadow_filter_quality=1
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
 textures/vram_compression/import_etc2_astc=true
-lights_and_shadows/directional_shadow/size=2048
-lights_and_shadows/directional_shadow/size.mobile=2048
+lights_and_shadows/directional_shadow/size=1024
+lights_and_shadows/directional_shadow/size.mobile=1024
 lights_and_shadows/positional_shadow/atlas_size=1024
 lights_and_shadows/positional_shadow/atlas_size.mobile=1024
 textures/default_filters/use_nearest_mipmap_filter=false
@@ -35,6 +31,7 @@ SaveManager="*res://scripts/save_manager.gd"
 MobileInputManager="*res://scripts/mobile_input_manager.gd"
 NetworkManager="*res://scripts/network_manager.gd"
 WorldBroadcast="*res://scripts/world_broadcast.gd"
+Sfx="*res://scripts/sfx.gd"
 
 [input]
 move_forward={"deadzone":0.2,"events":[Object(InputEventKey,"physical_keycode":87)]}

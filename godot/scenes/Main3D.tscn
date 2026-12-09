@@ -10,7 +10,7 @@
 [node name="Main3D" type="Node3D"]
 [node name="Map3D" parent="." instance=ExtResource("1_map")]
 [node name="Player3D" parent="." instance=ExtResource("2_player")]
-position = Vector3(13, 0.15, 7.5)
+position = Vector3(0, 0.2, 0)
 [node name="EnemySpawner" type="Node3D" parent="."]
 script = ExtResource("3_spawner")
 [node name="Barricades" type="Node3D" parent="."]

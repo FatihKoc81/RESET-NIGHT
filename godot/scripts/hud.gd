@@ -31,6 +31,7 @@ var _message_time := 0.0
 var _last_inventory_text := ""
 var _inventory_paused := false
 var _pad_check := 0.0
+var _was_cinematic := false
 
 func _ready() -> void:
     add_to_group("hud")
@@ -119,8 +120,9 @@ func _layout_hud() -> void:
     _bag.place(Vector2(view.x - margin - 76.0 * s, top), 22.0 * s)
     broadcast_label.position = Vector2(view.x - margin - 112.0 * s - 460.0, top - 9.0)
     broadcast_label.size = Vector2(460, 20)
-    message_label.position = Vector2(view.x * 0.5 - 320.0, view.y - margin - 96.0 * s)
-    message_label.size = Vector2(640, 28)
+    # Kısa bildirimler üst ortada; alt bölge telsiz altyazılarına ayrılır.
+    message_label.position = Vector2(view.x * 0.5 - 320.0, 64.0)
+    message_label.size = Vector2(640, 26)
     inventory_panel.position = Vector2(margin, margin + 70.0)
     inventory_panel.size = Vector2(minf(360.0, view.x * 0.42), 0)
 
@@ -299,12 +301,23 @@ func has_gamepad() -> bool:
 ## Kol bağlıyken dokunmatik düğmeler ve joystick gizlenir; silah bilgisi köşede çizilir.
 func _update_touch_visibility() -> void:
     touch_mode = not has_gamepad()
+    var cinematic := _in_cinematic()
     for button in _touch_buttons:
         if is_instance_valid(button) and button != _search:
-            button.visible = touch_mode
+            button.visible = touch_mode and not cinematic
     var joystick := get_node_or_null("MobileControls") as CanvasItem
     if joystick != null:
-        joystick.visible = touch_mode
+        joystick.visible = touch_mode and not cinematic
+    # Açılış sinematiğinde ekran temiz kalır.
+    var overlay := get_node_or_null("StatusOverlay") as CanvasItem
+    if overlay != null:
+        overlay.visible = not cinematic
+    if is_instance_valid(broadcast_label):
+        broadcast_label.visible = not cinematic
+
+func _in_cinematic() -> bool:
+    var director := get_tree().get_first_node_in_group("director")
+    return is_instance_valid(director) and bool(director.get("intro_active"))
 
 func _process(delta: float) -> void:
     _pad_check -= delta
@@ -326,6 +339,14 @@ func _process(delta: float) -> void:
         if layer is CanvasLayer and (layer as CanvasLayer).visible != (ended or not menu_open):
             (layer as CanvasLayer).visible = ended or not menu_open
     if ended:
+        return
+    # Sinematiği geçen tuş (START dahil) aynı karede oyunu duraklatmasın.
+    var cinematic := _in_cinematic()
+    var cinematic_changed := cinematic != _was_cinematic
+    if cinematic_changed:
+        _was_cinematic = cinematic
+        _update_touch_visibility()
+    if (cinematic or cinematic_changed) and not (is_instance_valid(pause_panel) and pause_panel.visible):
         return
     if Input.is_action_just_pressed("pause_game"):
         if _inventory_paused:
@@ -372,7 +393,7 @@ func _update_actions() -> void:
             best = container
             best_distance = distance
     search_target = best
-    var show_search := touch_mode and best != null and not get_tree().paused
+    var show_search := touch_mode and best != null and not get_tree().paused and not _was_cinematic
     if _search.visible != show_search:
         _search.visible = show_search
     if best != null:

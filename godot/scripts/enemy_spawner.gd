@@ -31,20 +31,27 @@ func _process(delta: float) -> void:
         return
     spawn_one(_pick_kind(intensity))
 
-func spawn_wave(count: int) -> void:
+func spawn_wave(count: int, gunners := 0, boss := false) -> void:
     var intensity := 0.0
     var director := get_tree().get_first_node_in_group("director")
     if is_instance_valid(director):
         intensity = float(director.get_intensity())
     for i in range(count):
-        var enemy := spawn_one(_pick_kind(intensity + 0.15))
+        var kind := "gunner" if i < gunners else _pick_kind(intensity + 0.15)
+        var enemy := spawn_one(kind)
         if enemy != null:
             enemy.hunting = true
+    if boss:
+        var leader := spawn_one("boss")
+        if leader != null:
+            leader.hunting = true
 
 func _pick_kind(intensity: float) -> String:
     var roll := _spawn_rng.randf()
     if intensity > 0.3 and roll < 0.12:
         return "brute"
+    if intensity > 0.2 and roll > 0.86:
+        return "gunner"
     if roll < 0.15 + intensity * 0.35:
         return "runner"
     return "walker"
@@ -83,14 +90,17 @@ func _find_spawn_position() -> Vector3:
         var angle := _spawn_rng.randf_range(0.0, TAU)
         var distance := _spawn_rng.randf_range(15.0, 24.0)
         var candidate := player.global_position + Vector3(cos(angle) * distance, 0.0, sin(angle) * distance)
-        if absf(candidate.x) > MAP_LIMIT or candidate.z < -11.5 or candidate.z > 23.0:
+        if absf(candidate.x) > MAP_LIMIT or absf(candidate.z) > MAP_LIMIT:
             continue
-        var floor_query := PhysicsRayQueryParameters3D.create(candidate + Vector3.UP * 30.0, candidate + Vector3.DOWN * 4.0)
+        var floor_query := PhysicsRayQueryParameters3D.create(candidate + Vector3.UP * 40.0, candidate + Vector3.DOWN * 12.0)
         floor_query.exclude = [player.get_rid()]
         var floor_hit := space.intersect_ray(floor_query)
         if floor_hit.is_empty():
             continue
-        if floor_hit.normal.dot(Vector3.UP) < 0.72 or floor_hit.position.y > 0.5:
+        if floor_hit.normal.dot(Vector3.UP) < 0.72:
+            continue
+        # Bina çatısı/araç üstü değil, sokak seviyesi.
+        if floor_hit.position.y > 0.6:
             continue
         var grounded_position: Vector3 = floor_hit.position + Vector3.UP * 0.06
         var sight_query := PhysicsRayQueryParameters3D.create(player.global_position + Vector3.UP * 1.2, grounded_position + Vector3.UP * 1.0)

@@ -7,11 +7,11 @@ const SUPPLY_CACHE_REWARD := 750
 const SAVE_PATH := "user://save_game.dat"
 const RECORD_PATH := "user://records.cfg"
 const MENU_SCENE := "res://scenes/ui/MainMenu3D.tscn"
-const FX := preload("res://scripts/fx.gd")
-const CONE_SHADER := preload("res://shaders/light_cone.gdshader")
 ## BÖLÜM 1 — İLK GECE: sandıklar → 3 insan saldırgan dalgası → tahliye noktasında dayan.
 const CHAPTER_TITLE := "BÖLÜM 1 — İLK GECE"
 const WAVE_COUNTS := [5, 7, 9]
+const WAVE_GUNNERS := [0, 2, 3]
+const INTRO_LENGTH := 11.0
 const WAVE_BREAK := 7.0
 const EXTRACT_POS := Vector3(-29.0, 0.0, -3.0)
 const EXTRACT_RADIUS := 4.0
@@ -41,9 +41,11 @@ var _timer_label: Label
 var _stats_label: Label
 var _objective_label: Label
 var _objective_title: Label
+var _hud_items: Array[CanvasItem] = []
+var _ring_shader: Shader
+var _column_shader: Shader
 var _phase_label: Label
 var _flash: TextureRect
-var _low_health := 0.0
 var _end_root: Control
 var _end_title: Label
 var _end_text: Label
@@ -51,6 +53,27 @@ var _restart_button: Button
 var _fog_env: Environment
 var _beacons := {}
 var _extract_beacon: Node3D
+var _subtitle: Label
+var _subtitle_timer := 0.0
+var _lines: Array = []
+var _crosshair: Array[ColorRect] = []
+var _marker_timer := 0.0
+var _marker_kill := false
+var _boss_root: Control
+var _boss_bar: ColorRect
+var _boss_label: Label
+var _vignette: TextureRect
+var _heart_timer := 0.0
+var _letterbox: Array[ColorRect] = []
+var intro_active := false
+var _intro_time := 0.0
+var _intro_cam: Camera3D
+var _siren: AudioStreamPlayer
+var _siren_time := 0.0
+var _caches_announced := 0
+var boss_spawned := false
+var boss_down := false
+var _arrived_said := false
 
 func _ready() -> void:
     add_to_group("director")
@@ -62,12 +85,190 @@ func _ready() -> void:
     if world is WorldEnvironment:
         _fog_env = (world as WorldEnvironment).environment
     call_deferred("_place_beacons")
+    call_deferred("_setup_atmosphere")
+    call_deferred("_start_intro")
     var intro := CHAPTER_TITLE + "\n" + ("Erzak sandıklarını bul, dalgaları püskürt, tahliye noktasına ulaş." if _defense() else "Savunmanın sandıklarını yağmala, karşı saldırıyı kır, kontrol noktasını tut.")
     var mobile_input := get_node_or_null("/root/MobileInputManager")
     if is_instance_valid(mobile_input) and mobile_input.has_method("has_gamepad") and mobile_input.has_gamepad():
         intro += "\nKOL: Sol çubuk yürü (L3 koş) • Sağ çubuk bak • X/LT vur • RT ateş • B doldur • RB molotof • A ara • ▼ ilk yardım • ▲ fener • Y çanta • START durdur"
     _show_phase(intro, 7.0)
     _update_objective()
+
+# ---------------------------------------------------------------- hikâye
+
+func _setup_atmosphere() -> void:
+    if _fog_env != null:
+        var sky := Sky.new()
+        var sky_mat := ProceduralSkyMaterial.new()
+        sky_mat.sky_top_color = Color(0.015, 0.02, 0.05)
+        sky_mat.sky_horizon_color = Color(0.16, 0.09, 0.1)
+        sky_mat.ground_horizon_color = Color(0.1, 0.07, 0.08)
+        sky_mat.ground_bottom_color = Color(0.02, 0.02, 0.03)
+        sky_mat.sun_angle_max = 5.0
+        sky.sky_material = sky_mat
+        _fog_env.sky = sky
+        _fog_env.background_mode = Environment.BG_SKY
+        _fog_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+    var sfx := get_node_or_null("/root/Sfx")
+    if sfx != null:
+        sfx.loop("wind", self, -20.0)
+        _siren = sfx.loop("siren", self, -14.0)
+        _siren_time = 14.0
+
+func _start_intro() -> void:
+    var player := get_tree().get_first_node_in_group("player") as Node3D
+    if player == null or finished:
+        return
+    intro_active = true
+    _intro_time = 0.0
+    player.set("controls_locked", true)
+    _intro_cam = Camera3D.new()
+    _intro_cam.fov = 60.0
+    get_tree().current_scene.add_child(_intro_cam)
+    _intro_cam.make_current()
+    for bar in _letterbox:
+        bar.visible = true
+    _update_intro(0.0)
+    _show_phase("RESET NIGHT\n" + CHAPTER_TITLE, 5.0)
+    say("ULUSAL YAYIN", "Arınma Gecesi başlamıştır. Şafağa kadar hiçbir acil servis hizmet vermeyecektir. Tanrı hepimizi korusun.", 6.0)
+    say("SELİM (telsiz)" if _defense() else "REİS (telsiz)", "Kardeşim, siren çaldı. Kestane Sokağı'na üç erzak sandığı sakladım. Kasap'ın çetesi gelmeden topla!" if _defense() else "Savunmacılar sandıklarını bu sokağa saklamış. Hepsini al, milisleri dağıt.", 6.0)
+
+func skip_intro() -> void:
+    if not intro_active:
+        return
+    intro_active = false
+    var player := get_tree().get_first_node_in_group("player") as Node3D
+    if player != null:
+        player.set("controls_locked", false)
+        var cam := player.get_node_or_null("CameraPivot/SpringArm3D/Camera3D") as Camera3D
+        if cam != null:
+            cam.make_current()
+    if is_instance_valid(_intro_cam):
+        _intro_cam.queue_free()
+    for bar in _letterbox:
+        bar.visible = false
+
+func _update_intro(delta: float) -> void:
+    _intro_time += delta
+    var player := get_tree().get_first_node_in_group("player") as Node3D
+    if player == null or not is_instance_valid(_intro_cam):
+        skip_intro()
+        return
+    # Caddenin üstünden yavaş iniş, sonra oyuncunun omzuna yaklaşma.
+    var t := clampf(_intro_time / INTRO_LENGTH, 0.0, 1.0)
+    var e := t * t * (3.0 - 2.0 * t)
+    var angle := lerpf(-0.9, 0.35, e)
+    var radius := lerpf(26.0, 4.5, e)
+    var height := lerpf(16.0, 2.3, e)
+    var focus := player.global_position + Vector3(0, lerpf(4.0, 1.4, e), 0)
+    _intro_cam.global_position = focus + Vector3(sin(angle) * radius, height - focus.y + player.global_position.y, cos(angle) * radius)
+    _intro_cam.look_at(focus, Vector3.UP)
+    if _intro_time >= INTRO_LENGTH:
+        skip_intro()
+
+func _input(event: InputEvent) -> void:
+    if not intro_active:
+        return
+    var pressed: bool = (event is InputEventKey and event.pressed) or (event is InputEventScreenTouch and event.pressed) or (event is InputEventJoypadButton and event.pressed) or (event is InputEventMouseButton and event.pressed)
+    if pressed and _intro_time > 1.0:
+        skip_intro()
+        get_viewport().set_input_as_handled()
+
+## Altyazı/telsiz satırı sıraya eklenir.
+func say(speaker: String, text: String, seconds := 4.5) -> void:
+    _lines.append([speaker, text, seconds])
+    if _subtitle_timer <= 0.0:
+        _next_line()
+
+func _next_line() -> void:
+    if _lines.is_empty() or _subtitle == null:
+        return
+    var line: Array = _lines.pop_front()
+    _subtitle.text = "%s:  %s" % [line[0], line[1]]
+    _subtitle_timer = float(line[2])
+    _subtitle.modulate.a = 1.0
+    var sfx := get_node_or_null("/root/Sfx")
+    if sfx != null:
+        sfx.play("radio", -10.0)
+
+func hit_marker(kill: bool) -> void:
+    _marker_timer = 0.18 if not kill else 0.35
+    _marker_kill = kill
+
+func on_boss_down() -> void:
+    boss_down = true
+    score += 1000
+    _show_phase("KASAP DÜŞTÜ!" if _defense() else "YÜZBAŞI DÜŞTÜ!", 3.0)
+    say("SELİM (telsiz)" if _defense() else "REİS (telsiz)", "Lideri indirdin! Kalanları temizle, sonra kontrol noktasına koş!" if _defense() else "Komutanları düştü! Kalanları dağıt, kontrol noktasını al!", 5.0)
+
+func _story_process(delta: float) -> void:
+    if intro_active:
+        _update_intro(delta)
+    for item in _hud_items:
+        if is_instance_valid(item) and item.visible == intro_active:
+            item.visible = not intro_active
+    if _subtitle_timer > 0.0:
+        _subtitle_timer -= delta
+        if _subtitle_timer < 0.6:
+            _subtitle.modulate.a = clampf(_subtitle_timer / 0.6, 0.0, 1.0)
+        if _subtitle_timer <= 0.0:
+            _next_line()
+    if _siren_time > 0.0 and is_instance_valid(_siren):
+        _siren_time -= delta
+        if _siren_time < 4.0:
+            _siren.volume_db = lerpf(-50.0, -14.0, clampf(_siren_time / 4.0, 0.0, 1.0))
+        if _siren_time <= 0.0:
+            _siren.stop()
+    # İsabet göstergesi.
+    _marker_timer = maxf(0.0, _marker_timer - delta)
+    for bar in _crosshair:
+        if _marker_timer > 0.0:
+            bar.color = Color(1.0, 0.15, 0.1, 1.0) if _marker_kill else Color(1.0, 1.0, 1.0, 1.0)
+            bar.scale = Vector2.ONE * 1.6
+        else:
+            bar.color = Color(1.0, 1.0, 1.0, 0.8)
+            bar.scale = Vector2.ONE
+    # Düşük sağlık: kalp atışı ve kırmızı kenar.
+    var player := get_tree().get_first_node_in_group("player")
+    if is_instance_valid(player) and is_instance_valid(_vignette):
+        var ratio := float(player.get("health")) / maxf(1.0, float(player.get("max_health")))
+        var low := clampf((0.35 - ratio) / 0.35, 0.0, 1.0)
+        _vignette.modulate.a = low * (0.62 + 0.22 * sin(elapsed * 6.0))
+        if low > 0.0 and not bool(player.get("dead")):
+            _heart_timer -= delta
+            if _heart_timer <= 0.0:
+                _heart_timer = 0.95
+                var sfx := get_node_or_null("/root/Sfx")
+                if sfx != null:
+                    sfx.play("heartbeat", -4.0)
+    # Boss sağlık çubuğu.
+    var bosses := get_tree().get_nodes_in_group("bosses")
+    var boss: Node = null
+    for b in bosses:
+        if is_instance_valid(b) and not bool(b.get("dead")):
+            boss = b
+    if is_instance_valid(_boss_root):
+        _boss_root.visible = boss != null
+        if boss != null:
+            _boss_label.text = str(boss.get("display_name"))
+            _boss_bar.size.x = 356.0 * clampf(float(boss.get("health")) / maxf(1.0, float(boss.get("max_health"))), 0.0, 1.0)
+
+func _apply_dawn() -> void:
+    if _fog_env != null:
+        if _fog_env.sky != null and _fog_env.sky.sky_material is ProceduralSkyMaterial:
+            var sm := _fog_env.sky.sky_material as ProceduralSkyMaterial
+            sm.sky_top_color = Color(0.32, 0.45, 0.68)
+            sm.sky_horizon_color = Color(0.98, 0.62, 0.4)
+            sm.ground_horizon_color = Color(0.7, 0.5, 0.4)
+        _fog_env.ambient_light_color = Color(0.8, 0.68, 0.6)
+        _fog_env.ambient_light_energy = 1.0
+        _fog_env.fog_light_color = Color(0.85, 0.6, 0.45)
+        _fog_env.fog_density = 0.012
+    var moon := get_tree().root.find_child("Moonlight", true, false) as DirectionalLight3D
+    if moon != null:
+        moon.light_color = Color(1.0, 0.78, 0.58)
+        moon.light_energy = 2.2
+        moon.rotation_degrees = Vector3(-14, -60, 0)
 
 func _defense() -> bool:
     return player_side != "attack"
@@ -110,21 +311,8 @@ func player_died() -> void:
     _end(false)
 
 func _process(delta: float) -> void:
+    _story_process(delta)
     tick(delta)
-    _animate_beacons()
-
-func _animate_beacons() -> void:
-    var t := Time.get_ticks_msec() * 0.001
-    var list: Array = _beacons.values()
-    if is_instance_valid(_extract_beacon):
-        list.append(_extract_beacon)
-    for beacon in list:
-        if not is_instance_valid(beacon):
-            continue
-        var marker := (beacon as Node3D).get_node_or_null("Marker") as Node3D
-        if marker != null:
-            marker.position.y = float(marker.get_meta("base_y", 1.9)) + sin(t * 2.2) * 0.08
-            marker.rotation.y = t * 1.6
 
 ## Bölüm mantığı; doğrulama betiği de doğrudan çağırır.
 func tick(delta: float) -> void:
@@ -138,11 +326,19 @@ func tick(delta: float) -> void:
         _update_objective()
     match stage:
         Stage.CACHES:
+            if caches_found > _caches_announced:
+                _caches_announced = caches_found
+                _sfx("objective", -6.0)
+                if caches_found == 1:
+                    say("SELİM (telsiz)" if _defense() else "REİS (telsiz)", "Güzel, birini buldun! İki tane daha var. Maskelilere dikkat et." if _defense() else "Bir sandık bizde. Devam et.", 4.5)
+                elif caches_found == 2:
+                    say("SELİM (telsiz)" if _defense() else "REİS (telsiz)", "Son sandık kaldı. Kasap'ın adamları sokağın başına geldi, acele et!" if _defense() else "Son sandığı al, milisler toparlanıyor.", 4.5)
             if caches_found >= SUPPLY_CACHE_GOAL:
                 score += SUPPLY_CACHE_REWARD
                 stage = Stage.WAVES
                 wave_break = 4.0
                 _show_phase("SANDIKLAR TAMAM — " + ("SALDIRGANLAR GELİYOR!" if _defense() else "SAVUNMA KARŞI SALDIRIYA GEÇİYOR!"), 4.0)
+                say("SELİM (telsiz)" if _defense() else "REİS (telsiz)", "Geliyorlar! Arabaların arkasına siper al ve onları püskürt!" if _defense() else "Milisler karşı saldırıda! Siper al!", 4.5)
         Stage.WAVES:
             if wave_active:
                 if _wave_alive() == 0:
@@ -160,14 +356,24 @@ func tick(delta: float) -> void:
                 if wave_break <= 0.0:
                     wave += 1
                     wave_active = true
-                    _show_phase("DALGA %d / %d — %s" % [wave, WAVE_COUNTS.size(), "MASKELİ ÇETE GELİYOR!" if _defense() else "MİLİSLER GELİYOR!"], 3.5)
-                    _spawn_wave(int(WAVE_COUNTS[wave - 1]))
+                    var last := wave >= WAVE_COUNTS.size()
+                    _show_phase("DALGA %d / %d — %s" % [wave, WAVE_COUNTS.size(), ("KASAP GELİYOR!" if _defense() else "YÜZBAŞI GELİYOR!") if last else ("MASKELİ ÇETE GELİYOR!" if _defense() else "MİLİSLER GELİYOR!")], 3.5)
+                    _sfx("horn", -4.0)
+                    if wave == 2:
+                        say("SELİM (telsiz)", "Dikkat, silahlı olanlar var! Açıkta durma, hareket et!" if _defense() else "Milislerin tüfekçileri var, açıkta durma!", 4.0)
+                    elif last:
+                        say("KASAP (megafon)" if _defense() else "YÜZBAŞI DEMİR (megafon)", "Kestane Sokağı! Bu gece kapılarınız size yetmeyecek!" if _defense() else "Bu mahalleye kimse giremez! Geri çekilin!", 5.0)
+                    _spawn_wave(int(WAVE_COUNTS[wave - 1]), int(WAVE_GUNNERS[wave - 1]), last)
+                    boss_spawned = boss_spawned or last
         Stage.EXTRACT:
             var player := get_tree().get_first_node_in_group("player") as Node3D
             if player != null:
                 var flat := player.global_position - EXTRACT_POS
                 flat.y = 0.0
                 if flat.length() <= EXTRACT_RADIUS:
+                    if not _arrived_said:
+                        _arrived_said = true
+                        say("SELİM (telsiz)" if _defense() else "REİS (telsiz)", "Kontrol noktasındasın! Şafağa az kaldı — ne olursa olsun dayan!", 4.5)
                     if not rush_sent:
                         rush_sent = true
                         _show_phase("ŞAFAĞA KADAR DAYAN! SON SALDIRI!", 3.5)
@@ -181,26 +387,14 @@ func tick(delta: float) -> void:
     if is_instance_valid(_timer_label):
         _timer_label.text = ("ŞAFAĞA  %02d" % secs) if stage == Stage.EXTRACT else ("GECE  %02d:%02d" % [floori(secs / 60.0), secs % 60])
         _stats_label.text = "ÖLDÜRÜLEN %d   •   SKOR %d" % [kills, score]
-    _update_vignette(delta)
+    if _flash_alpha > 0.0:
+        _flash_alpha = maxf(0.0, _flash_alpha - delta * 0.9)
+        _flash.modulate.a = clampf(_flash_alpha * 1.5, 0.0, 1.0)
     if _phase_timer > 0.0:
         _phase_timer -= delta
         _phase_label.modulate.a = clampf(_phase_timer, 0.0, 1.0)
     if _fog_env != null:
         _fog_env.fog_light_color = Color(0.13, 0.15, 0.20).lerp(Color(0.26, 0.07, 0.08), get_intensity())
-
-## Kenarlardan kırmızı vinyet: darbede parlar, can azken yavaşça nabız atar.
-func _update_vignette(delta: float) -> void:
-    if _flash == null:
-        return
-    _flash_alpha = maxf(0.0, _flash_alpha - delta * 0.9)
-    var player := get_tree().get_first_node_in_group("player")
-    var target := 0.0
-    if is_instance_valid(player):
-        var ratio := float(player.get("health")) / maxf(1.0, float(player.get("max_health")))
-        if ratio < 0.35:
-            target = (0.35 - ratio) / 0.35 * (0.55 + 0.25 * sin(elapsed * 5.0))
-    _low_health = move_toward(_low_health, target, delta * 2.0)
-    _flash.modulate.a = clampf(maxf(_flash_alpha * 1.6, _low_health), 0.0, 1.0)
 
 func _wave_alive() -> int:
     var alive := 0
@@ -209,13 +403,18 @@ func _wave_alive() -> int:
             alive += 1
     return alive
 
-func _spawn_wave(count: int) -> void:
+func _spawn_wave(count: int, gunners := 0, boss := false) -> void:
     var scene := get_tree().current_scene
     if scene == null:
         return
     var spawner := scene.get_node_or_null("EnemySpawner")
     if spawner != null and spawner.has_method("spawn_wave"):
-        spawner.spawn_wave(count)
+        spawner.spawn_wave(count, gunners, boss)
+
+func _sfx(sound: String, volume_db := 0.0) -> void:
+    var sfx := get_node_or_null("/root/Sfx")
+    if sfx != null:
+        sfx.play(sound, volume_db)
 
 func _update_objective() -> void:
     var found := 0
@@ -234,7 +433,6 @@ func _update_objective() -> void:
     caches_found = found
     if not is_instance_valid(_objective_label):
         return
-    # Başlık (GÖREV n/3) ve görev satırı; yön ve mesafe ekrandaki işarette.
     var title := ""
     var text := ""
     match stage:
@@ -246,21 +444,31 @@ func _update_objective() -> void:
             text = "Saldırganları püskürt" if _defense() else "Karşı saldırıyı kır"
             if wave_active:
                 text += "  •  kalan %d" % _wave_alive()
-            elif wave < WAVE_COUNTS.size():
-                text += "  •  sıradaki dalga %d sn" % int(ceil(wave_break))
+            else:
+                text += "  •  sıradaki dalga %d sn" % int(ceil(maxf(0.0, wave_break)))
         Stage.EXTRACT:
             title = "GÖREV 3/3"
-            text = "Tahliye noktasında dayan" if _defense() else "Kontrol noktasını tut"
+            var inside := false
+            var player := get_tree().get_first_node_in_group("player") as Node3D
+            if player != null:
+                var flat := player.global_position - EXTRACT_POS
+                flat.y = 0.0
+                inside = flat.length() <= EXTRACT_RADIUS
+            if inside:
+                text = "Tahliye noktasında dayan" if _defense() else "Kontrol noktasını tut"
+            else:
+                text = "Tahliye noktasına ulaş" if _defense() else "Kontrol noktasını ele geçir"
         _:
             title = CHAPTER_TITLE
             text = "Tamamlandı"
-    _objective_title.text = title
+    if is_instance_valid(_objective_title):
+        _objective_title.text = title
     _objective_label.text = text
 
 func _place_beacons() -> void:
     for container in get_tree().get_nodes_in_group("loot_containers"):
         if is_instance_valid(container) and not bool(container.get("searched")):
-            var beacon := _make_beacon(Color(1.0, 0.72, 0.25))
+            var beacon := _make_beacon(Color(1.0, 0.7, 0.28), 1.15, 0.55, 2.4)
             container.add_child(beacon)
             _beacons[container] = beacon
 
@@ -268,67 +476,86 @@ func _show_extract_beacon() -> void:
     var scene := get_tree().current_scene
     if scene == null or is_instance_valid(_extract_beacon):
         return
-    _extract_beacon = _make_beacon(Color(0.35, 1.0, 0.5), EXTRACT_RADIUS, 2.6)
+    _extract_beacon = _make_beacon(Color(0.4, 1.0, 0.55), EXTRACT_RADIUS, 0.9, 3.4)
     scene.add_child(_extract_beacon)
     _extract_beacon.global_position = EXTRACT_POS
 
-## Göze batmayan görev işareti: yerde parlayan halka, alçak ışık sütunu ve dönen küçük elmas.
-func _make_beacon(color: Color, radius: float = 1.0, marker_y: float = 1.9) -> Node3D:
+const RING_SHADER := """
+shader_type spatial;
+render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
+uniform vec4 tint : source_color = vec4(1.0, 0.7, 0.28, 1.0);
+uniform float strength = 0.85;
+void fragment() {
+    float d = length(UV - vec2(0.5)) * 2.0;
+    float edge = smoothstep(0.84, 0.92, d) * (1.0 - smoothstep(0.95, 1.0, d));
+    float p = fract(TIME * 0.42);
+    float wave = smoothstep(p - 0.14, p, d) * (1.0 - smoothstep(p, p + 0.025, d)) * (1.0 - p);
+    float fill = (1.0 - smoothstep(0.2, 0.95, d)) * 0.07;
+    ALBEDO = tint.rgb;
+    ALPHA = clamp((edge * 0.85 + wave * 0.5 + fill) * strength, 0.0, 1.0);
+}
+"""
+
+const COLUMN_SHADER := """
+shader_type spatial;
+render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
+uniform vec4 tint : source_color = vec4(1.0, 0.7, 0.28, 1.0);
+uniform float strength = 0.3;
+uniform float height = 2.4;
+varying float vh;
+void vertex() {
+    vh = clamp(VERTEX.y / height + 0.5, 0.0, 1.0);
+}
+void fragment() {
+    float facing = abs(dot(normalize(NORMAL), normalize(VIEW)));
+    float fade = pow(1.0 - vh, 1.8);
+    ALBEDO = tint.rgb;
+    ALPHA = clamp(fade * facing * facing * strength * (0.85 + 0.15 * sin(TIME * 2.2)), 0.0, 1.0);
+}
+"""
+
+func _make_beacon(color: Color, ring_radius: float, column_radius: float, column_height: float) -> Node3D:
+    if _ring_shader == null:
+        _ring_shader = Shader.new()
+        _ring_shader.code = RING_SHADER
+        _column_shader = Shader.new()
+        _column_shader.code = COLUMN_SHADER
     var root := Node3D.new()
     root.name = "ObjectiveBeacon"
-    var ring := Decal.new()
-    ring.texture_emission = FX.tinted(FX.ring_texture(), color)
-    ring.texture_albedo = FX.ring_texture()
-    ring.modulate = Color(color.r * 0.3, color.g * 0.3, color.b * 0.3, 0.6)
-    ring.emission_energy = 0.75
-    ring.albedo_mix = 1.0
-    ring.size = Vector3(radius * 2.2, 1.6, radius * 2.2)
-    ring.position.y = 0.2
-    ring.upper_fade = 0.2
-    ring.lower_fade = 0.2
+    var ring := MeshInstance3D.new()
+    var plane := PlaneMesh.new()
+    plane.size = Vector2.ONE * ring_radius * 2.0
+    ring.mesh = plane
+    ring.position.y = 0.04
+    ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    var ring_mat := ShaderMaterial.new()
+    ring_mat.shader = _ring_shader
+    ring_mat.set_shader_parameter("tint", color)
+    ring.material_override = ring_mat
     root.add_child(ring)
     var column := MeshInstance3D.new()
-    var cyl := CylinderMesh.new()
-    cyl.top_radius = minf(radius * 0.45, 0.9)
-    cyl.bottom_radius = cyl.top_radius
-    cyl.height = 2.4
-    cyl.radial_segments = 12
-    cyl.rings = 1
-    cyl.cap_top = false
-    cyl.cap_bottom = false
-    column.mesh = cyl
-    var cm := ShaderMaterial.new()
-    cm.shader = CONE_SHADER
-    cm.set_shader_parameter("color", color)
-    cm.set_shader_parameter("intensity", 0.16)
-    cm.set_shader_parameter("height", 2.4)
-    column.material_override = cm
+    var tube := CylinderMesh.new()
+    tube.top_radius = column_radius * 0.8
+    tube.bottom_radius = column_radius
+    tube.height = column_height
+    tube.cap_top = false
+    tube.cap_bottom = false
+    tube.radial_segments = 24
+    tube.rings = 1
+    column.mesh = tube
+    column.position.y = column_height * 0.5 + 0.02
     column.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-    # Koni gölgelendiricisi üstte parlak: ters çevrilince parlaklık yerde, yukarı doğru söner.
-    column.rotation.x = PI
-    column.position.y = 1.2
+    var column_mat := ShaderMaterial.new()
+    column_mat.shader = _column_shader
+    column_mat.set_shader_parameter("tint", color)
+    column_mat.set_shader_parameter("height", column_height)
+    column.material_override = column_mat
     root.add_child(column)
-    var marker := MeshInstance3D.new()
-    marker.name = "Marker"
-    var gem := SphereMesh.new()
-    gem.radius = 0.13
-    gem.height = 0.34
-    gem.radial_segments = 4
-    gem.rings = 2
-    marker.mesh = gem
-    var mat := StandardMaterial3D.new()
-    mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-    mat.albedo_color = Color(color.r * 1.25, color.g * 1.25, color.b * 1.25)
-    marker.material_override = mat
-    marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-    marker.position.y = marker_y
-    marker.set_meta("base_y", marker_y)
-    root.add_child(marker)
     var light := OmniLight3D.new()
     light.light_color = color
-    light.light_energy = 0.9
-    light.omni_range = maxf(3.0, radius * 1.4)
-    light.position.y = 1.0
+    light.light_energy = 1.0
+    light.omni_range = maxf(3.5, ring_radius + 1.0)
+    light.position.y = 0.9
     root.add_child(light)
     return root
 
@@ -345,12 +572,22 @@ func _end(victory: bool) -> void:
     finished = true
     won = victory
     Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+    skip_intro()
+    if victory:
+        _apply_dawn()
+        if is_instance_valid(_siren):
+            _siren.volume_db = -12.0
+            _siren.play()
+        _subtitle.text = "ULUSAL YAYIN:  Arınma Gecesi sona ermiştir. Tüm vatandaşlar normal hayatlarına dönebilir."
+        _subtitle.modulate.a = 1.0
+        _subtitle_timer = 999.0
+        _lines.clear()
     var survived := int(elapsed)
     var final_score := score + (1500 if victory else 0)
     var best := _save_record(final_score, victory)
     _end_title.text = (CHAPTER_TITLE + " TAMAMLANDI\nŞAFAK DOĞDU") if victory else "ARINMA SENİ ALDI"
     _end_title.add_theme_color_override("font_color", Color("#7fd18b") if victory else Color("#ff5b55"))
-    _end_text.text = "Süre: %02d:%02d\nÖldürülen: %d\nSandıklar: %d/%d  •  Dalga: %d/%d\nSkor: %d\nREKOR: %d%s" % [floori(survived / 60.0), survived % 60, kills, caches_found, SUPPLY_CACHE_GOAL, wave, WAVE_COUNTS.size(), final_score, best, "\n\nBölüm 2 yakında." if victory else ""]
+    _end_text.text = "Süre: %02d:%02d\nÖldürülen: %d\nSandıklar: %d/%d  •  Dalga: %d/%d\nSkor: %d\nREKOR: %d%s" % [floori(survived / 60.0), survived % 60, kills, caches_found, SUPPLY_CACHE_GOAL, wave, WAVE_COUNTS.size(), final_score, best, "\n\nŞafak söktü. Kestane Sokağı ayakta.\nBölüm 2: ŞAFAKTAN SONRA — yakında." if victory else ""]
     _end_root.visible = true
     if is_instance_valid(_restart_button):
         _restart_button.text = "TEKRAR OYNA" if victory else "TEKRAR DENE"
@@ -401,29 +638,59 @@ func _build_ui() -> void:
     root.mouse_filter = Control.MOUSE_FILTER_IGNORE
     _layer.add_child(root)
 
-    # Hasar vinyeti: ortası saydam, kenarları koyu kırmızı (tam ekran kırmızı perde yerine).
-    var gradient := Gradient.new()
-    gradient.offsets = PackedFloat32Array([0.0, 0.55, 1.0])
-    gradient.colors = PackedColorArray([Color(0.45, 0.0, 0.02, 0.0), Color(0.45, 0.0, 0.02, 0.08), Color(0.42, 0.0, 0.02, 0.88)])
-    var vignette := GradientTexture2D.new()
-    vignette.gradient = gradient
-    vignette.fill = GradientTexture2D.FILL_RADIAL
-    vignette.fill_from = Vector2(0.5, 0.5)
-    vignette.fill_to = Vector2(1.08, 0.5)
-    vignette.width = 128
-    vignette.height = 128
-    _flash = TextureRect.new()
-    _flash.texture = vignette
-    _flash.stretch_mode = TextureRect.STRETCH_SCALE
-    _flash.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-    _flash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-    _flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    _flash.modulate.a = 0.0
-    root.add_child(_flash)
-
+    # Darbe ve düşük sağlık: ekranı boyamayan, yalnız kenarları kızartan radyal doku.
+    var edge := _edge_texture()
+    _flash = _edge_rect(root, edge)
+    _vignette = _edge_rect(root, edge)
     _add_crosshair(root)
+    for top in [true, false]:
+        var bar := ColorRect.new()
+        bar.color = Color(0, 0, 0, 1)
+        bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        bar.anchor_right = 1.0
+        bar.anchor_top = 0.0 if top else 1.0
+        bar.anchor_bottom = 0.0 if top else 1.0
+        bar.offset_top = 0.0 if top else -70.0
+        bar.offset_bottom = 70.0 if top else 0.0
+        bar.visible = false
+        root.add_child(bar)
+        _letterbox.append(bar)
+    _subtitle = _make_label(root, 18, Color("#f4ead9"))
+    _subtitle.anchor_left = 0.2
+    _subtitle.anchor_right = 0.72
+    _subtitle.anchor_top = 1.0
+    _subtitle.anchor_bottom = 1.0
+    _subtitle.offset_top = -170.0
+    _subtitle.offset_bottom = -100.0
+    _subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    _subtitle.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+    _subtitle.modulate.a = 0.0
+    _boss_root = Control.new()
+    _boss_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    _boss_root.anchor_left = 0.5
+    _boss_root.anchor_right = 0.5
+    _boss_root.offset_left = -180.0
+    _boss_root.offset_right = 180.0
+    _boss_root.offset_top = 156.0
+    _boss_root.offset_bottom = 196.0
+    _boss_root.visible = false
+    root.add_child(_boss_root)
+    var back := ColorRect.new()
+    back.color = Color(0.05, 0.02, 0.02, 0.85)
+    back.position = Vector2(0, 18)
+    back.size = Vector2(360, 14)
+    back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    _boss_root.add_child(back)
+    _boss_bar = ColorRect.new()
+    _boss_bar.color = Color("#c22a2a")
+    _boss_bar.position = Vector2(2, 20)
+    _boss_bar.size = Vector2(356, 10)
+    _boss_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    _boss_root.add_child(_boss_bar)
+    _boss_label = _make_label(_boss_root, 14, Color("#ffb0a0"))
+    _boss_label.size = Vector2(360, 18)
+    _boss_label.text = "KASAP"
 
-    # Üst orta: küçük gece sayacı ve skor; sol üst: görev.
     _timer_label = _make_label(root, 19, Color("#f2c078"))
     _timer_label.anchor_left = 0.5
     _timer_label.anchor_right = 0.5
@@ -441,26 +708,26 @@ func _build_ui() -> void:
     _stats_label.offset_top = 40.0
     _stats_label.offset_bottom = 58.0
 
+    # Sol üst: görev başlığı, ince çizgi, görev.
     _objective_title = _make_label(root, 13, Color("#f2b45a"))
     _objective_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
     _objective_title.offset_left = 26.0
-    _objective_title.offset_right = 520.0
+    _objective_title.offset_right = 480.0
     _objective_title.offset_top = 18.0
     _objective_title.offset_bottom = 36.0
     var rule := ColorRect.new()
-    rule.color = Color(0.95, 0.7, 0.35, 0.5)
+    rule.color = Color(0.95, 0.7, 0.35, 0.7)
     rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    rule.offset_left = 26.0
-    rule.offset_right = 56.0
-    rule.offset_top = 38.0
-    rule.offset_bottom = 40.0
+    rule.position = Vector2(26, 38)
+    rule.size = Vector2(30, 2)
     root.add_child(rule)
-    _objective_label = _make_label(root, 16, Color(0.96, 0.92, 0.86))
+    _objective_label = _make_label(root, 16, Color("#efe6d8"))
     _objective_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
     _objective_label.offset_left = 26.0
-    _objective_label.offset_right = 520.0
+    _objective_label.offset_right = 480.0
     _objective_label.offset_top = 42.0
     _objective_label.offset_bottom = 64.0
+    _hud_items = [_timer_label, _stats_label, _objective_title, rule, _objective_label]
     _phase_label = _make_label(root, 30, Color("#ff5b55"))
     _phase_label.anchor_left = 0.0
     _phase_label.anchor_right = 1.0
@@ -472,6 +739,30 @@ func _build_ui() -> void:
     _phase_label.modulate.a = 0.0
 
     _build_end_screen(root)
+
+func _edge_texture() -> GradientTexture2D:
+    var gradient := Gradient.new()
+    gradient.offsets = PackedFloat32Array([0.0, 0.55, 1.0])
+    gradient.colors = PackedColorArray([Color(0.45, 0.0, 0.02, 0.0), Color(0.45, 0.0, 0.02, 0.08), Color(0.42, 0.0, 0.02, 0.88)])
+    var texture := GradientTexture2D.new()
+    texture.gradient = gradient
+    texture.fill = GradientTexture2D.FILL_RADIAL
+    texture.fill_from = Vector2(0.5, 0.5)
+    texture.fill_to = Vector2(1.08, 0.5)
+    texture.width = 128
+    texture.height = 128
+    return texture
+
+func _edge_rect(root: Control, texture: Texture2D) -> TextureRect:
+    var rect := TextureRect.new()
+    rect.texture = texture
+    rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+    rect.stretch_mode = TextureRect.STRETCH_SCALE
+    rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    rect.modulate.a = 0.0
+    root.add_child(rect)
+    return rect
 
 func _add_crosshair(root: Control) -> void:
     var parts := [Rect2(-12, -1, 7, 2), Rect2(5, -1, 7, 2), Rect2(-1, -12, 2, 7), Rect2(-1, 5, 2, 7)]
@@ -488,7 +779,9 @@ func _add_crosshair(root: Control) -> void:
         bar.offset_top = rect.position.y
         bar.offset_right = rect.end.x
         bar.offset_bottom = rect.end.y
+        bar.pivot_offset = -rect.position
         root.add_child(bar)
+        _crosshair.append(bar)
 
 func _make_label(parent: Control, font_size: int, color: Color) -> Label:
     var label := Label.new()

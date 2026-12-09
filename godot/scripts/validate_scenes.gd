@@ -52,6 +52,29 @@ func _validate() -> void:
             if is_instance_valid(player):
                 camera = player.get_node_or_null("CameraPivot/SpringArm3D/Camera3D") as Camera3D
             var spawner := game.get_node_or_null("EnemySpawner")
+            var director_node := get_first_node_in_group("director")
+            if is_instance_valid(director_node):
+                if not bool(director_node.get("intro_active")):
+                    failures.append("Main3D: açılış sinematiği başlamadı")
+                director_node.skip_intro()
+                await process_frame
+            var buildings := 0
+            for node in game.find_children("Building_*", "MeshInstance3D", true, false):
+                var mesh := (node as MeshInstance3D).mesh
+                if mesh == null:
+                    failures.append("Şehir: bina modeli yüklenemedi (%s)" % node.name)
+                    continue
+                buildings += 1
+                var mat := mesh.surface_get_material(0) as BaseMaterial3D
+                if mat != null and mat.vertex_color_use_as_albedo:
+                    failures.append("Şehir: bina malzemesinde vertex rengi kapatılmadı")
+            if buildings < 6:
+                failures.append("Şehir: en az 6 dokulu bina bekleniyordu (%d)" % buildings)
+            if game.find_children("Street_4Lane_Tiles", "MultiMeshInstance3D", true, false).is_empty():
+                failures.append("Şehir: cadde parçaları yok")
+            var pmodel := get_first_node_in_group("player").get_node_or_null("Visual") if get_first_node_in_group("player") != null else null
+            if pmodel == null or pmodel.get("anim") == null:
+                failures.append("Oyuncu: animasyonlu insan modeli yok")
             if not is_instance_valid(player):
                 failures.append("Main3D: oyuncu grubu bulunamadı")
             if not is_instance_valid(director):
@@ -97,8 +120,14 @@ func _validate() -> void:
                             failures.append("Main3D: insan düşmanın 3D görseli eksik")
                         else:
                             var visual_script := human_visual.get_script() as Script
-                            if visual_script == null or visual_script.resource_path != "res://scripts/character_art.gd":
+                            if visual_script == null or visual_script.resource_path != "res://scripts/human_model.gd":
                                 failures.append("Main3D: düşman görseli doğrulanmış insan karakter betiğini kullanmıyor")
+                            elif human_visual.get("anim") == null or human_visual.get("skeleton") == null:
+                                failures.append("Main3D: düşmanın iskelet/animasyonlu gerçek insan modeli yüklenmedi")
+                            elif not human_visual.anim.has_animation("Death") or not human_visual.anim.has_animation("Run"):
+                                failures.append("Main3D: insan modelinde koşma/ölüm animasyonu yok")
+                            elif human_visual.find_child("PurgeMask", true, false) == null:
+                                failures.append("Main3D: SALDIRI düşmanında Arınma maskesi yok")
                     for enemy in get_nodes_in_group("enemies"):
                         enemy.queue_free()
                     await physics_frame
@@ -255,6 +284,14 @@ func _validate_chapter(failures: Array[String], director: Node, player: Node3D) 
                     break
         if hunters < 3:
             failures.append("Bölüm 1: dalga %d çok az düşman üretti (%d)" % [w + 1, hunters])
+        var kinds := {}
+        for enemy in get_nodes_in_group("enemies"):
+            kinds[str(enemy.kind)] = true
+        if w == 1 and not kinds.has("gunner"):
+            failures.append("Bölüm 1: dalga 2'de tabancalı düşman yok")
+        if w == 2:
+            if not kinds.has("boss") or get_nodes_in_group("bosses").is_empty():
+                failures.append("Bölüm 1: dalga 3'te KASAP (boss) yok")
         director.tick(0.5)
         if not bool(director.wave_active):
             failures.append("Bölüm 1: dalga düşmanlar ölmeden bitti")
@@ -274,6 +311,8 @@ func _validate_chapter(failures: Array[String], director: Node, player: Node3D) 
             director.tick(1.0)
             if bool(director.finished):
                 break
+        if not bool(director.boss_down):
+            failures.append("Bölüm 1: boss ölümü yöneticiye bildirilmedi")
         if not bool(director.finished) or not bool(director.won):
             failures.append("Bölüm 1: tahliye noktasında dayanınca bölüm kazanılmadı (oyuncu %s, kalan %.1f, ölü %s)" % [player.global_position, float(director.hold_left), str(player.dead)])
         elif not paused:

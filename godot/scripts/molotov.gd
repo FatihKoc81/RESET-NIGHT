@@ -1,8 +1,5 @@
 extends Area3D
 
-const FIRE := preload("res://scripts/fire_fx.gd")
-const FX := preload("res://scripts/fx.gd")
-
 @export var fire_damage_per_second := 15.0
 @export var fire_duration := 5.0
 var velocity := Vector3.ZERO
@@ -41,19 +38,44 @@ func _ignite() -> void:
     collision_mask = 3
     monitoring = true
     $FuseLight.light_energy = 3.0
+    var sfx := get_node_or_null("/root/Sfx")
+    if sfx != null:
+        sfx.play_at("glass", global_position, 2.0)
     _spawn_flames()
 
 func _spawn_flames() -> void:
-    # Yere yayılan yangın: birkaç küçük alev odağı + yanık izi.
-    for i in 5:
-        var angle := float(i) / 5.0 * TAU + randf() * 0.6
-        var dist := 0.0 if i == 0 else randf_range(0.5, 1.3)
-        var fire := FIRE.create(0.75 if i == 0 else randf_range(0.4, 0.6), i == 0, false)
-        add_child(fire)
-        fire.position = Vector3(cos(angle) * dist, -0.2, sin(angle) * dist)
-    var scorch := Decal.new()
-    scorch.texture_albedo = FX._splat()
-    scorch.modulate = Color(0.05, 0.04, 0.035, 0.9)
-    scorch.size = Vector3(3.6, 1.0, 3.6)
-    add_child(scorch)
-    scorch.position = Vector3(0, -0.2, 0)
+    var flames := CPUParticles3D.new()
+    flames.amount = 40
+    flames.lifetime = 0.9
+    flames.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+    flames.emission_sphere_radius = 1.6
+    flames.direction = Vector3.UP
+    flames.spread = 12.0
+    flames.initial_velocity_min = 1.2
+    flames.initial_velocity_max = 2.6
+    flames.gravity = Vector3.ZERO
+    var piece := QuadMesh.new()
+    piece.size = Vector2(0.7, 0.9)
+    var fire_material := StandardMaterial3D.new()
+    fire_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+    fire_material.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+    fire_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+    fire_material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+    fire_material.vertex_color_use_as_albedo = true
+    var glow := GradientTexture2D.new()
+    var g := Gradient.new()
+    g.set_color(0, Color(1, 1, 1, 1))
+    g.set_color(1, Color(1, 1, 1, 0))
+    glow.gradient = g
+    glow.fill = GradientTexture2D.FILL_RADIAL
+    glow.fill_from = Vector2(0.5, 0.5)
+    glow.fill_to = Vector2(1.0, 0.5)
+    fire_material.albedo_texture = glow
+    piece.material = fire_material
+    flames.mesh = piece
+    var ramp := Gradient.new()
+    ramp.set_color(0, Color(1.0, 0.85, 0.4, 1.0))
+    ramp.set_color(1, Color(0.6, 0.08, 0.0, 0.0))
+    flames.color_ramp = ramp
+    add_child(flames)
+    flames.emitting = true

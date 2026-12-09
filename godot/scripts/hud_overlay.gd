@@ -80,7 +80,8 @@ func _draw_objective(camera: Camera3D) -> void:
     var dist := flat.length()
     var font := ThemeDB.fallback_font
     var text := "%d m" % int(round(dist))
-    var area := Rect2(Vector2(70, 110), size - Vector2(140, 200))
+    # Alt bölge dokunmatik tuşlara ve joysticke ayrılır; işaret onların üstünde kalır.
+    var area := Rect2(Vector2(70, 110), size - Vector2(140, 410))
     var p := Vector2.ZERO
     var visible_on_screen := not camera.is_position_behind(world)
     if visible_on_screen:
