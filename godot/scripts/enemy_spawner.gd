@@ -68,6 +68,8 @@ func spawn_one(kind: String) -> Node:
         push_warning("EnemySpawner: düşman için sahne kökü bulunamadı")
         enemy.queue_free()
         return null
+    # Konum ağaca girmeden verilir: (0,0,0)'da bir an bile duran gövde oradaki oyuncuyu fırlatıyordu.
+    enemy.position = spawn_position
     scene_root.add_child(enemy)
     enemy.global_position = spawn_position
     return enemy

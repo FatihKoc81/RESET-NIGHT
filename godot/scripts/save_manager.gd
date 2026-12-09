@@ -162,9 +162,10 @@ func _restore_barricades(entries: Array) -> void:
         if typeof(entry) != TYPE_DICTIONARY or str(entry.get("type", "")) != "wooden_barricade":
             continue
         var barrier := BARRICADE_SCENE.instantiate()
+        barrier.position = _dict_to_vector(entry.get("position", {}))
+        barrier.rotation.y = float(entry.get("rotation_y", 0.0))
         root.add_child(barrier)
         barrier.global_position = _dict_to_vector(entry.get("position", {}))
-        barrier.rotation.y = float(entry.get("rotation_y", 0.0))
         barrier.health = float(entry.get("health", 90.0))
 
 func _restore_loot_states(entries: Array) -> void:
