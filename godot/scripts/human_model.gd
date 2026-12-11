@@ -13,6 +13,9 @@ const MODELS := {
 	"defender_f": "res://assets/characters/defender_f.glb",
 	"boss_suit": "res://assets/characters/boss_suit.glb"
 }
+const SHOTGUN_MODEL := "res://assets/weapons/q-guns50-shotgun-sawedoff.glb"
+const SHOTGUN_SCALE := 0.15
+const SHOTGUN_OFFSET := Vector3(0.0, -0.015, -0.03)
 const LOOPS := ["Idle", "Idle_Gun", "Idle_Neutral", "Idle_Sword", "Walk", "Run", "Run_Back", "Run_Left", "Run_Right", "Run_Shoot"]
 const RAIDER_MODELS := ["raider_punk", "raider_worker", "raider_casual", "raider_punk_f"]
 const DEFENDER_MODELS := ["defender_f", "swat", "raider_worker", "survivor"]
@@ -195,17 +198,14 @@ func _attach_hand_weapon(kind: String) -> void:
 			var angle := float(i) * 1.37
 			_part(holder, _box(Vector3(0.012, 0.012, 0.11)), nail, Vector3(cos(angle) * 0.04, 0.5 + float(i) * 0.03, sin(angle) * 0.04), Vector3(0, rad_to_deg(angle), 0))
 	else:
-		# Pompalı: kabza elde, namlu parmak yönünde ve öne bakar.
-		var steel := _mat(Color("#1b1d20"), 0.45, 0.6)
-		var wood := _mat(Color("#4a3020"), 0.8)
-		var gun := Node3D.new()
+		# Pompalı: Quaternius "Ultimate Guns" (CC0) modeli. Modelde namlu +X, üst +Y;
+		# kemikte namlu parmak yönüne (+Y), silahın üstü elin sırtına (-Z) bakar.
+		var gun := (load(SHOTGUN_MODEL) as PackedScene).instantiate() as Node3D
 		gun.name = "Shotgun"
 		holder.add_child(gun)
-		gun.rotation_degrees = Vector3(-90, 0, 0)
-		_part(gun, _box(Vector3(0.06, 0.09, 0.36)), steel, Vector3(0, 0.02, 0.08), Vector3.ZERO)
-		_part(gun, _cyl(0.022, 0.022, 0.62), steel, Vector3(0, 0.05, 0.52), Vector3(90, 0, 0))
-		_part(gun, _cyl(0.03, 0.03, 0.26), wood, Vector3(0, 0.0, 0.42), Vector3(90, 0, 0))
-		_part(gun, _box(Vector3(0.05, 0.12, 0.3)), wood, Vector3(0, -0.04, -0.22), Vector3(-12, 0, 0))
+		gun.transform = Transform3D(Basis(Vector3(0, 1, 0), Vector3(0, 0, -1), Vector3(-1, 0, 0)).scaled(Vector3.ONE * SHOTGUN_SCALE), SHOTGUN_OFFSET)
+		for mesh in gun.find_children("*", "MeshInstance3D", true, false):
+			(mesh as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func _attach_mask(style: int) -> void:
 	var attach := _bone_attachment("Head")

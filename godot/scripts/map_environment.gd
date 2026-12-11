@@ -8,6 +8,9 @@ const LOOT_SCENE := preload("res://scenes/interactables/LootContainer3D.tscn")
 const DIRECTOR_SCRIPT := preload("res://scripts/game_director.gd")
 const EXTRACT_POS := Vector3(-29.0, 0.0, -3.0)
 const GROUND_Y := -0.05
+const VEHICLE_SCALE := 1.6
+const LAMP_SCALE := 5.6
+const CAR_MODELS := ["k-car-sedan", "k-car-suv", "k-car-hatchback-sports", "k-car-van", "k-car-taxi", "k-car-truck", "k-car-sedan"]
 
 var concrete: StandardMaterial3D
 var brick: StandardMaterial3D
@@ -59,7 +62,7 @@ func _process(delta: float) -> void:
 # ------------------------------------------------------------------ malzemeler
 
 func _make_materials() -> void:
-	concrete = _mat(Color(0.32, 0.32, 0.31), 0.9)
+	concrete = _mat(Color(0.2, 0.2, 0.195), 0.9)
 	brick = _mat(Color(0.36, 0.17, 0.13), 0.95)
 	metal = _mat(Color(0.16, 0.17, 0.18), 0.55, 0.6)
 	car_paint = _mat(Color(0.12, 0.16, 0.17), 0.45, 0.4)
@@ -80,6 +83,8 @@ func _make_materials() -> void:
 	wood = _mat(Color(0.34, 0.24, 0.15), 0.9)
 	_texture_material(concrete, 0.35, 0.05)
 	_texture_material(brick, 0.45, 0.09)
+	_texture_material(wood, 0.8, 0.35)
+	_texture_material(dumpster_green, 0.6, 0.2)
 
 func _mat(color: Color, rough: float, metallic: float = 0.0) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
@@ -160,6 +165,15 @@ func _build_ground() -> void:
 			var m := street_mesh.surface_get_material(s) as StandardMaterial3D
 			if m != null:
 				m.roughness = 0.62
+	# Kaldırım taşı gece çok açık görünmesin: bir ton koyu, hafif ıslak.
+	for piece in ["Sidewalk_Straight_3m", "Sidewalk_Corner_Round_3m"]:
+		var walk := CityKit.mesh(piece)
+		if walk != null:
+			for s in range(walk.get_surface_count()):
+				var m := walk.surface_get_material(s) as StandardMaterial3D
+				if m != null:
+					m.albedo_color = Color(0.5, 0.5, 0.52)
+					m.roughness = 0.55
 	# Kapak, mazgal, yaya geçidi.
 	for pos in [Vector3(-14, 0, -7.5), Vector3(8, 0, -4.5), Vector3(22, 0, -9.5)]:
 		CityKit.place(_props(), "Prop_ManholeCover", pos + Vector3(0, -0.14, 0), randf() * 90.0)
@@ -207,7 +221,7 @@ func _build_buildings() -> void:
 				mat.emission_enabled = true
 				mat.emission_texture = mat.albedo_texture
 				mat.emission = Color(1.0, 0.72, 0.42)
-				mat.emission_energy_multiplier = 1.25
+				mat.emission_energy_multiplier = 0.7
 	# Çatı kenarı klimaları ve saksılar.
 	for item in [[Vector3(-20, 3.2, -16.2), 0.0], [Vector3(-2, 3.6, -16.0), 0.0], [Vector3(14, 4.0, -16.6), 0.0], [Vector3(-12, 3.4, 18.5), 180.0], [Vector3(20, 3.8, 18.6), 180.0]]:
 		CityKit.place(props, "Prop_ACUnit", item[0], item[1], 60.0)
@@ -262,57 +276,19 @@ func _build_street_props() -> void:
 		_trash_bag(pos)
 	for pos in [Vector3(-30, 0, 1.8), Vector3(-24, 0, 1.8), Vector3(26, 0, 1.8), Vector3(32, 0, 1.8)]:
 		CityKit.place(_props(), "Prop_Bollard", pos, 0.0, 50.0)
+	_street_model("Sign_Stop", Vector3(-31.5, 0, -14.6), 90.0, 4.6)
+	_street_model("Sign_NoParking", Vector3(9.0, 0, 0.6), -90.0, 4.6)
+	_street_model("Sign_NoParking", Vector3(-15.0, 0, -14.6), 90.0, 4.6)
+	_street_model("TrafficLight", Vector3(33.0, 0, -14.6), 180.0, 5.0)
 	_bench(Vector3(-6, 0, 4.5), 0.0)
 	_bench(Vector3(16, 0, 15.5), PI)
 	_bus_stop(Vector3(-16, 0, 1.0))
 
 func _car(pos: Vector3, angle: float, color_index: int, burning: bool) -> void:
-	var root := StaticBody3D.new()
-	root.position = pos
-	root.rotation.y = angle
-	_props().add_child(root)
-	var paint: StandardMaterial3D = car_colors[color_index % car_colors.size()]
-	if burning:
-		paint = _mat(Color(0.07, 0.06, 0.055), 0.9)
-	# Gövde: alt kasa, kaput, bagaj, kabin (eğimli camlar), tekerler, farlar.
-	_add_box_mesh(root, Vector3(0, 0.55, 0), Vector3(4.3, 0.62, 1.82), paint, true)
-	_add_box_mesh(root, Vector3(1.55, 0.92, 0), Vector3(1.2, 0.14, 1.76), paint, false)
-	_add_box_mesh(root, Vector3(-1.65, 0.92, 0), Vector3(1.0, 0.14, 1.76), paint, false)
-	_add_box_mesh(root, Vector3(-0.15, 1.2, 0), Vector3(1.9, 0.58, 1.62), glass, false)
-	_add_box_mesh(root, Vector3(-0.15, 1.5, 0), Vector3(1.75, 0.06, 1.6), paint, false)
-	for side in [-0.82, 0.82]:
-		_add_box_mesh(root, Vector3(-0.15, 1.2, side), Vector3(0.07, 0.56, 0.04), paint, false)
-	_add_box_mesh(root, Vector3(2.16, 0.55, 0), Vector3(0.04, 0.18, 1.5), metal, false)
-	_add_box_mesh(root, Vector3(-2.16, 0.62, 0), Vector3(0.04, 0.12, 1.4), metal, false)
-	for z in [-0.62, 0.62]:
-		_add_box_mesh(root, Vector3(2.16, 0.72, z), Vector3(0.05, 0.14, 0.34), head_glow if not burning else glass, false)
-		_add_box_mesh(root, Vector3(-2.16, 0.74, z), Vector3(0.05, 0.12, 0.3), tail_glow if not burning else glass, false)
-	for x in [-1.35, 1.35]:
-		for z in [-0.88, 0.88]:
-			var wheel := MeshInstance3D.new()
-			var wheel_mesh := CylinderMesh.new()
-			wheel_mesh.top_radius = 0.36
-			wheel_mesh.bottom_radius = 0.36
-			wheel_mesh.height = 0.24
-			wheel_mesh.radial_segments = 16
-			wheel.mesh = wheel_mesh
-			wheel.material_override = rubber
-			wheel.position = Vector3(x, 0.36, z)
-			wheel.rotation.x = PI / 2
-			root.add_child(wheel)
-			var rim := MeshInstance3D.new()
-			var rim_mesh := CylinderMesh.new()
-			rim_mesh.top_radius = 0.2
-			rim_mesh.bottom_radius = 0.2
-			rim_mesh.height = 0.26
-			rim.mesh = rim_mesh
-			rim.material_override = metal
-			rim.position = wheel.position
-			rim.rotation.x = PI / 2
-			root.add_child(rim)
+	var root := _vehicle(_props(), CAR_MODELS[color_index % CAR_MODELS.size()], pos, angle, burning)
 	if burning:
 		var fire := Node3D.new()
-		fire.position = Vector3(1.2, 1.1, 0)
+		fire.position = Vector3(1.3, 1.0, 0)
 		root.add_child(fire)
 		fire.add_child(_flame_emitter(1.4))
 		fire.add_child(_smoke_emitter())
@@ -324,25 +300,103 @@ func _car(pos: Vector3, angle: float, color_index: int, burning: bool) -> void:
 		fire.add_child(light)
 		_fire_lights.append(light)
 
-func _street_lamp(pos: Vector3, facing: float) -> void:
-	var root := Node3D.new()
+## Kenney Car Kit (CC0) aracı; uzunluğu yerel X ekseninde (eski kutu arabalarla aynı yön),
+## gerçek boyuta (~4.4 m) ölçeklenir. Yanmış araçlar kömür rengine boyanır.
+func _vehicle(parent: Node3D, model: String, pos: Vector3, angle: float, burning: bool) -> StaticBody3D:
+	var root := StaticBody3D.new()
+	root.name = "Vehicle_%d" % parent.get_child_count()
 	root.position = pos
-	_props().add_child(root)
-	_cylinder(root, Vector3(0, 0.3, 0), 0.16, 0.6, metal, false)
-	_cylinder(root, Vector3(0, 3.3, 0), 0.08, 6.6, metal, true)
-	_box(root, Vector3(0, 6.55, facing * 0.8), Vector3(0.1, 0.1, 1.7), metal, false)
-	_box(root, Vector3(0, 6.45, facing * 1.55), Vector3(0.36, 0.14, 0.6), metal, false)
-	_box(root, Vector3(0, 6.37, facing * 1.55), Vector3(0.3, 0.03, 0.5), lamp_glow, false)
+	root.rotation.y = angle
+	parent.add_child(root)
+	var car := (load("res://assets/vehicles/%s.glb" % model) as PackedScene).instantiate() as Node3D
+	car.rotation.y = PI * 0.5
+	car.scale = Vector3.ONE * VEHICLE_SCALE
+	car.position.y = 0.3 * VEHICLE_SCALE
+	root.add_child(car)
+	var box := AABB()
+	for node in car.find_children("*", "MeshInstance3D", true, false):
+		var mesh := node as MeshInstance3D
+		box = box.merge(mesh.get_aabb())
+		mesh.visibility_range_end = 90.0
+		for i in range(mesh.get_surface_override_material_count()):
+			var src := mesh.mesh.surface_get_material(i) as StandardMaterial3D
+			if src == null:
+				continue
+			var m := src.duplicate() as StandardMaterial3D
+			m.vertex_color_use_as_albedo = false
+			if burning:
+				m.albedo_color = Color(0.11, 0.1, 0.09)
+				m.roughness = 1.0
+			else:
+				# Gece ıslak boya: hafif metalik parlama, renkler bir ton koyu.
+				m.albedo_color = Color(0.78, 0.78, 0.82)
+				m.roughness = 0.32
+				m.metallic = 0.35
+				m.metallic_specular = 0.7
+			mesh.set_surface_override_material(i, m)
+	# Model yerelinde uzunluk Z'de; kökte X'te.
+	var size := Vector3(box.size.z, box.size.y, box.size.x) * VEHICLE_SCALE
+	var shape := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = Vector3(size.x * 0.96, size.y * 0.8, size.z * 0.92)
+	shape.shape = bs
+	shape.position = Vector3(0, size.y * 0.45, 0)
+	root.add_child(shape)
+	if not burning:
+		for z in [-0.55, 0.55]:
+			_add_box_mesh(root, Vector3(-size.x * 0.5 + 0.02, 0.85, z * size.z * 0.9), Vector3(0.05, 0.1, 0.26), tail_glow, false)
+	return root
+
+## Quaternius Street Pack (CC0) fenerli sokak lambası; fener camı ışıldar, altına spot ışık.
+func _street_lamp(pos: Vector3, facing: float) -> void:
+	var root := _street_model("Streetlight_Single", pos, 0.0 if facing > 0.0 else 180.0, LAMP_SCALE)
+	var col := CollisionShape3D.new()
+	var cyl := CylinderShape3D.new()
+	cyl.radius = 0.22
+	cyl.height = 6.0
+	col.shape = cyl
+	col.position.y = 3.0
+	root.add_child(col)
 	var lamp := SpotLight3D.new()
-	lamp.position = Vector3(0, 6.3, facing * 1.55)
+	lamp.position = Vector3(0, LAMP_SCALE * 1.0, 0)
 	lamp.rotation_degrees = Vector3(-90, 0, 0)
 	lamp.light_color = Color(1.0, 0.72, 0.42)
-	lamp.light_energy = 3.2
-	lamp.spot_range = 12.0
-	lamp.spot_angle = 55.0
+	lamp.light_energy = 5.5
+	lamp.spot_range = 13.0
+	lamp.spot_angle = 62.0
 	lamp.spot_attenuation = 0.8
 	lamp.shadow_enabled = false
 	root.add_child(lamp)
+
+## Street Pack modeli (FBX): ölçeklenir, "Light"/"Glass" malzemeleri gece ışıldar.
+func _street_model(piece: String, pos: Vector3, yaw_deg: float, scale_factor: float) -> StaticBody3D:
+	var root := StaticBody3D.new()
+	root.name = "%s_%d" % [piece, _props().get_child_count()]
+	root.position = pos
+	root.rotation_degrees.y = yaw_deg
+	_props().add_child(root)
+	var model := (load("res://assets/street/%s.fbx" % piece) as PackedScene).instantiate() as Node3D
+	model.scale = Vector3.ONE * scale_factor
+	root.add_child(model)
+	for node in model.find_children("*", "MeshInstance3D", true, false):
+		var mesh := node as MeshInstance3D
+		mesh.visibility_range_end = 80.0
+		for i in range(mesh.mesh.get_surface_count()):
+			var src := mesh.mesh.surface_get_material(i) as StandardMaterial3D
+			if src == null:
+				continue
+			var m := src.duplicate() as StandardMaterial3D
+			var n := src.resource_name.to_lower()
+			if n.begins_with("light") or n.begins_with("glass"):
+				m.emission_enabled = true
+				m.emission = Color(1.0, 0.78, 0.45)
+				m.emission_energy_multiplier = 4.0 if n.begins_with("light") else 2.2
+			elif n.begins_with("pole") or n.begins_with("green") or n.begins_with("grey") or n.begins_with("darkgrey"):
+				m.albedo_color = src.albedo_color.darkened(0.45)
+				m.roughness = 0.45
+				m.metallic = 0.6
+			mesh.set_surface_override_material(i, m)
+	return root
 
 func _burning_barrel(pos: Vector3) -> void:
 	var root := Node3D.new()
@@ -520,33 +574,10 @@ func _build_checkpoint() -> void:
 	_props().add_child(root)
 	for item in [[Vector3(-1.5, 0, -5.4), 0.0], [Vector3(1.5, 0, -5.4), 0.0], [Vector3(4.6, 0, -3.2), 60.0], [Vector3(-4.4, 0, 3.0), -50.0], [Vector3(1.4, 0, 4.9), 0.0]]:
 		_jersey_barrier(root, item[0], item[1])
-	# Polis aracı.
-	var car := StaticBody3D.new()
-	car.position = Vector3(-3.4, 0, -2.6)
-	car.rotation_degrees.y = 25.0
-	root.add_child(car)
-	var white := _mat(Color(0.9, 0.9, 0.88), 0.3, 0.3)
-	var navy := _mat(Color(0.05, 0.08, 0.18), 0.35, 0.3)
-	_add_box_mesh(car, Vector3(0, 0.55, 0), Vector3(4.4, 0.62, 1.84), white, true)
-	_add_box_mesh(car, Vector3(0, 0.6, 0.93), Vector3(2.6, 0.3, 0.02), navy, false)
-	_add_box_mesh(car, Vector3(0, 0.6, -0.93), Vector3(2.6, 0.3, 0.02), navy, false)
-	_add_box_mesh(car, Vector3(-0.15, 1.2, 0), Vector3(1.9, 0.58, 1.62), glass, false)
-	_add_box_mesh(car, Vector3(-0.15, 1.5, 0), Vector3(1.75, 0.06, 1.6), white, false)
-	_add_box_mesh(car, Vector3(-0.15, 1.6, -0.35), Vector3(0.3, 0.12, 0.55), police_blue, false)
-	_add_box_mesh(car, Vector3(-0.15, 1.6, 0.35), Vector3(0.3, 0.12, 0.55), police_red, false)
-	for x in [-1.35, 1.35]:
-		for z in [-0.88, 0.88]:
-			var wheel := MeshInstance3D.new()
-			var wm := CylinderMesh.new()
-			wm.top_radius = 0.36
-			wm.bottom_radius = 0.36
-			wm.height = 0.24
-			wheel.mesh = wm
-			wheel.material_override = rubber
-			wheel.position = Vector3(x, 0.36, z)
-			wheel.rotation.x = PI / 2
-			car.add_child(wheel)
-	for item in [[Vector3(-0.15, 1.9, -0.4), Color(0.2, 0.35, 1.0)], [Vector3(-0.15, 1.9, 0.4), Color(1.0, 0.1, 0.1)]]:
+	# Polis aracı ve ambulans.
+	var car := _vehicle(root, "k-car-police", Vector3(-3.4, 0, -2.6), deg_to_rad(25.0), false)
+	_vehicle(root, "k-car-ambulance", Vector3(-1.0, 0, 6.8), deg_to_rad(-80.0), false)
+	for item in [[Vector3(0.0, 2.3, -0.4), Color(0.2, 0.35, 1.0)], [Vector3(0.0, 2.3, 0.4), Color(1.0, 0.1, 0.1)]]:
 		var light := OmniLight3D.new()
 		light.position = item[0]
 		light.light_color = item[1]

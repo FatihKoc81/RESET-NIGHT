@@ -6,10 +6,10 @@
 background_mode = 1
 background_color = Color(0.016, 0.02, 0.03, 1)
 ambient_light_source = 2
-ambient_light_color = Color(0.24, 0.29, 0.38, 1)
-ambient_light_energy = 0.7
+ambient_light_color = Color(0.2, 0.25, 0.36, 1)
+ambient_light_energy = 0.42
 tonemap_mode = 3
-tonemap_exposure = 1.05
+tonemap_exposure = 1.25
 glow_enabled = true
 glow_intensity = 0.55
 glow_strength = 0.9
@@ -17,9 +17,9 @@ glow_bloom = 0.04
 glow_blend_mode = 1
 glow_hdr_threshold = 1.1
 fog_enabled = true
-fog_light_color = Color(0.11, 0.135, 0.18, 1)
+fog_light_color = Color(0.07, 0.085, 0.13, 1)
 fog_light_energy = 0.9
-fog_density = 0.022
+fog_density = 0.028
 fog_sky_affect = 0.6
 fog_height = 1.5
 fog_height_density = 0.06
@@ -33,8 +33,8 @@ environment = SubResource("Environment_night")
 
 [node name="Moonlight" type="DirectionalLight3D" parent="."]
 rotation_degrees = Vector3(-52, -28, 0)
-light_color = Color(0.42, 0.48, 0.62, 1)
-light_energy = 1.75
+light_color = Color(0.45, 0.55, 0.78, 1)
+light_energy = 0.6
 shadow_enabled = true
 directional_shadow_max_distance = 35.0
 
