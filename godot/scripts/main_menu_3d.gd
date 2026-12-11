@@ -2,9 +2,10 @@ extends Control
 
 const GAME_SCENE := "res://scenes/Main3D.tscn"
 const BUILDER = preload("res://scripts/ui_asset_builder.gd")
+const BACKDROP = preload("res://scripts/menu_backdrop.gd")
 const PORT := 2456
 const UPDATE_RELEASE_API := "https://api.github.com/repos/FatihKoc81/RESET-NIGHT/releases/tags/godot-android-latest"
-const CURRENT_VERSION_CODE := 26
+const CURRENT_VERSION_CODE := 27
 const UPDATE_FILE := "user://reset-night-update.apk"
 
 var _body: VBoxContainer
@@ -25,6 +26,8 @@ var _update_button: Button
 var _update_asset_url := ""
 var _settings := ConfigFile.new()
 var _back_action := Callable()
+var _backdrop: Node3D
+var _scroll: ScrollContainer
 
 func _ready() -> void:
     # The whole app opens and stays in landscape, including the main menu.
@@ -51,16 +54,37 @@ func _ready() -> void:
     _layout_menu()
 
 func _build_shell() -> void:
-    var background := ColorRect.new()
+    # Canlı 3B arka plan: gece sokağı, seçili karakter ve maskeli çete.
+    var background := SubViewportContainer.new()
+    background.name = "Backdrop3D"
     background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-    background.color = Color("#08090d")
+    background.stretch = true
+    background.mouse_filter = Control.MOUSE_FILTER_IGNORE
     add_child(background)
+    var viewport := SubViewport.new()
+    viewport.msaa_3d = Viewport.MSAA_2X
+    background.add_child(viewport)
+    _backdrop = Node3D.new()
+    _backdrop.set_script(BACKDROP)
+    _backdrop.set("character", _selected_character)
+    viewport.add_child(_backdrop)
 
-    var haze := ColorRect.new()
-    haze.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-    haze.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    haze.color = Color(0.12, 0.025, 0.035, 0.18)
-    background.add_child(haze)
+    # Soldan sağa koyulaşan perde: menü okunur, sahne sağda görünür.
+    var shade := TextureRect.new()
+    shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+    shade.stretch_mode = TextureRect.STRETCH_SCALE
+    var grad := Gradient.new()
+    grad.set_color(0, Color(0.02, 0.02, 0.03, 0.94))
+    grad.set_color(1, Color(0.02, 0.02, 0.03, 0.0))
+    grad.add_point(0.45, Color(0.02, 0.02, 0.03, 0.78))
+    var tex := GradientTexture2D.new()
+    tex.gradient = grad
+    tex.width = 256
+    tex.height = 4
+    shade.texture = tex
+    add_child(shade)
 
     var scroll := ScrollContainer.new()
     scroll.name = "MenuScroll"
@@ -71,7 +95,9 @@ func _build_shell() -> void:
     scroll.offset_bottom = -16
     scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
     scroll.follow_focus = true
+    scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
     add_child(scroll)
+    _scroll = scroll
 
     _content = VBoxContainer.new()
     _content.name = "MenuContentLandscape"
@@ -159,14 +185,18 @@ func _layout_menu() -> void:
     var view := get_viewport_rect().size
     if view.x <= 0.0 or view.y <= 0.0:
         return
+    # Menü sol yarıda; sağ yarıda 3B sahne görünür.
+    var panel_w := clampf(view.x * 0.46, 380.0, 760.0)
+    if is_instance_valid(_scroll):
+        _scroll.offset_right = -(view.x - panel_w - 26.0)
     if is_instance_valid(_content):
-        _content.custom_minimum_size = Vector2(maxf(760.0, view.x - 52.0), maxf(420.0, view.y - 32.0))
+        _content.custom_minimum_size = Vector2(panel_w - 26.0, maxf(380.0, view.y - 32.0))
     if is_instance_valid(_hero_art):
-        var logo_height := clampf(view.y * 0.43, 210.0, 390.0)
-        _hero_art.custom_minimum_size = Vector2(clampf(view.x * 0.58, 520.0, 1050.0), logo_height)
+        var logo_height := clampf(view.y * 0.3, 140.0, 300.0)
+        _hero_art.custom_minimum_size = Vector2(panel_w - 40.0, logo_height)
         _hero_art.size_flags_horizontal = Control.SIZE_EXPAND_FILL
         if is_instance_valid(_hero_fallback):
-            _hero_fallback.custom_minimum_size = Vector2(clampf(view.x * 0.58, 520.0, 1050.0), 130.0)
+            _hero_fallback.custom_minimum_size = Vector2(panel_w - 40.0, 110.0)
 
 func _label(value: String, font_size: int, color: String) -> Label:
     var label := Label.new()
@@ -232,7 +262,7 @@ func _show_home() -> void:
 
     var grid := GridContainer.new()
     grid.name = "SymmetricHomeButtonGrid"
-    grid.columns = 2
+    grid.columns = 1
     grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     grid.add_theme_constant_override("h_separation", 14)
     grid.add_theme_constant_override("v_separation", 9)
@@ -443,6 +473,10 @@ func _show_characters() -> void:
 
 func _select_character(value: String) -> void:
     _selected_character = value
+    if is_instance_valid(_backdrop) and _backdrop.get("character") != value:
+        _backdrop.set("character", value)
+        if _backdrop.has_method("refresh_hero"):
+            _backdrop.refresh_hero()
     _settings.set_value("player", "character", value)
     _settings.save("user://settings.cfg")
     _show_characters()

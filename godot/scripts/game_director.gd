@@ -40,6 +40,7 @@ var _layer: CanvasLayer
 var _timer_label: Label
 var _stats_label: Label
 var _objective_label: Label
+var _objective_card: Control
 var _phase_label: Label
 var _flash: ColorRect
 var _end_root: Control
@@ -200,6 +201,12 @@ func on_boss_down() -> void:
 func _story_process(delta: float) -> void:
     if intro_active:
         _update_intro(delta)
+    var hud_on := not intro_active and not finished
+    for item in [_timer_label, _stats_label, _objective_card]:
+        if is_instance_valid(item):
+            item.visible = hud_on
+    for bar in _crosshair:
+        bar.visible = hud_on
     if _subtitle_timer > 0.0:
         _subtitle_timer -= delta
         if _subtitle_timer < 0.6:
@@ -381,7 +388,7 @@ func tick(delta: float) -> void:
         _timer_label.text = ("ŞAFAĞA  %02d" % secs) if stage == Stage.EXTRACT else ("GECE  %02d:%02d" % [floori(secs / 60.0), secs % 60])
         _stats_label.text = "ÖLDÜRÜLEN %d     SKOR %d" % [kills, score]
     if _flash_alpha > 0.0:
-        _flash_alpha = maxf(0.0, _flash_alpha - delta * 0.9)
+        _flash_alpha = maxf(0.0, _flash_alpha - delta * 1.6)
         _flash.color = Color(0.7, 0.0, 0.02, _flash_alpha)
     if _phase_timer > 0.0:
         _phase_timer -= delta
@@ -429,13 +436,13 @@ func _update_objective() -> void:
     var text := ""
     match stage:
         Stage.CACHES:
-            text = "GÖREV 1/3: %s  %d/%d" % ["ERZAK SANDIKLARINI ARA" if _defense() else "SANDIKLARI YAĞMALA", found, mini(SUPPLY_CACHE_GOAL, total)]
+            text = "GÖREV 1/3  •  %s  %d/%d" % ["ERZAK SANDIKLARINI ARA" if _defense() else "SANDIKLARI YAĞMALA", found, mini(SUPPLY_CACHE_GOAL, total)]
         Stage.WAVES:
-            text = "GÖREV 2/3: %s  •  DALGA %d/%d" % ["SALDIRGANLARI PÜSKÜRT" if _defense() else "KARŞI SALDIRIYI KIR", wave, WAVE_COUNTS.size()]
+            text = "GÖREV 2/3  •  %s  •  DALGA %d/%d" % ["SALDIRGANLARI PÜSKÜRT" if _defense() else "KARŞI SALDIRIYI KIR", wave, WAVE_COUNTS.size()]
             if wave_active:
                 text += "  •  KALAN %d" % _wave_alive()
         Stage.EXTRACT:
-            text = "GÖREV 3/3: %s" % ("TAHLİYE NOKTASINDA DAYAN" if _defense() else "KONTROL NOKTASINI TUT")
+            text = "GÖREV 3/3  •  %s" % ("TAHLİYE NOKTASINDA DAYAN" if _defense() else "KONTROL NOKTASINI TUT")
         _:
             text = CHAPTER_TITLE + " TAMAMLANDI"
     var target := get_objective_position()
@@ -449,7 +456,7 @@ func _update_objective() -> void:
             side = "SAĞINDA" if local.x > 0.0 else "SOLUNDA"
         elif local.z > 0.0:
             side = "ARKANDA"
-        text += "  •  %d m %s" % [int(rel.length()), side]
+        text += "\n%d m %s" % [int(rel.length()), side]
     _objective_label.text = text
 
 func _place_beacons() -> void:
@@ -480,28 +487,54 @@ func _show_extract_beacon() -> void:
     ring.material_override = mat
     _extract_beacon.add_child(ring)
 
+## Hedef işareti: ince, yukarı doğru sönen ışık sütunu + yerde nabız atan halka.
 func _make_beacon(color: Color) -> Node3D:
     var root := Node3D.new()
     root.name = "ObjectiveBeacon"
     var beam := MeshInstance3D.new()
     var mesh := CylinderMesh.new()
-    mesh.top_radius = 0.12
-    mesh.bottom_radius = 0.22
-    mesh.height = 14.0
+    mesh.top_radius = 0.02
+    mesh.bottom_radius = 0.09
+    mesh.height = 9.0
+    mesh.radial_segments = 8
+    mesh.cap_top = false
+    mesh.cap_bottom = false
     beam.mesh = mesh
-    beam.position.y = 7.0
+    beam.position.y = 4.5
     beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-    var mat := StandardMaterial3D.new()
-    mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-    mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-    mat.albedo_color = Color(color.r, color.g, color.b, 0.35)
+    var shader := Shader.new()
+    shader.code = """shader_type spatial;
+render_mode unshaded, blend_add, cull_disabled, depth_draw_never;
+uniform vec4 tint : source_color;
+varying float h;
+void vertex() { h = VERTEX.y / 9.0 + 0.5; }
+void fragment() {
+    float fade = pow(1.0 - h, 1.6) * (0.6 + 0.4 * sin(TIME * 3.0));
+    ALBEDO = tint.rgb * 1.6;
+    ALPHA = fade * tint.a;
+}"""
+    var mat := ShaderMaterial.new()
+    mat.shader = shader
+    mat.set_shader_parameter("tint", Color(color.r, color.g, color.b, 0.55))
     beam.material_override = mat
     root.add_child(beam)
+    var ring := MeshInstance3D.new()
+    var torus := TorusMesh.new()
+    torus.inner_radius = 0.85
+    torus.outer_radius = 0.95
+    torus.rings = 24
+    torus.ring_segments = 6
+    ring.mesh = torus
+    ring.position.y = 0.05
+    ring.scale = Vector3(1, 0.15, 1)
+    ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    ring.material_override = mat
+    root.add_child(ring)
     var light := OmniLight3D.new()
     light.light_color = color
-    light.light_energy = 1.6
-    light.omni_range = 5.0
-    light.position.y = 1.2
+    light.light_energy = 1.2
+    light.omni_range = 4.0
+    light.position.y = 1.0
     root.add_child(light)
     return root
 
@@ -585,12 +618,14 @@ func _build_ui() -> void:
     _layer.add_child(root)
 
     _flash = ColorRect.new()
+    _flash.material = _edge_material()
     _flash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     _flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
     _flash.color = Color(0.7, 0.0, 0.02, 0.0)
     root.add_child(_flash)
 
     _vignette = ColorRect.new()
+    _vignette.material = _edge_material()
     _vignette.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     _vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
     _vignette.color = Color(0.55, 0.0, 0.02, 0.0)
@@ -624,8 +659,8 @@ func _build_ui() -> void:
     _boss_root.anchor_right = 0.5
     _boss_root.offset_left = -180.0
     _boss_root.offset_right = 180.0
-    _boss_root.offset_top = 156.0
-    _boss_root.offset_bottom = 196.0
+    _boss_root.offset_top = 64.0
+    _boss_root.offset_bottom = 104.0
     _boss_root.visible = false
     root.add_child(_boss_root)
     var back := ColorRect.new()
@@ -644,30 +679,44 @@ func _build_ui() -> void:
     _boss_label.size = Vector2(360, 18)
     _boss_label.text = "KASAP"
 
-    _timer_label = _make_label(root, 26, Color("#f2c078"))
+    _timer_label = _make_label(root, 20, Color("#f2c078"))
     _timer_label.anchor_left = 0.5
     _timer_label.anchor_right = 0.5
     _timer_label.offset_left = -170.0
     _timer_label.offset_right = 170.0
-    _timer_label.offset_top = 62.0
-    _timer_label.offset_bottom = 98.0
+    _timer_label.offset_top = 12.0
+    _timer_label.offset_bottom = 40.0
     _timer_label.text = "GECE  00:00"
 
-    _stats_label = _make_label(root, 15, Color("#e8dccf"))
+    _stats_label = _make_label(root, 12, Color(0.85, 0.8, 0.74, 0.85))
     _stats_label.anchor_left = 0.5
     _stats_label.anchor_right = 0.5
     _stats_label.offset_left = -170.0
     _stats_label.offset_right = 170.0
-    _stats_label.offset_top = 98.0
-    _stats_label.offset_bottom = 124.0
+    _stats_label.offset_top = 40.0
+    _stats_label.offset_bottom = 58.0
 
-    _objective_label = _make_label(root, 14, Color("#e8dccf"))
-    _objective_label.anchor_left = 0.5
-    _objective_label.anchor_right = 0.5
-    _objective_label.offset_left = -330.0
-    _objective_label.offset_right = 330.0
-    _objective_label.offset_top = 126.0
-    _objective_label.offset_bottom = 151.0
+    # Görev kartı (sol üst): kırmızı şerit + yarı saydam zemin.
+    _objective_card = Control.new()
+    _objective_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    _objective_card.position = Vector2(18, 40)
+    _objective_card.size = Vector2(380, 58)
+    root.add_child(_objective_card)
+    var card_bg := ColorRect.new()
+    card_bg.color = Color(0.02, 0.025, 0.035, 0.5)
+    card_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    card_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    _objective_card.add_child(card_bg)
+    var stripe := ColorRect.new()
+    stripe.color = Color("#e0453a")
+    stripe.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    stripe.size = Vector2(4, 58)
+    _objective_card.add_child(stripe)
+    _objective_label = _make_label(_objective_card, 14, Color("#f1e7da"))
+    _objective_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+    _objective_label.position = Vector2(14, 6)
+    _objective_label.size = Vector2(360, 48)
+    _objective_label.add_theme_constant_override("outline_size", 3)
     _phase_label = _make_label(root, 30, Color("#ff5b55"))
     _phase_label.anchor_left = 0.0
     _phase_label.anchor_right = 1.0
@@ -679,6 +728,20 @@ func _build_ui() -> void:
     _phase_label.modulate.a = 0.0
 
     _build_end_screen(root)
+
+## Hasar/düşük sağlık efekti yalnız ekran kenarlarını boyar; orta alan görünür kalır.
+func _edge_material() -> ShaderMaterial:
+    var shader := Shader.new()
+    shader.code = """shader_type canvas_item;
+void fragment() {
+    vec2 d = UV - vec2(0.5);
+    d.x *= 1.5;
+    float edge = smoothstep(0.42, 0.95, length(d));
+    COLOR = vec4(COLOR.rgb, COLOR.a * edge * 1.25);
+}"""
+    var mat := ShaderMaterial.new()
+    mat.shader = shader
+    return mat
 
 func _add_crosshair(root: Control) -> void:
     var parts := [Rect2(-12, -1, 7, 2), Rect2(5, -1, 7, 2), Rect2(-1, -12, 2, 7), Rect2(-1, 5, 2, 7)]

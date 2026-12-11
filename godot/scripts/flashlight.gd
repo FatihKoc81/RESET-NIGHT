@@ -1,7 +1,7 @@
 extends SpotLight3D
 ## Kamera pivotuna bağlı 45 derece oyuncu feneri.
 
-@export var flashlight_energy := 2.8
+@export var flashlight_energy := 1.6
 @export var flashlight_range := 16.0
 @export var flashlight_angle := 45.0
 var is_on := true
