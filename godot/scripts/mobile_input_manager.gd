@@ -3,6 +3,11 @@ extends Node
 
 const DEFAULT_SENSITIVITY := 0.005
 const SETTINGS_PATH := "user://mobile_settings.cfg"
+## Parmak sürüklemesi kameraya doğrudan değil, birkaç karede yumuşakça işlenir.
+## Dokunmatik olaylar ekran karelerine denk gelmediği için doğrudan dönüş titriyordu.
+const LOOK_SMOOTHING := 22.0
+const PITCH_MIN := -55.0
+const PITCH_MAX := 35.0
 var move_vector: Vector2 = Vector2.ZERO
 var is_flashlight_on := true
 var touch_sensitivity := DEFAULT_SENSITIVITY
@@ -10,6 +15,7 @@ var _look_touch := -1
 var _player: Node3D
 var _camera_pivot: Node3D
 var _active_gamepad := -1
+var _pending_look := Vector2.ZERO
 var _last_gamepad_name := ""
 
 func _ready() -> void:
@@ -19,6 +25,7 @@ func _ready() -> void:
     _refresh_gamepad()
 
 func _process(delta: float) -> void:
+    _apply_pending_look(delta)
     if _active_gamepad < 0:
         return
     var look := Vector2(
@@ -31,7 +38,7 @@ func _process(delta: float) -> void:
             var sensitivity_scale := touch_sensitivity / DEFAULT_SENSITIVITY
             var turn_speed := 2.8 * sensitivity_scale
             _player.rotation.y -= look.x * turn_speed * delta
-            _camera_pivot.rotation.x = clampf(_camera_pivot.rotation.x - look.y * turn_speed * 0.72 * delta, deg_to_rad(-55.0), deg_to_rad(35.0))
+            _camera_pivot.rotation.x = clampf(_camera_pivot.rotation.x - look.y * turn_speed * 0.72 * delta, deg_to_rad(PITCH_MIN), deg_to_rad(PITCH_MAX))
 
 func _input(event: InputEvent) -> void:
     if not OS.has_feature("mobile"):
@@ -132,10 +139,29 @@ func _find_camera() -> void:
 
 func _rotate_camera(relative: Vector2) -> void:
     _find_camera()
-    if not is_instance_valid(_player) or not is_instance_valid(_camera_pivot):
+    if not _can_look():
+        _pending_look = Vector2.ZERO
         return
-    _player.rotation.y -= relative.x * touch_sensitivity
-    _camera_pivot.rotation.x = clampf(_camera_pivot.rotation.x - relative.y * touch_sensitivity, deg_to_rad(-55.0), deg_to_rad(35.0))
+    _pending_look += relative * touch_sensitivity
+
+## Biriken sürüklemenin her karede bir kısmını uygular: hızlı tepki, titremesiz dönüş.
+func _apply_pending_look(delta: float) -> void:
+    if _pending_look.length_squared() < 0.0000001:
+        _pending_look = Vector2.ZERO
+        return
+    if not _can_look():
+        _pending_look = Vector2.ZERO
+        return
+    var step := _pending_look * (1.0 - exp(-LOOK_SMOOTHING * delta))
+    _pending_look -= step
+    _player.rotation.y -= step.x
+    _camera_pivot.rotation.x = clampf(_camera_pivot.rotation.x - step.y, deg_to_rad(PITCH_MIN), deg_to_rad(PITCH_MAX))
+
+func _can_look() -> bool:
+    if not is_instance_valid(_player) or not is_instance_valid(_camera_pivot):
+        return false
+    # Sinematik sırasında ya da ölünce dokunuş kamerayı çevirmesin.
+    return not bool(_player.get("dead")) and not bool(_player.get("controls_locked"))
 
 func set_touch_sensitivity(value: float) -> void:
     touch_sensitivity = clampf(value, 0.001, 0.015)

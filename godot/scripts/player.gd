@@ -32,6 +32,12 @@ var controls_locked := false
 var _shake := 0.0
 var _pivot_base := Vector3.ZERO
 var _hurt_cd := 0.0
+## Kamera kolu: duvara yaklaşınca anında içeri gelir (duvarın içini göstermesin),
+## engel geçince bu hızla yumuşakça geri açılır (ani zıplama olmasın).
+const CAMERA_RETURN_SPEED := 5.0
+## Koşuya kalkış: anında tam hız yerine ~0.1 sn'de hızlanma; yön değişimi de yumuşak.
+const MOVE_ACCEL_FACTOR := 10.0
+var _camera_distance := -1.0
 
 @onready var camera: Camera3D = $CameraPivot/SpringArm3D/Camera3D
 @onready var flashlight: SpotLight3D = $CameraPivot/Flashlight
@@ -125,6 +131,22 @@ func _update_camera_fx(delta: float) -> void:
     var s := _shake * _shake
     pivot.position = _pivot_base + Vector3(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0), 0.0) * s * 0.12
 
+func _process(delta: float) -> void:
+    _smooth_camera_arm(delta)
+
+## SpringArm3D kamerayı her fizik adımında çarpma mesafesine taşır; burada çizimden hemen
+## önce o mesafeyi yumuşatırız.
+func _smooth_camera_arm(delta: float) -> void:
+    var arm := get_node_or_null("CameraPivot/SpringArm3D") as SpringArm3D
+    if arm == null or not is_instance_valid(camera):
+        return
+    var hit := arm.get_hit_length()
+    if _camera_distance < 0.0 or hit < _camera_distance:
+        _camera_distance = hit
+    else:
+        _camera_distance = lerpf(_camera_distance, hit, 1.0 - exp(-CAMERA_RETURN_SPEED * delta))
+    camera.position = Vector3(0.0, 0.0, _camera_distance)
+
 func _physics_process(delta: float) -> void:
     _update_camera_fx(delta)
     _hurt_cd = maxf(0.0, _hurt_cd - delta)
@@ -176,8 +198,9 @@ func _physics_process(delta: float) -> void:
         camera.fov = lerpf(camera.fov, 78.0 if sprinting else 70.0, delta * 4.5)
     var direction := (global_transform.basis * Vector3(input.x, 0, input.y)).normalized()
     if input.length() > 0.08:
-        velocity.x = direction.x * current_speed
-        velocity.z = direction.z * current_speed
+        var planar := Vector2(velocity.x, velocity.z).move_toward(Vector2(direction.x, direction.z) * current_speed, move_speed * MOVE_ACCEL_FACTOR * delta)
+        velocity.x = planar.x
+        velocity.z = planar.y
         var gamepad_active: bool = is_instance_valid(mobile_input) and mobile_input.has_gamepad()
         if not OS.has_feature("mobile") and not gamepad_active:
             rotation.y = lerp_angle(rotation.y, atan2(-direction.x, -direction.z), delta * 8.0)
