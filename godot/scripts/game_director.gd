@@ -12,6 +12,9 @@ const CHAPTER_TITLE := "BÖLÜM 1 — İLK GECE"
 const WAVE_COUNTS := [5, 7, 9]
 const WAVE_GUNNERS := [0, 2, 3]
 const INTRO_LENGTH := 11.0
+## Açılıştaki acil durum yayını (siyah ekran, uyarı tonu, duyuru, geri sayım); sonra kamera uçuşu.
+const BROADCAST_LENGTH := 9.0
+const BROADCAST_TEXT := "BU BİR TATBİKAT DEĞİLDİR.\n\nYıllık Arınma Gecesi birazdan başlıyor.\nSiren çaldığı andan şafağa kadar hiçbir kural geçerli değildir.\nPolis, itfaiye ve ambulans hizmetleri gece boyunca askıya alınmıştır.\n\nKapılarınızı kilitleyin. Sevdiklerinizi koruyun.\nTanrı hepimizi korusun."
 const WAVE_BREAK := 7.0
 const EXTRACT_POS := Vector3(-29.0, 0.0, -3.0)
 const EXTRACT_RADIUS := 4.0
@@ -70,6 +73,12 @@ var _intro_time := 0.0
 var _intro_cam: Camera3D
 var _siren: AudioStreamPlayer
 var _siren_time := 0.0
+var broadcast_active := false
+var _broadcast_time := 0.0
+var _broadcast_root: Control
+var _broadcast_body: Label
+var _broadcast_count: Label
+var _broadcast_live: Label
 var _caches_announced := 0
 var boss_spawned := false
 var boss_down := false
@@ -112,7 +121,7 @@ func _setup_atmosphere() -> void:
     var sfx := get_node_or_null("/root/Sfx")
     if sfx != null:
         sfx.loop("wind", self, -20.0)
-        _siren = sfx.loop("siren", self, -14.0)
+        _siren = sfx.loop("siren", self, -34.0 if broadcast_active else -14.0)
         _siren_time = 14.0
 
 func _start_intro() -> void:
@@ -129,14 +138,61 @@ func _start_intro() -> void:
     for bar in _letterbox:
         bar.visible = true
     _update_intro(0.0)
+    _start_broadcast()
+
+## Filmdeki gibi: siyah ekranda acil durum yayını, uyarı tonu, duyuru ve geri sayım.
+func _start_broadcast() -> void:
+    broadcast_active = true
+    _broadcast_time = 0.0
+    if _broadcast_root != null:
+        _broadcast_root.visible = true
+        _broadcast_root.modulate.a = 1.0
+        _broadcast_body.visible_ratio = 0.0
+        _broadcast_count.text = ""
+    if is_instance_valid(_siren):
+        _siren.volume_db = -34.0
+    _sfx("eas", -6.0)
+
+func _update_broadcast(delta: float) -> void:
+    _broadcast_time += delta
+    if _broadcast_root == null:
+        _end_broadcast()
+        return
+    # Duyuru 1,2. saniyeden itibaren daktilo gibi akar.
+    _broadcast_body.visible_ratio = clampf((_broadcast_time - 1.2) / 4.6, 0.0, 1.0)
+    _broadcast_live.modulate.a = 1.0 if int(_broadcast_time * 2.0) % 2 == 0 else 0.25
+    var countdown_start := BROADCAST_LENGTH - 3.0
+    if _broadcast_time >= countdown_start:
+        var n := 3 - int(_broadcast_time - countdown_start)
+        var text := "ARINMA BAŞLIYOR  %d" % maxi(n, 1)
+        if _broadcast_count.text != text:
+            _broadcast_count.text = text
+            _sfx("radio", -8.0)
+    if is_instance_valid(_siren):
+        _siren.volume_db = lerpf(-34.0, -14.0, clampf((_broadcast_time - countdown_start) / 3.0, 0.0, 1.0))
+    if _broadcast_time >= BROADCAST_LENGTH:
+        _end_broadcast()
+
+func _end_broadcast() -> void:
+    if not broadcast_active:
+        return
+    broadcast_active = false
+    if _broadcast_root != null:
+        var fade := _broadcast_root.create_tween()
+        fade.tween_property(_broadcast_root, "modulate:a", 0.0, 0.6)
+        fade.tween_callback(_broadcast_root.hide)
+    if is_instance_valid(_siren):
+        _siren.volume_db = -14.0
+    _siren_time = 14.0
+    _sfx("horn", -6.0)
     _show_phase("RESET NIGHT\n" + CHAPTER_TITLE, 5.0)
-    say("ULUSAL YAYIN", "Arınma Gecesi başlamıştır. Şafağa kadar hiçbir acil servis hizmet vermeyecektir. Tanrı hepimizi korusun.", 6.0)
     say("SELİM (telsiz)" if _defense() else "REİS (telsiz)", "Kardeşim, siren çaldı. Kestane Sokağı'na üç erzak sandığı sakladım. Kasap'ın çetesi gelmeden topla!" if _defense() else "Savunmacılar sandıklarını bu sokağa saklamış. Hepsini al, milisleri dağıt.", 6.0)
 
 func skip_intro() -> void:
     if not intro_active:
         return
     intro_active = false
+    _end_broadcast()
     var player := get_tree().get_first_node_in_group("player") as Node3D
     if player != null:
         player.set("controls_locked", false)
@@ -149,6 +205,10 @@ func skip_intro() -> void:
         bar.visible = false
 
 func _update_intro(delta: float) -> void:
+    # Yayın sürerken kamera uçuşu başlangıçta bekler (siyah ekranın arkasında).
+    if broadcast_active:
+        _update_broadcast(delta)
+        delta = 0.0
     _intro_time += delta
     var player := get_tree().get_first_node_in_group("player") as Node3D
     if player == null or not is_instance_valid(_intro_cam):
@@ -170,7 +230,7 @@ func _input(event: InputEvent) -> void:
     if not intro_active:
         return
     var pressed: bool = (event is InputEventKey and event.pressed) or (event is InputEventScreenTouch and event.pressed) or (event is InputEventJoypadButton and event.pressed) or (event is InputEventMouseButton and event.pressed)
-    if pressed and _intro_time > 1.0:
+    if pressed and _intro_time + _broadcast_time > 1.0:
         skip_intro()
         get_viewport().set_input_as_handled()
 
@@ -283,6 +343,8 @@ func get_intensity() -> float:
             return 0.9
 
 func allows_trickle() -> bool:
+    if intro_active:
+        return false
     return stage == Stage.CACHES or (stage == Stage.WAVES and not wave_active)
 
 func get_objective_position() -> Vector3:
@@ -316,7 +378,7 @@ func _process(delta: float) -> void:
 
 ## Bölüm mantığı; doğrulama betiği de doğrudan çağırır.
 func tick(delta: float) -> void:
-    if finished:
+    if finished or intro_active:
         return
     elapsed += delta
     time_left = maxf(1.0, NIGHT_LENGTH - elapsed)
@@ -738,6 +800,8 @@ func _build_ui() -> void:
     _phase_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     _phase_label.modulate.a = 0.0
 
+    # Yayın ekranı oyun arayüzünün üstünde, bitiş ekranının altında durur.
+    _build_broadcast(root)
     _build_end_screen(root)
 
 func _edge_texture() -> GradientTexture2D:
@@ -782,6 +846,54 @@ func _add_crosshair(root: Control) -> void:
         bar.pivot_offset = -rect.position
         root.add_child(bar)
         _crosshair.append(bar)
+
+func _build_broadcast(root: Control) -> void:
+    _broadcast_root = Control.new()
+    _broadcast_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    _broadcast_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    _broadcast_root.visible = false
+    root.add_child(_broadcast_root)
+    var back := ColorRect.new()
+    back.color = Color(0.012, 0.016, 0.035, 1.0)
+    back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    _broadcast_root.add_child(back)
+    for y in [0.16, 0.84]:
+        var stripe := ColorRect.new()
+        stripe.color = Color(0.72, 0.06, 0.06, 0.95)
+        stripe.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        stripe.anchor_right = 1.0
+        stripe.anchor_top = y
+        stripe.anchor_bottom = y
+        stripe.offset_bottom = 6.0
+        _broadcast_root.add_child(stripe)
+    var header := _make_label(_broadcast_root, 34, Color("#ff3b30"))
+    header.anchor_right = 1.0
+    header.anchor_top = 0.2
+    header.anchor_bottom = 0.2
+    header.offset_bottom = 46.0
+    header.text = "ACİL DURUM YAYIN SİSTEMİ"
+    _broadcast_live = _make_label(_broadcast_root, 15, Color("#ff6b5e"))
+    _broadcast_live.anchor_right = 1.0
+    _broadcast_live.anchor_top = 0.2
+    _broadcast_live.anchor_bottom = 0.2
+    _broadcast_live.offset_top = 48.0
+    _broadcast_live.offset_bottom = 70.0
+    _broadcast_live.text = "•  ULUSAL YAYIN  •  CANLI  •"
+    _broadcast_body = _make_label(_broadcast_root, 19, Color("#e9eef6"))
+    _broadcast_body.anchor_left = 0.12
+    _broadcast_body.anchor_right = 0.88
+    _broadcast_body.anchor_top = 0.36
+    _broadcast_body.anchor_bottom = 0.74
+    _broadcast_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    _broadcast_body.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+    _broadcast_body.text = BROADCAST_TEXT
+    _broadcast_body.visible_ratio = 0.0
+    _broadcast_count = _make_label(_broadcast_root, 26, Color("#f2c078"))
+    _broadcast_count.anchor_right = 1.0
+    _broadcast_count.anchor_top = 0.75
+    _broadcast_count.anchor_bottom = 0.75
+    _broadcast_count.offset_bottom = 36.0
 
 func _make_label(parent: Control, font_size: int, color: Color) -> Label:
     var label := Label.new()

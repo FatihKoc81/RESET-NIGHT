@@ -102,6 +102,8 @@ func _make(sound: String) -> AudioStreamWAV:
 			data = _thud(0.45, 70.0)
 		"radio":
 			data = _radio(0.35)
+		"eas":
+			data = _eas()
 		_:
 			data = _thud(0.1, 200.0)
 	return _to_wav(data, looping)
@@ -183,6 +185,23 @@ func _clicks() -> PackedFloat32Array:
 		for i in range(start, mini(a.size(), start + 2400)):
 			var t := float(i - start) / RATE
 			a[i] += (_rng.randf_range(-1.0, 1.0) * exp(-t * 160.0) + sin(TAU * 900.0 * t) * exp(-t * 80.0) * 0.5) * 0.8
+	return a
+
+## Acil durum yayın uyarısı: üç kısa veri cızırtısı, ardından 853+960 Hz çift ton.
+func _eas() -> PackedFloat32Array:
+	var a := _buffer(2.6)
+	for b in range(3):
+		var start := int((0.08 + b * 0.22) * RATE)
+		for i in range(start, mini(a.size(), start + int(0.14 * RATE))):
+			var t := float(i - start) / RATE
+			var bit := 1.0 if int(t * 520.0) % 2 == 0 else 0.0
+			var hz := 2083.0 if bit > 0.5 else 1563.0
+			a[i] += sin(TAU * hz * t) * 0.32
+	var tone_start := int(0.85 * RATE)
+	for i in range(tone_start, a.size()):
+		var t := float(i - tone_start) / RATE
+		var env := minf(1.0, t * 40.0) * minf(1.0, (a.size() - i) / (0.05 * RATE))
+		a[i] += (sin(TAU * 853.0 * t) + sin(TAU * 960.0 * t)) * 0.24 * env
 	return a
 
 func _siren(seconds: float) -> PackedFloat32Array:
