@@ -1,4 +1,6 @@
 extends CharacterBody3D
+
+const PerformanceTuning := preload("res://scripts/performance_tuning.gd")
 ## İnsan savaşçı AI. Tür ve karşı fraksiyon spawner tarafından add_child'dan ÖNCE atanır.
 ## Türler: walker (sopalı), runner (yumruklu, hızlı), brute (iri, sopalı), gunner (tabancalı,
 ## mesafe korur), boss (Bölüm 1 çete lideri "KASAP": iri, hücum eder).
@@ -280,15 +282,17 @@ func _tracer(from: Vector3, to: Vector3) -> void:
 	scene.add_child(line)
 	line.global_position = (from + to) * 0.5
 	line.look_at_from_position(line.global_position, to, Vector3.UP)
+	var tween := line.create_tween()
+	tween.tween_property(mat, "albedo_color:a", 0.0, 0.12)
+	tween.tween_callback(line.queue_free)
+	if PerformanceTuning.is_mobile():
+		return
 	var flash := OmniLight3D.new()
 	flash.light_color = Color(1.0, 0.7, 0.35)
 	flash.light_energy = 4.0
 	flash.omni_range = 6.0
 	scene.add_child(flash)
 	flash.global_position = from
-	var tween := line.create_tween()
-	tween.tween_property(mat, "albedo_color:a", 0.0, 0.12)
-	tween.tween_callback(line.queue_free)
 	get_tree().create_timer(0.06).timeout.connect(flash.queue_free)
 
 func _steer_around_obstacles(direction: Vector3) -> Vector3:

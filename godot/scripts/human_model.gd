@@ -36,6 +36,19 @@ var _current := ""
 var _armed_idle := "Idle"
 var _built := false
 
+## Modeller bir kez yüklenip saklanır; oyun ortasında diskten yükleme takılma yapar.
+static var _scene_cache := {}
+
+static func scene(path: String) -> PackedScene:
+	if not _scene_cache.has(path):
+		_scene_cache[path] = load(path)
+	return _scene_cache[path] as PackedScene
+
+static func preload_all() -> void:
+	for path in MODELS.values():
+		scene(path)
+	scene(SHOTGUN_MODEL)
+
 func _ready() -> void:
 	build()
 
@@ -47,7 +60,7 @@ func build() -> void:
 		model = RAIDER_MODELS[randi() % RAIDER_MODELS.size()]
 	elif model == "random_defender":
 		model = DEFENDER_MODELS[randi() % DEFENDER_MODELS.size()]
-	var packed := load(MODELS.get(model, MODELS["survivor"])) as PackedScene
+	var packed := scene(MODELS.get(model, MODELS["survivor"]))
 	body = packed.instantiate() as Node3D
 	body.name = "Body"
 	# Modeller +Z'ye bakar; Godot'da ileri -Z.
@@ -171,7 +184,7 @@ func _local_to_bone(bone: String, desired: Transform3D) -> Transform3D:
 
 func _borrow_pistol() -> void:
 	# Swat modelindeki deri bağlı tabancayı bu iskelete taşı (aynı kemik adları).
-	var donor := (load(MODELS["swat"]) as PackedScene).instantiate()
+	var donor := scene(MODELS["swat"]).instantiate()
 	var pistol := donor.find_child("Pistol", true, false) as MeshInstance3D
 	if pistol != null and skeleton != null:
 		pistol.get_parent().remove_child(pistol)
@@ -202,7 +215,7 @@ func _attach_hand_weapon(kind: String) -> void:
 	else:
 		# Pompalı: Quaternius "Ultimate Guns" (CC0) modeli. Modelde namlu +X, üst +Y;
 		# kemikte namlu parmak yönüne (+Y), silahın üstü elin sırtına (-Z) bakar.
-		var gun := (load(SHOTGUN_MODEL) as PackedScene).instantiate() as Node3D
+		var gun := scene(SHOTGUN_MODEL).instantiate() as Node3D
 		gun.name = "Shotgun"
 		holder.add_child(gun)
 		gun.transform = Transform3D(Basis(Vector3(0, 1, 0), Vector3(0, 0, -1), Vector3(-1, 0, 0)).scaled(Vector3.ONE * SHOTGUN_SCALE), SHOTGUN_OFFSET)

@@ -172,7 +172,7 @@ func _build_ground() -> void:
 			for s in range(walk.get_surface_count()):
 				var m := walk.surface_get_material(s) as StandardMaterial3D
 				if m != null:
-					m.albedo_color = Color(0.5, 0.5, 0.52)
+					m.albedo_color = Color(0.36, 0.36, 0.38)
 					m.roughness = 0.55
 	# Kapak, mazgal, yaya geçidi.
 	for pos in [Vector3(-14, 0, -7.5), Vector3(8, 0, -4.5), Vector3(22, 0, -9.5)]:
@@ -361,10 +361,10 @@ func _street_lamp(pos: Vector3, facing: float) -> void:
 	lamp.position = Vector3(0, LAMP_SCALE * 1.0, 0)
 	lamp.rotation_degrees = Vector3(-90, 0, 0)
 	lamp.light_color = Color(1.0, 0.72, 0.42)
-	lamp.light_energy = 5.5
+	lamp.light_energy = 2.8
 	lamp.spot_range = 13.0
 	lamp.spot_angle = 62.0
-	lamp.spot_attenuation = 0.8
+	lamp.spot_attenuation = 1.3
 	lamp.shadow_enabled = false
 	root.add_child(lamp)
 

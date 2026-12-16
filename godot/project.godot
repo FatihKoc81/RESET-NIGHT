@@ -29,6 +29,11 @@ lights_and_shadows/directional_shadow/size.mobile=1024
 lights_and_shadows/positional_shadow/atlas_size=1024
 lights_and_shadows/positional_shadow/atlas_size.mobile=1024
 textures/default_filters/use_nearest_mipmap_filter=false
+limits/opengl/max_lights_per_object.mobile=4
+lights_and_shadows/directional_shadow/soft_shadow_filter_quality.mobile=0
+lights_and_shadows/positional_shadow/soft_shadow_filter_quality.mobile=0
+mesh_lod/lod_change/threshold_pixels.mobile=4
+scaling_3d/scale.mobile=0.72
 environment/defaults/default_clear_color=Color(0.019608, 0.023529, 0.031373, 1)
 
 [autoload]

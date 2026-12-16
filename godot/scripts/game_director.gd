@@ -1,4 +1,7 @@
 extends Node
+
+const PerformanceTuning := preload("res://scripts/performance_tuning.gd")
+const HUMAN_MODEL_SCRIPT := preload("res://scripts/human_model.gd")
 ## RESET NIGHT oyun yöneticisi: gece sayacı, dalgalar, skor, ölüm ve şafak (zafer) ekranı.
 
 const NIGHT_LENGTH := 420.0
@@ -93,6 +96,7 @@ func _ready() -> void:
     var world := get_tree().root.find_child("WorldEnvironment", true, false)
     if world is WorldEnvironment:
         _fog_env = (world as WorldEnvironment).environment
+    call_deferred("_tune_performance")
     call_deferred("_place_beacons")
     call_deferred("_setup_atmosphere")
     call_deferred("_start_intro")
@@ -139,6 +143,70 @@ func _start_intro() -> void:
         bar.visible = true
     _update_intro(0.0)
     _start_broadcast()
+    _warm_up_shaders()
+
+## Siyah yayın ekranının arkasında bütün karakter, silah, ışık ve efekt malzemelerini bir kez
+## çizer. Böylece telefonda ilk düşman, ilk atış veya ilk yangın anında shader derlemesi olmaz.
+func _warm_up_shaders() -> void:
+    if _intro_cam == null:
+        return
+    var holder := Node3D.new()
+    holder.name = "ShaderWarmUp"
+    _intro_cam.add_child(holder)
+    holder.position = Vector3(0.0, -0.9, -3.2)
+    var variants := [
+        ["raider_punk", 0, "bat"], ["raider_casual", 1, "pistol"], ["swat", -2, "pistol"],
+        ["raider_worker", 2, "bat"], ["boss_suit", 4, "bat"], ["defender_f", -2, "bat"],
+        ["raider_punk_f", 3, "pistol"], ["survivor", -2, "shotgun"]
+    ]
+    for i in range(variants.size()):
+        var v: Array = variants[i]
+        var model_node := Node3D.new()
+        model_node.set_script(HUMAN_MODEL_SCRIPT)
+        model_node.set("model", v[0])
+        model_node.set("mask_style", v[1])
+        model_node.set("weapon", v[2])
+        holder.add_child(model_node)
+        model_node.position = Vector3((float(i) - 3.5) * 0.45, 0.0, -float(i % 2) * 0.4)
+    var omni := OmniLight3D.new()
+    omni.light_color = Color(1.0, 0.7, 0.35)
+    omni.omni_range = 6.0
+    holder.add_child(omni)
+    omni.position = Vector3(0.0, 1.2, 0.8)
+    var spot := SpotLight3D.new()
+    spot.spot_range = 8.0
+    holder.add_child(spot)
+    spot.position = Vector3(0.0, 1.4, 1.5)
+    var tracer := MeshInstance3D.new()
+    var box := BoxMesh.new()
+    box.size = Vector3(0.025, 0.025, 1.0)
+    tracer.mesh = box
+    var tracer_mat := StandardMaterial3D.new()
+    tracer_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+    tracer_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+    tracer_mat.albedo_color = Color(1.0, 0.85, 0.45, 0.5)
+    tracer.material_override = tracer_mat
+    holder.add_child(tracer)
+    tracer.position = Vector3(0.0, 1.0, 0.5)
+    var drop := MeshInstance3D.new()
+    var sphere := SphereMesh.new()
+    sphere.radius = 0.035
+    sphere.height = 0.07
+    drop.mesh = sphere
+    var blood := StandardMaterial3D.new()
+    blood.albedo_color = Color(0.42, 0.02, 0.03)
+    drop.material_override = blood
+    holder.add_child(drop)
+    drop.position = Vector3(0.3, 1.0, 0.5)
+    # Düğüm erken silinirse Godot bu bağlantıyı kendisi koparır.
+    get_tree().create_timer(1.5).timeout.connect(holder.queue_free)
+
+func _tune_performance() -> void:
+    var scene_root: Node = get_tree().current_scene
+    if scene_root == null or not scene_root.is_ancestor_of(self):
+        scene_root = get_parent().get_parent() if get_parent() != null and get_parent().get_parent() != null else get_parent()
+    HUMAN_MODEL_SCRIPT.preload_all()
+    PerformanceTuning.apply(scene_root)
 
 ## Filmdeki gibi: siyah ekranda acil durum yayını, uyarı tonu, duyuru ve geri sayım.
 func _start_broadcast() -> void:
