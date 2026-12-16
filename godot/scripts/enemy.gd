@@ -13,6 +13,13 @@ const KIND_STATS := {
 const GUNNER_MIN := 6.5
 const GUNNER_MAX := 14.0
 const SHOT_COOLDOWN := 1.7
+## İnsansı hareket: ani başlayıp duran, anında dönen robot yerine hızlanan/yavaşlayan ve
+## başını-gövdesini yumuşakça çeviren insan. Değerler m/s² ve rad/s cinsindendir.
+const ACCEL := 12.0
+const DECEL := 20.0
+const TURN_RATE := 9.0
+## Görüş ışını her karede değil bu aralıkla atılır (mobilde akıcılık için).
+const LOS_INTERVAL := 0.12
 
 @export var health := 60.0
 @export var walk_speed := 2.0
@@ -39,6 +46,10 @@ var charging := 0.0
 var display_name := ""
 ## Dalga düşmanı: oyuncunun yerini bilir ve doğrudan üstüne gelir.
 var hunting := false
+var _planar := Vector2.ZERO
+var _target_yaw := 0.0
+var _los_timer := 0.0
+var _los_cached := false
 
 func _enter_tree() -> void:
 	# Görsel kendi _ready'sinde kurulur; türe göre modeli, silahı ve maskeyi önceden ayarla.
@@ -98,6 +109,9 @@ func _ready() -> void:
 		collision.position.y = 0.9 * body_scale
 	strafe_sign = 1.0 if randf() < 0.5 else -1.0
 	shot_cooldown = randf_range(0.8, 2.0)
+	_target_yaw = rotation.y
+	# Görüş kontrolleri tüm düşmanlarda aynı karede toplanmasın.
+	_los_timer = randf_range(0.0, LOS_INTERVAL)
 
 func _visual() -> Node:
 	return get_node_or_null("Visual")
@@ -112,6 +126,7 @@ func _physics_process(delta: float) -> void:
 	shot_cooldown = maxf(0.0, shot_cooldown - delta)
 	stun_time = maxf(0.0, stun_time - delta)
 	wander_timer -= delta
+	_los_timer -= delta
 	knock = knock.move_toward(Vector3.ZERO, 14.0 * delta)
 	if not is_instance_valid(target):
 		target = get_tree().get_first_node_in_group("player")
@@ -127,8 +142,8 @@ func _physics_process(delta: float) -> void:
 			target.take_damage(attack_damage)
 			_sfx_at("punch" if kind == "runner" else "hit", -4.0)
 	if stun_time > 0.0:
-		velocity.x = move_toward(velocity.x, 0.0, 10.0 * delta)
-		velocity.z = move_toward(velocity.z, 0.0, 10.0 * delta)
+		velocity.x = 0.0
+		velocity.z = 0.0
 	elif player_dead:
 		_wander(delta)
 	else:
@@ -143,8 +158,13 @@ func _physics_process(delta: float) -> void:
 				_melee_behaviour(delta, offset, distance)
 		else:
 			_wander(delta)
-	velocity.x += knock.x
-	velocity.z += knock.z
+	# Davranışlar hedef hızı yazar; gövde bu hıza insan gibi kademeli ulaşır ve kademeli durur.
+	var desired := Vector2(velocity.x, velocity.z)
+	var rate := ACCEL if desired.length() > _planar.length() else DECEL
+	_planar = _planar.move_toward(desired, rate * delta)
+	velocity.x = _planar.x + knock.x
+	velocity.z = _planar.y + knock.z
+	rotation.y = lerp_angle(rotation.y, _target_yaw, 1.0 - exp(-TURN_RATE * delta))
 	for other in get_tree().get_nodes_in_group("enemies"):
 		if other == self or not is_instance_valid(other):
 			continue
@@ -161,10 +181,10 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 	var visual := _visual()
 	if visual != null and visual.has_method("locomotion"):
-		visual.locomotion(Vector2(velocity.x, velocity.z).length(), shooting)
+		visual.locomotion(_planar.length(), shooting)
 
 func _face(direction: Vector3) -> void:
-	rotation.y = atan2(-direction.x, -direction.z)
+	_target_yaw = atan2(-direction.x, -direction.z)
 
 func _melee_behaviour(delta: float, offset: Vector3, distance: float) -> void:
 	var direction := offset / distance
@@ -298,6 +318,13 @@ func _steer_around_obstacles(direction: Vector3) -> Vector3:
 	return left if strafe_sign > 0.0 else right
 
 func _has_line_of_sight() -> bool:
+	if _los_timer > 0.0:
+		return _los_cached
+	_los_timer = LOS_INTERVAL
+	_los_cached = _cast_line_of_sight()
+	return _los_cached
+
+func _cast_line_of_sight() -> bool:
 	var from := global_position + Vector3.UP * 1.25
 	var to := target.global_position + Vector3.UP * 1.0
 	var query := PhysicsRayQueryParameters3D.create(from, to)
@@ -308,12 +335,16 @@ func _has_line_of_sight() -> bool:
 func _wander(_delta: float) -> void:
 	if wander_timer <= 0.0:
 		wander_timer = randf_range(1.5, 3.5)
-		var angle := randf() * TAU
-		wander_direction = Vector3(cos(angle), 0, sin(angle))
+		# Gerçek biri sürekli yürümez: arada durup etrafı kollar.
+		if randf() < 0.35:
+			wander_direction = Vector3.ZERO
+		else:
+			var angle := randf() * TAU
+			wander_direction = Vector3(cos(angle), 0, sin(angle))
 	velocity.x = wander_direction.x * walk_speed * 0.35
 	velocity.z = wander_direction.z * walk_speed * 0.35
 	if wander_direction.length() > 0.1:
-		rotation.y = atan2(-wander_direction.x, -wander_direction.z)
+		_target_yaw = atan2(-wander_direction.x, -wander_direction.z)
 
 func take_damage(amount: float) -> void:
 	if dead:
@@ -376,6 +407,8 @@ func _die() -> void:
 	if dead:
 		return
 	dead = true
+	_planar = Vector2.ZERO
+	knock = Vector3.ZERO
 	remove_from_group("enemies")
 	collision_layer = 0
 	collision_mask = 1

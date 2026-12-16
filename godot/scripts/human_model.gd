@@ -137,6 +137,8 @@ func current_animation() -> String:
 func _oneshot_play(anim_name: String, speed: float) -> void:
 	if dead or anim == null or not anim.has_animation(anim_name):
 		return
+	# Yürüme hızına göre ölçeklenmiş speed_scale vuruş/ateş animasyonunu da hızlandırmasın.
+	anim.speed_scale = 1.0
 	anim.play(anim_name, 0.08, speed)
 	anim.seek(0.0, true)
 	_current = anim_name

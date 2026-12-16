@@ -360,7 +360,7 @@ func tick(delta: float) -> void:
                     _show_phase("DALGA %d / %d — %s" % [wave, WAVE_COUNTS.size(), ("KASAP GELİYOR!" if _defense() else "YÜZBAŞI GELİYOR!") if last else ("MASKELİ ÇETE GELİYOR!" if _defense() else "MİLİSLER GELİYOR!")], 3.5)
                     _sfx("horn", -4.0)
                     if wave == 2:
-                        say("SELİM (telsiz)", "Dikkat, silahlı olanlar var! Açıkta durma, hareket et!" if _defense() else "Milislerin tüfekçileri var, açıkta durma!", 4.0)
+                        say("SELİM (telsiz)" if _defense() else "REİS (telsiz)", "Dikkat, silahlı olanlar var! Açıkta durma, hareket et!" if _defense() else "Milislerin tüfekçileri var, açıkta durma!", 4.0)
                     elif last:
                         say("KASAP (megafon)" if _defense() else "YÜZBAŞI DEMİR (megafon)", "Kestane Sokağı! Bu gece kapılarınız size yetmeyecek!" if _defense() else "Bu mahalleye kimse giremez! Geri çekilin!", 5.0)
                     _spawn_wave(int(WAVE_COUNTS[wave - 1]), int(WAVE_GUNNERS[wave - 1]), last)
