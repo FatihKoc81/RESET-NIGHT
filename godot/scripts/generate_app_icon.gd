@@ -12,6 +12,8 @@ func _initialize() -> void:
         push_error("Could not decode RESET NIGHT title artwork: %s" % err)
         quit(1)
         return
+    # The artwork is RGB; blit_rect silently does nothing when formats differ (blank icons in 1.9.0).
+    source.convert(Image.FORMAT_RGBA8)
 
     # Legacy launcher icon: square dark tile with the full original title artwork.
     var main_icon := Image.create(512, 512, false, Image.FORMAT_RGBA8)
