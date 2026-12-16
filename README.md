@@ -1,27 +1,26 @@
-# RESET NIGHT — Arınma Gecesi
+# RESET NIGHT
 
-Yılda bir kez, **akşam 20:00'dan sabah 08:00'e kadar** bütün kuralların kalktığı, her şeyin serbest olduğu bir hayatta kalma oyunu.
+Yılda bir gece boyunca bütün kuralların kalktığı, komşuların ve sıradan insanların karşı karşıya geldiği bir hayatta kalma oyunu.
 
-## Ana fikir (Arınma Gecesi)
+## Ana fikir
 - **Zombi, yaratık veya doğaüstü düşman yok.** Bütün karakterler insan.
-- Gündüz herkes sıradan hayatına devam eder.
-- **Arınma Gecesi** başladığında (20:00) yasalar askıya alınır. İnsanlar taraf seçer: bazıları evini savunur, bazıları saldırır, yağmalar, korkudan çılgına döner.
-- Düşmanlar: **korkmuş mahalle sakinleri**, yağmacılar, çete üyeleri ve organize saldırganlar. Korku insanları düşman yapar.
-- Oyuncu geceyi atlatıp **sabah 08:00'de** kuralların geri gelmesini bekler.
-- Şafakta Arınma biter. Hayatta kalanlar gündelik hayatlarına döner; seçimlerin sonuçları kalır.
+- Gündüz herkes sıradan hayatına devam eder: komşular, aileler, esnaf ve mahalle sakinleri.
+- Yılda bir kez gelen **Arınma Gecesi** boyunca insanlar taraf seçer; bazıları evini ve mahallesini savunur, bazıları saldırır ve yağmalar.
+- Oyuncu geceyi atlatıp sabaha ulaşmaya çalışır.
+- **Şafakta Arınma biter.** Hayatta kalanlar gündelik hayatlarına geri döner; yaralar, kayıplar ve seçimlerin sonuçları sonraki yıla taşınır.
 
-## Oynanış
-- İnsan düşmanlar (korkmuşlar ve saldırganlar).
-- Savunma veya Taarruz tarafı seç.
-- Ev savunması, mahalle keşfi, kaynak toplama, yakın dövüş ve silah kullanımı.
-- Tek oyunculu temel oynanış.
+## Oynanış yönü
+- İnsan düşmanlar: komşular, çeteler, yağmacılar ve organize saldırganlar.
+- Savunma ve Taarruz tarafları.
+- Ev savunması, ev içi keşif, mahalle dolaşımı, kaynak toplama ve yakın/uzak çatışma.
+- Tek oyunculu temel oynanış; çok oyunculu özellikler ancak gerçek senkronizasyon tamamlandığında etkin sayılır.
 
 ## Kontroller
-- Sol sanal joystick / WASD: hareket
+- Sol sanal joystick: hareket
 - VUR: yakın dövüş
-- ATEŞ: silah
-- İLK YARDIM: sağlık
-- DOLDUR: şarjör
-- Klavye: WASD, Space (vur), J (ateş), H (iyileş), R (doldur)
+- ATEŞ: silah kullanımı
+- İLK YARDIM: sağlık yenile
+- DOLDUR: şarjör doldur
+- Klavye: WASD, Space, J, H, R
 
-Oyun adı ve RESET NIGHT logosu korunur.
+Oyun adı ve resmî RESET NIGHT logosu korunur.
