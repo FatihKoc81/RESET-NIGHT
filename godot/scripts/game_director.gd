@@ -2,6 +2,10 @@ extends Node
 ## RESET NIGHT oyun yöneticisi: gece sayacı, dalgalar, skor, ölüm ve şafak (zafer) ekranı.
 
 const NIGHT_LENGTH := 420.0
+## Arınma Gecesi: 20:00 - 08:00 (12 saat). Oyun süresi hızlandırılmış.
+const PURGE_START_HOUR := 20
+const PURGE_HOURS := 12.0
+var purge_game_minutes := 0.0
 const SUPPLY_CACHE_GOAL := 3
 const SUPPLY_CACHE_REWARD := 750
 const SAVE_PATH := "user://save_game.dat"
@@ -320,6 +324,7 @@ func tick(delta: float) -> void:
         return
     elapsed += delta
     time_left = maxf(1.0, NIGHT_LENGTH - elapsed)
+    purge_game_minutes = minf(elapsed / NIGHT_LENGTH, 1.0) * PURGE_HOURS * 60.0
     _objective_refresh -= delta
     if _objective_refresh <= 0.0:
         _objective_refresh = 0.25
@@ -385,7 +390,7 @@ func tick(delta: float) -> void:
                         return
     var secs := int(ceil(hold_left)) if stage == Stage.EXTRACT else int(elapsed)
     if is_instance_valid(_timer_label):
-        _timer_label.text = ("ŞAFAĞA  %02d" % secs) if stage == Stage.EXTRACT else ("GECE  %02d:%02d" % [floori(secs / 60.0), secs % 60])
+        _timer_label.text = ("ŞAFAĞA  %02d" % secs) if stage == Stage.EXTRACT else ("ARINMA  " + purge_clock())
         _stats_label.text = "ÖLDÜRÜLEN %d   •   SKOR %d" % [kills, score]
     if _flash_alpha > 0.0:
         _flash_alpha = maxf(0.0, _flash_alpha - delta * 0.9)
@@ -395,6 +400,11 @@ func tick(delta: float) -> void:
         _phase_label.modulate.a = clampf(_phase_timer, 0.0, 1.0)
     if _fog_env != null:
         _fog_env.fog_light_color = Color(0.13, 0.15, 0.20).lerp(Color(0.26, 0.07, 0.08), get_intensity())
+
+## Arınma saati (20:00 → 08:00) metni.
+func purge_clock() -> String:
+    var total := (PURGE_START_HOUR * 60 + int(purge_game_minutes)) % (24 * 60)
+    return "%02d:%02d" % [floori(total / 60.0), total % 60]
 
 func _wave_alive() -> int:
     var alive := 0

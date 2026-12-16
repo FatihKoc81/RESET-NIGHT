@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#080b12">
-<title>RESET NIGHT</title>
+<title>RESET NIGHT — Arınma Gecesi</title>
 <style>
 :root{color-scheme:dark;--red:#c72b36;--gold:#d9a85d;--panel:rgba(9,13,22,.88)}
 *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#05070c;color:#f4f1eb;font-family:system-ui,Arial,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
@@ -42,7 +42,7 @@ p{color:#adb4c0;font-size:13px;line-height:1.5;margin:8px auto 16px;max-width:34
 <canvas id="game"></canvas><div id="vignette"></div>
 <div id="top" class="hide">
  <div class="hud"><small>SAĞLIK</small><strong id="hp">100</strong><div id="healthbar"><div id="healthfill"></div></div></div>
- <div class="hud"><small>GECE SAYACI</small><strong id="night">03:00</strong></div>
+ <div class="hud"><small>SAAT</small><strong id="night">03:00</strong></div>
  <div class="hud"><small>CEPHANE</small><strong id="ammo">12 / 48</strong></div>
 </div>
 <div id="bottom" class="hide">
@@ -58,23 +58,26 @@ p{color:#adb4c0;font-size:13px;line-height:1.5;margin:8px auto 16px;max-width:34
 <div id="menu">
  <div id="menuCard">
   <img id="logo" src="logo.jpg" alt="RESET NIGHT" onerror="this.style.display='none'">
-  <div class="tag">GECE BAŞLADI • SABAHI GÖR</div>
+  <div class="tag">20:00 — 08:00 • HER ŞEY SERBEST</div>
   <h1>RESET NIGHT</h1>
-  <p>Şehir karanlığa gömüldü. Kaynakları topla, saldırganlardan kurtul ve gün doğana kadar hayatta kal.</p>
+  <p>Akşam 20:00'da Arınma Gecesi başlar. Sabah 08:00'e kadar tüm yasalar askıya alınır. Korkmuş insanlar, yağmacılar ve saldırganlar sokaklarda. Hayatta kal ve şafağı gör.</p>
   <button class="btn" id="play">HAYATTA KAL</button>
   <div class="row"><button class="btn secondary" id="how">NASIL OYNANIR?</button><button class="btn secondary" id="sound">SES: AÇIK</button></div>
   <button class="btn secondary" id="update" style="border-color:#d9a85d;color:#f0c887">↓ OYUNU GÜNCELLE</button>
-  <div id="hint">TEK KİŞİLİK • ÇEVRİMDIŞI • KAYITLI REKOR</div>
+  <div id="hint">ARINMA GECESİ • İNSAN DÜŞMANLAR • ZOMBİ YOK</div>
  </div>
 </div>
-<div id="modal" class="hide"><div id="modalCard"><h2 id="modalTitle">NASIL OYNANIR?</h2><p id="modalText">Sol taraftaki kontrol alanıyla hareket et. Sağdaki tuşlarla saldır, ateş et ve iyileş. Haritadaki sandıkları topla. Üç dakika dayan ve sabahı gör.</p><button class="btn" id="modalOk">ANLADIM</button></div></div>
+<div id="modal" class="hide"><div id="modalCard"><h2 id="modalTitle">NASIL OYNANIR?</h2><p id="modalText">Sol taraftaki kontrol alanıyla hareket et. Sağdaki tuşlarla saldır, ateş et ve iyileş. Haritadaki sandıkları topla. Saat 20:00'dan 08:00'e kadar dayan. Korkmuşlar düşmandır.</p><button class="btn" id="modalOk">ANLADIM</button></div></div>
 <script>
 (()=>{"use strict";
 const $=id=>document.getElementById(id),canvas=$("game"),ctx=canvas.getContext("2d");
 let vw=innerWidth,vh=innerHeight,dpr=1,scale=1,offsetX=0,offsetY=0;
 const world={w:2200,h:1500},cam={x:0,y:0};
 const rand=(a,b)=>a+Math.random()*(b-a),clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
-let state="menu",last=0,elapsed=0,remaining=180,score=0,kills=0,wave=1,spawnClock=0,shake=0,soundOn=true,audio=null;
+let state="menu",last=0,elapsed=0,gameMinutes=0,score=0,kills=0,wave=1,spawnClock=0,shake=0,soundOn=true,audio=null;
+const START_HOUR = 20; // 20:00
+const NIGHT_HOURS = 12; // 12 hours to 08:00
+const REAL_SECONDS_PER_HOUR = 40; // ~8 minute game for 12 hours
 let player,enemies=[],bullets=[],loot=[],particles=[],buildings=[],cars=[],obstacles=[],keys={},joy={x:0,y:0,active:false},aim={x:1,y:0};
 let best=Number(localStorage.getItem("rn_best")||0),runId=0;
 function resize(){vw=innerWidth;vh=innerHeight;dpr=Math.min(devicePixelRatio||1,2);canvas.width=Math.round(vw*dpr);canvas.height=Math.round(vh*dpr);canvas.style.width=vw+"px";canvas.style.height=vh+"px";scale=Math.min(vw/960,vh/540);offsetX=(vw-960*scale)/2;offsetY=(vh-540*scale)/2}
@@ -90,7 +93,7 @@ function makeMap(){
  for(let i=0;i<48;i++)obstacles.push({x:rand(40,world.w-40),y:rand(40,world.h-40),r:rand(12,25),kind:i%3});
 }
 function fresh(){
- runId++;elapsed=0;remaining=180;score=0;kills=0;wave=1;spawnClock=0;shake=0;
+ runId++;elapsed=0;gameMinutes=0;window.announced3=window.announced6=false;score=0;kills=0;wave=1;spawnClock=0;shake=0;
  player={x:world.w/2,y:world.h/2,hp:100,maxHp:100,ammo:12,reserve:48,med:2,mat:0,angle:-Math.PI/2,speed:205,attackCd:0,shotCd:0,inv:0,step:0};
  enemies=[];bullets=[];loot=[];particles=[];
  makeMap();
@@ -101,11 +104,23 @@ function fresh(){
 function spawnLoot(x,y,type){loot.push({x,y,type,phase:rand(0,6.28)})}
 function spawnEnemy(initial=false){
  let a=rand(0,Math.PI*2),r=initial?rand(330,510):rand(450,650),x=clamp(player.x+Math.cos(a)*r,35,world.w-35),y=clamp(player.y+Math.sin(a)*r,35,world.h-35);
- enemies.push({x,y,hp:initial?42:36+wave*4,max:42+wave*4,speed:rand(48,67)+wave*2,attack:0,stun:0,angle:0,kind:Math.random()>.78?"runner":"raider",hit:0});
+ // Korkmuş sakinler ve yağmacılar — zombi yok, hepsi insan
+let kind = Math.random() > 0.7 ? "korkmuş" : (Math.random() > 0.5 ? "yağmacı" : "saldırgan");
+enemies.push({x,y,hp:initial?42:36+wave*4,max:42+wave*4,speed:rand(48,67)+wave*2,attack:0,stun:0,angle:0,kind,hit:0});
 }
-function updateHud(){$("hp").textContent=Math.ceil(player.hp);$("healthfill").style.width=player.hp+"%";$("ammo").textContent=player.ammo+" / "+player.reserve;$("night").textContent=String(Math.floor(remaining/60)).padStart(2,"0")+":"+String(Math.floor(remaining%60)).padStart(2,"0")}
-function begin(){fresh();state="playing";$("menu").classList.add("hide");$("top").classList.remove("hide");$("bottom").classList.remove("hide");last=performance.now();sfx(110,.5,"sawtooth")}
-function finish(win){if(state!=="playing")return;state="end";$("top").classList.add("hide");$("bottom").classList.add("hide");$("modalTitle").textContent=win?"GÜN DOĞDU":"GECE SENİ YUTTU";$("modalText").textContent=(win?"Sabaha ulaştın. Şehir seni unutmayacak. ":"Bu gece burada bitti. Bir dahaki sefere daha hazırlıklı ol. ")+"Skor: "+score+" • Etkisiz hâle getirilen: "+kills+" • Rekor: "+best;$("modal").classList.remove("hide");$("modalOk").textContent="YENİDEN DENE";sfx(win?520:75,.6,"sawtooth")}
+function getClockTime(){
+  let totalMin = START_HOUR * 60 + gameMinutes;
+  totalMin = totalMin % (24*60);
+  let h = Math.floor(totalMin / 60);
+  let m = Math.floor(totalMin % 60);
+  return String(h).padStart(2,"0")+":"+String(m).padStart(2,"0");
+}
+function updateHud(){$("hp").textContent=Math.ceil(player.hp);$("healthfill").style.width=player.hp+"%";$("ammo").textContent=player.ammo+" / "+player.reserve;$("night").textContent=getClockTime()}
+function begin(){fresh();state="playing";$("menu").classList.add("hide");$("top").classList.remove("hide");$("bottom").classList.remove("hide");last=performance.now();
+ toast("20:00 — ARINMA GECESİ BAŞLADI! Her şey serbest.");
+ sfx(180,.8,"sawtooth"); setTimeout(()=>sfx(140,.6,"sawtooth"),300); // siren-like
+}
+function finish(win){if(state!=="playing")return;state="end";$("top").classList.add("hide");$("bottom").classList.add("hide");$("modalTitle").textContent=win?"SABAH 08:00":"ARINMA SENİ YUTTU";$("modalText").textContent=(win?"Sabah 08:00 oldu. Kurallar geri geldi. Hayatta kaldın. ":"Bu gece burada bitti. Bir dahaki sefere daha hazırlıklı ol. ")+"Skor: "+score+" • Etkisiz hâle getirilen: "+kills+" • Rekor: "+best;$("modal").classList.remove("hide");$("modalOk").textContent="YENİDEN DENE";sfx(win?520:75,.6,"sawtooth")}
 function point(e){let r=canvas.getBoundingClientRect();return{x:(e.clientX-r.left-offsetX)/scale,y:(e.clientY-r.top-offsetY)/scale}}
 function worldPoint(e){let p=point(e);return{x:p.x+cam.x,y:p.y+cam.y}}
 function nearestEnemy(){let n=null,bd=1e9;for(let e of enemies){let d=dist(player,e);if(d<bd){bd=d;n=e}}return n}
@@ -113,7 +128,7 @@ function melee(){if(state!=="playing"||player.attackCd>0)return;player.attackCd=
 function shoot(){if(state!=="playing"||player.shotCd>0)return;if(player.ammo<=0){toast("Şarjör boş!");sfx(75,.1);return}player.ammo--;player.shotCd=.28;let t=nearestEnemy(),a=t?Math.atan2(t.y-player.y,t.x-player.x):player.angle;player.angle=a;let spread=rand(-.045,.045);a+=spread;bullets.push({x:player.x+Math.cos(a)*20,y:player.y+Math.sin(a)*20,vx:Math.cos(a)*760,vy:Math.sin(a)*760,life:.8});burst(player.x+Math.cos(a)*22,player.y+Math.sin(a)*22,"#ffc66c",3);sfx(170,.09,"sawtooth",.06);shake=3;updateHud()}
 function reload(){if(player.ammo===12||player.reserve<=0){toast("Doldurulamıyor");return}let n=Math.min(12-player.ammo,player.reserve);player.ammo+=n;player.reserve-=n;sfx(360,.12,"triangle");updateHud();toast("Şarjör dolduruldu")}
 function heal(){if(player.med<=0||player.hp>=100){toast("İlk yardım kullanılamıyor");return}player.med--;player.hp=Math.min(100,player.hp+42);burst(player.x,player.y,"#63d59b",18);sfx(520,.2,"sine");updateHud();toast("Sağlık yenilendi")}
-function killEnemy(e){let i=enemies.indexOf(e);if(i<0)return;enemies.splice(i,1);kills++;score+=e.kind==="runner"?150:100;if(Math.random()<.42)spawnLoot(e.x,e.y,Math.random()<.45?"ammo":"scrap");if(kills%5===0)spawnLoot(e.x,e.y,"med");burst(e.x,e.y,"#bd3540",15);sfx(65,.16,"sawtooth");}
+function killEnemy(e){let i=enemies.indexOf(e);if(i<0)return;enemies.splice(i,1);kills++;score+=e.kind==="korkmuş"?150:100;if(Math.random()<.42)spawnLoot(e.x,e.y,Math.random()<.45?"ammo":"scrap");if(kills%5===0)spawnLoot(e.x,e.y,"med");burst(e.x,e.y,"#bd3540",15);sfx(65,.16,"sawtooth");}
 function burst(x,y,color,n){for(let i=0;i<n;i++){let a=rand(0,Math.PI*2),v=rand(25,180);particles.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,life:rand(.18,.65),max:.65,color,size:rand(1.5,4)})}}
 function movePlayer(dt){
  let x=joy.x,y=joy.y;if(keys.KeyW||keys.ArrowUp)y-=1;if(keys.KeyS||keys.ArrowDown)y+=1;if(keys.KeyA||keys.ArrowLeft)x-=1;if(keys.KeyD||keys.ArrowRight)x+=1;
@@ -122,11 +137,21 @@ function movePlayer(dt){
  player.attackCd=Math.max(0,player.attackCd-dt);player.shotCd=Math.max(0,player.shotCd-dt);player.inv=Math.max(0,player.inv-dt);
 }
 function update(dt){
- elapsed+=dt;remaining-=dt;if(remaining<=0){remaining=0;finish(true);return}
+ elapsed+=dt;
+ // Advance game time: REAL_SECONDS_PER_HOUR real seconds = 60 game minutes
+ gameMinutes += (dt / REAL_SECONDS_PER_HOUR) * 60;
+ if (gameMinutes >= NIGHT_HOURS * 60) {
+   gameMinutes = NIGHT_HOURS * 60;
+   finish(true);
+   return;
+ }
  wave=1+Math.floor(elapsed/35);spawnClock+=dt;if(spawnClock>Math.max(1.2,4.5-wave*.42)&&enemies.length<Math.min(18,5+wave*2)){spawnClock=0;spawnEnemy()}
+ // Ara duyurular
+ if (Math.floor(gameMinutes) === 180 && !window.announced3) { toast("23:00 — Sokaklar daha da tehlikeli."); window.announced3=true; }
+ if (Math.floor(gameMinutes) === 360 && !window.announced6) { toast("02:00 — Şafak yaklaşıyor, dayan."); window.announced6=true; }
  movePlayer(dt);
  for(let i=enemies.length-1;i>=0;i--){let e=enemies[i];e.attack=Math.max(0,e.attack-dt);e.stun=Math.max(0,e.stun-dt);e.hit=Math.max(0,e.hit-dt);let dx=player.x-e.x,dy=player.y-e.y,d=Math.hypot(dx,dy)||1;e.angle=Math.atan2(dy,dx);
-  if(e.stun<=0){if(d>27){e.x+=dx/d*e.speed*dt;e.y+=dy/d*e.speed*dt}else if(e.attack<=0&&player.inv<=0){e.attack=e.kind==="runner"?.72:1.05;player.hp-=e.kind==="runner"?13:9;player.inv=.55;shake=7;burst(player.x,player.y,"#a92b37",7);sfx(55,.13,"square");updateHud();if(player.hp<=0){player.hp=0;updateHud();finish(false);return}}}
+  if(e.stun<=0){if(d>27){e.x+=dx/d*e.speed*dt;e.y+=dy/d*e.speed*dt}else if(e.attack<=0&&player.inv<=0){e.attack=e.kind==="korkmuş"?.72:1.05;player.hp-=e.kind==="korkmuş"?13:9;player.inv=.55;shake=7;burst(player.x,player.y,"#a92b37",7);sfx(55,.13,"square");updateHud();if(player.hp<=0){player.hp=0;updateHud();finish(false);return}}}
  }
  for(let i=bullets.length-1;i>=0;i--){let b=bullets[i];b.x+=b.vx*dt;b.y+=b.vy*dt;b.life-=dt;let hit=null;for(let e of enemies){if(Math.hypot(e.x-b.x,e.y-b.y)<19){hit=e;break}}if(hit){hit.hp-=34;hit.stun=.08;hit.hit=.12;burst(b.x,b.y,"#e8b36a",4);if(hit.hp<=0)killEnemy(hit);bullets.splice(i,1)}else if(b.life<=0)bullets.splice(i,1)}
  for(let i=loot.length-1;i>=0;i--){let l=loot[i];l.phase+=dt*2;if(Math.hypot(l.x-player.x,l.y-player.y)<35){if(l.type==="med"){player.med=Math.min(5,player.med+1);toast("İlk yardım çantası +1")}else if(l.type==="ammo"){player.reserve=Math.min(120,player.reserve+12);toast("Cephane +12")}else{player.mat+=1;score+=25;toast("Hurda toplandı +25")};loot.splice(i,1);updateHud();sfx(620,.09,"sine")}}
@@ -156,7 +181,7 @@ function drawWorld(){
  obstacles.forEach(o=>{let x=o.x-cam.x,y=o.y-cam.y;if(x< -40||y< -40||x>1000||y>580)return;ctx.fillStyle=o.kind===0?"#343c42":o.kind===1?"#4b352d":"#394336";ctx.beginPath();ctx.arc(x,y,o.r,0,7);ctx.fill();ctx.strokeStyle="#111820";ctx.lineWidth=3;ctx.stroke()});
  loot.forEach(l=>{let x=l.x-cam.x,y=l.y-cam.y+Math.sin(l.phase)*3;ctx.save();ctx.translate(x,y);ctx.shadowBlur=14;ctx.shadowColor=l.type==="med"?"#5bd69b":l.type==="ammo"?"#e5b35f":"#8ca6c6";ctx.fillStyle=l.type==="med"?"#246b50":l.type==="ammo"?"#8a5b25":"#435b77";rounded(-10,-10,20,20,5,ctx.fillStyle);ctx.shadowBlur=0;ctx.fillStyle="#fff";ctx.font="bold 13px Arial";ctx.textAlign="center";ctx.fillText(l.type==="med"?"+":l.type==="ammo"?"▥":"◆",0,5);ctx.restore()});
  bullets.forEach(b=>{ctx.strokeStyle="#ffd27a";ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(b.x-cam.x,b.y-cam.y);ctx.lineTo(b.x-cam.x-b.vx*.025,b.y-cam.y-b.vy*.025);ctx.stroke()});
- enemies.forEach(e=>drawActor(e.x,e.y,e.angle,e.kind==="runner"?"#4b3435":"#343c40","enemy",e.hit));
+ enemies.forEach(e=>drawActor(e.x,e.y,e.angle,e.kind==="korkmuş"?"#4b3435":"#343c40","enemy",e.hit));
  drawActor(player.x,player.y,player.angle,"#9a8b78","player",player.inv>0?player.inv:0);
  particles.forEach(p=>{ctx.globalAlpha=clamp(p.life/p.max,0,1);ctx.fillStyle=p.color;ctx.beginPath();ctx.arc(p.x-cam.x,p.y-cam.y,p.size,0,7);ctx.fill();ctx.globalAlpha=1});
  // flashlight cone
