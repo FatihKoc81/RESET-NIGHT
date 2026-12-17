@@ -1,12 +1,15 @@
 extends Node3D
-## Ana menü arka planı: Arınma gecesi sokağı, seçili karakter ön planda, arkada maskeli çete,
-## yanan araç ve sokak lambaları. Kamera yavaşça süzülür.
+## Ana menü arka planı: sade ve karanlık Arınma gecesi sokağı. Tek odak noktası var: arkada
+## yanıp sönen kırmızı-mavi polis ışığı ve ön planda seçili karakter. Kamera yavaşça süzülür.
 
 const LAMP_SCALE := 5.6
 
 var character := "leader"
 var _cam: Camera3D
-var _fire: OmniLight3D
+var _red: OmniLight3D
+var _blue: OmniLight3D
+var _bar_red: StandardMaterial3D
+var _bar_blue: StandardMaterial3D
 var _time := 0.0
 var _hero: Node3D
 
@@ -23,8 +26,15 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	_time += delta
 	_update_camera()
-	if is_instance_valid(_fire):
-		_fire.light_energy = 3.2 + sin(_time * 13.0) * 0.6 + sin(_time * 7.1) * 0.4
+	# Polis tepe lambası: kırmızı ve mavi sırayla çakar.
+	var phase := fmod(_time * 1.6, 1.0)
+	var red_on := phase < 0.5 and fmod(_time * 9.0, 1.0) < 0.6
+	var blue_on := phase >= 0.5 and fmod(_time * 9.0, 1.0) < 0.6
+	if is_instance_valid(_red):
+		_red.light_energy = 5.0 if red_on else 0.0
+		_blue.light_energy = 5.0 if blue_on else 0.0
+		_bar_red.emission_energy_multiplier = 6.0 if red_on else 0.3
+		_bar_blue.emission_energy_multiplier = 6.0 if blue_on else 0.3
 
 func _update_camera() -> void:
 	if _cam == null:
@@ -48,21 +58,21 @@ func _build_environment() -> void:
 	env.ambient_light_color = Color(0.2, 0.25, 0.38)
 	env.ambient_light_energy = 0.35
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 1.3
+	env.tonemap_exposure = 1.0
 	env.glow_enabled = true
 	env.glow_intensity = 0.7
 	env.glow_bloom = 0.05
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.09, 0.07, 0.1)
-	env.fog_density = 0.045
+	env.fog_density = 0.06
 	var world := WorldEnvironment.new()
 	world.environment = env
 	add_child(world)
 	var moon := DirectionalLight3D.new()
 	moon.rotation_degrees = Vector3(-40, 150, 0)
 	moon.light_color = Color(0.5, 0.6, 0.85)
-	moon.light_energy = 0.5
+	moon.light_energy = 0.3
 	add_child(moon)
 
 func _build_street() -> void:
@@ -83,56 +93,52 @@ func _build_street() -> void:
 				mat.emission_enabled = true
 				mat.emission_texture = mat.albedo_texture
 				mat.emission = Color(1.0, 0.72, 0.42)
-				mat.emission_energy_multiplier = 0.7
-	for x in [-7.0, 5.5]:
-		_lamp(Vector3(x, 0, -1.2))
-	# Yanan araç.
+				mat.emission_energy_multiplier = 0.25
+	_lamp(Vector3(-7.0, 0, -1.2))
+	_police_lights(Vector3(4.5, 0.0, -6.5))
+
+func _police_lights(pos: Vector3) -> void:
+	# Uzakta park etmiş polis aracının yalnız tepe lambası seçilir; gerisi karanlıkta kalır.
+	var bar := Node3D.new()
+	bar.position = pos + Vector3(0, 1.55, 0)
+	add_child(bar)
+	_bar_red = StandardMaterial3D.new()
+	_bar_red.albedo_color = Color(0.3, 0.02, 0.02)
+	_bar_red.emission_enabled = true
+	_bar_red.emission = Color(1.0, 0.08, 0.08)
+	_bar_blue = StandardMaterial3D.new()
+	_bar_blue.albedo_color = Color(0.02, 0.04, 0.3)
+	_bar_blue.emission_enabled = true
+	_bar_blue.emission = Color(0.15, 0.35, 1.0)
+	for side in [[-0.35, _bar_red], [0.35, _bar_blue]]:
+		var piece := MeshInstance3D.new()
+		var box := BoxMesh.new()
+		box.size = Vector3(0.6, 0.14, 0.3)
+		piece.mesh = box
+		piece.material_override = side[1]
+		bar.add_child(piece)
+		piece.position.x = side[0]
+	_red = OmniLight3D.new()
+	_red.light_color = Color(1.0, 0.12, 0.1)
+	_red.omni_range = 14.0
+	bar.add_child(_red)
+	_red.position = Vector3(-0.6, 0.4, 0.4)
+	_blue = OmniLight3D.new()
+	_blue.light_color = Color(0.2, 0.4, 1.0)
+	_blue.omni_range = 14.0
+	bar.add_child(_blue)
+	_blue.position = Vector3(0.6, 0.4, 0.4)
 	var car := (load("res://assets/vehicles/k-car-sedan.glb") as PackedScene).instantiate() as Node3D
 	car.scale = Vector3.ONE * 1.6
-	car.position = Vector3(3.5, 0.48, -5.5)
-	car.rotation_degrees.y = 70.0
+	car.position = pos + Vector3(0, 0.48, 0)
+	car.rotation_degrees.y = 90.0
 	add_child(car)
+	var dark := StandardMaterial3D.new()
+	dark.albedo_color = Color(0.06, 0.06, 0.065)
+	dark.roughness = 0.5
+	dark.metallic = 0.4
 	for node in car.find_children("*", "MeshInstance3D", true, false):
-		var mesh := node as MeshInstance3D
-		var dark := StandardMaterial3D.new()
-		dark.albedo_color = Color(0.09, 0.08, 0.075)
-		dark.roughness = 1.0
-		mesh.material_override = dark
-	_fire = OmniLight3D.new()
-	_fire.position = Vector3(3.5, 1.6, -5.0)
-	_fire.light_color = Color(1.0, 0.45, 0.12)
-	_fire.omni_range = 12.0
-	_fire.light_energy = 3.2
-	add_child(_fire)
-	var flames := CPUParticles3D.new()
-	flames.position = Vector3(3.5, 1.75, -5.5)
-	flames.amount = 40
-	flames.lifetime = 0.9
-	flames.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-	flames.emission_box_extents = Vector3(1.2, 0.1, 0.6)
-	flames.direction = Vector3.UP
-	flames.spread = 12.0
-	flames.gravity = Vector3(0, 2.5, 0)
-	flames.initial_velocity_min = 0.6
-	flames.initial_velocity_max = 1.4
-	flames.scale_amount_min = 0.5
-	flames.scale_amount_max = 1.1
-	var quad := QuadMesh.new()
-	quad.size = Vector2(0.9, 0.9)
-	var flame_mat := StandardMaterial3D.new()
-	flame_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	flame_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	flame_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	flame_mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	flame_mat.vertex_color_use_as_albedo = true
-	flame_mat.albedo_texture = _soft_dot()
-	quad.material = flame_mat
-	flames.mesh = quad
-	var ramp := Gradient.new()
-	ramp.set_color(0, Color(1.0, 0.75, 0.3, 0.9))
-	ramp.set_color(1, Color(0.8, 0.12, 0.02, 0.0))
-	flames.color_ramp = ramp
-	add_child(flames)
+		(node as MeshInstance3D).material_override = dark
 
 func _soft_dot() -> GradientTexture2D:
 	var tex := GradientTexture2D.new()
@@ -171,7 +177,7 @@ func _lamp(pos: Vector3) -> void:
 	spot.position = pos + Vector3(0, LAMP_SCALE, 0)
 	spot.rotation_degrees = Vector3(-90, 0, 0)
 	spot.light_color = Color(1.0, 0.72, 0.42)
-	spot.light_energy = 6.0
+	spot.light_energy = 3.5
 	spot.spot_range = 13.0
 	spot.spot_angle = 60.0
 	add_child(spot)
@@ -194,13 +200,6 @@ func _build_people() -> void:
 	rim.spot_angle = 30.0
 	add_child(rim)
 	rim.look_at(Vector3(0.2, 1.2, 1.0), Vector3.UP)
-	var poses := [[Vector3(1.7, 0, -2.2), 200.0, "Idle_Sword"], [Vector3(3.0, 0, -3.1), 215.0, "Idle_Sword"], [Vector3(-1.0, 0, -3.4), 175.0, "Idle_Gun"]]
-	var i := 0
-	for p in poses:
-		var raider := _human("raider_punk" if i == 0 else ("raider_worker" if i == 1 else "raider_casual"), "bat" if p[2] == "Idle_Sword" else "pistol", i % 5, p[0], p[1])
-		raider.anim.play(p[2])
-		raider.anim.seek(float(i) * 0.7, true)
-		i += 1
 
 ## Menüde seçilen karakter değişince ön plandaki modeli yeniler.
 func refresh_hero() -> void:

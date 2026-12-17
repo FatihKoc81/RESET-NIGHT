@@ -133,6 +133,7 @@ func _update_camera_fx(delta: float) -> void:
 
 func _process(delta: float) -> void:
     _smooth_camera_arm(delta)
+    _auto_search()
 
 ## SpringArm3D kamerayı her fizik adımında çarpma mesafesine taşır; burada çizimden hemen
 ## önce o mesafeyi yumuşatırız.
@@ -246,6 +247,21 @@ func add_molotov(amount: int) -> void:
     if overflow < amount:
         _notify("Molotof bulundu")
 
+## Sandığın yanında durunca arama kendiliğinden başlar; düğme aramak gerekmez.
+const AUTO_SEARCH_DISTANCE := 1.9
+
+func _auto_search() -> void:
+    if dead or controls_locked:
+        return
+    for container in get_tree().get_nodes_in_group("loot_containers"):
+        if not is_instance_valid(container) or bool(container.searched) or bool(container.searching):
+            continue
+        var offset: Vector3 = global_position - container.global_position
+        if Vector2(offset.x, offset.z).length() <= AUTO_SEARCH_DISTANCE:
+            container.begin_search()
+            _notify("Sandık açılıyor... yanında bekle")
+            return
+
 func interact() -> void:
     if dead:
         return
@@ -254,7 +270,8 @@ func interact() -> void:
     for container in get_tree().get_nodes_in_group("loot_containers"):
         if not is_instance_valid(container):
             continue
-        var distance := global_position.distance_to(container.global_position)
+        var offset: Vector3 = global_position - container.global_position
+        var distance := Vector2(offset.x, offset.z).length()
         if distance < nearest_distance:
             nearest = container
             nearest_distance = distance

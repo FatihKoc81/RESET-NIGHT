@@ -24,23 +24,61 @@ func begin_search() -> void:
     searching = true
     search_progress = 0.0
 
+## Oyuncu sandıktan uzaklaşırsa arama yarıda kalır; geri gelince baştan başlar.
+const CANCEL_DISTANCE := 3.4
+
+func cancel_search() -> void:
+    if not searching:
+        return
+    searching = false
+    search_progress = 0.0
+
 func _process(delta: float) -> void:
     if not searching:
         return
+    var player := get_tree().get_first_node_in_group("player") as Node3D
+    if is_instance_valid(player):
+        var offset := player.global_position - global_position
+        if Vector2(offset.x, offset.z).length() > CANCEL_DISTANCE:
+            cancel_search()
+            if player.has_method("_notify"):
+                player._notify("Sandıktan uzaklaştın, arama yarıda kaldı")
+            return
     search_progress += delta
     if search_progress >= search_time:
         searching = false
         searched = true
-        var player := get_tree().get_first_node_in_group("player")
+        _open_lid()
         if is_instance_valid(player):
             _distribute_loot(player)
+
+## Kapak açılır, sandık söner: açıldığı uzaktan da anlaşılır.
+func _open_lid() -> void:
+    var lid := get_node_or_null("CrateMesh/Lid") as Node3D
+    if lid == null:
+        return
+    var tween := create_tween()
+    tween.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+    tween.tween_property(lid, "position", Vector3(0.0, 0.62, -0.42), 0.35)
+    tween.parallel().tween_property(lid, "rotation_degrees", Vector3(-70.0, 0.0, 0.0), 0.35)
 
 func _distribute_loot(player: Node) -> void:
     var inventory: Node = player.get_node_or_null("InventoryManager")
     if not is_instance_valid(inventory):
         return
     var found: Array[String] = []
-    var roll_count := randi_range(2, 3)
+    # Her sandıkta işe yarar bir şey var: kartuş ve ilk yardım ya da molotof.
+    var shells := randi_range(4, 6)
+    if player.has_method("add_ammo"):
+        player.set("shotgun_reserve", int(player.get("shotgun_reserve")) + shells)
+        found.append("%d kartuş" % shells)
+    var bonus := "first_aid" if randf() < 0.5 else "molotov"
+    if int(inventory.add_item(bonus, 1)) == 0:
+        found.append(inventory.ITEMS[bonus].name)
+    var sfx := get_node_or_null("/root/Sfx")
+    if sfx != null:
+        sfx.play("pickup", -4.0)
+    var roll_count := randi_range(1, 2)
     var keys: Array = loot_table.keys()
     keys.shuffle()
     for i in range(roll_count):
@@ -61,4 +99,4 @@ func get_status_text() -> String:
         return "%s (boş)" % container_label
     if searching:
         return "Aranıyor... %d%%" % int(search_progress / search_time * 100.0)
-    return "%s — E: Ara" % container_label
+    return "%s — yanına git, otomatik açılır" % container_label

@@ -2,6 +2,7 @@ extends Node
 
 const PerformanceTuning := preload("res://scripts/performance_tuning.gd")
 const HUMAN_MODEL_SCRIPT := preload("res://scripts/human_model.gd")
+const FONTS := preload("res://scripts/ui_fonts.gd")
 ## RESET NIGHT oyun yöneticisi: gece sayacı, dalgalar, skor, ölüm ve şafak (zafer) ekranı.
 
 const NIGHT_LENGTH := 420.0
@@ -858,7 +859,8 @@ func _build_ui() -> void:
     _objective_label.offset_top = 42.0
     _objective_label.offset_bottom = 64.0
     _hud_items = [_timer_label, _stats_label, _objective_title, rule, _objective_label]
-    _phase_label = _make_label(root, 30, Color("#ff5b55"))
+    _phase_label = _make_label(root, 40, Color("#ff4a42"))
+    FONTS.make_title(_phase_label, 40)
     _phase_label.anchor_left = 0.0
     _phase_label.anchor_right = 1.0
     _phase_label.anchor_top = 0.28
@@ -922,46 +924,53 @@ func _build_broadcast(root: Control) -> void:
     _broadcast_root.visible = false
     root.add_child(_broadcast_root)
     var back := ColorRect.new()
-    back.color = Color(0.012, 0.016, 0.035, 1.0)
+    back.color = Color(0.0, 0.0, 0.0, 1.0)
     back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     back.mouse_filter = Control.MOUSE_FILTER_IGNORE
     _broadcast_root.add_child(back)
-    for y in [0.16, 0.84]:
-        var stripe := ColorRect.new()
-        stripe.color = Color(0.72, 0.06, 0.06, 0.95)
-        stripe.mouse_filter = Control.MOUSE_FILTER_IGNORE
-        stripe.anchor_right = 1.0
-        stripe.anchor_top = y
-        stripe.anchor_bottom = y
-        stripe.offset_bottom = 6.0
-        _broadcast_root.add_child(stripe)
-    var header := _make_label(_broadcast_root, 34, Color("#ff3b30"))
+    # Sade siyah ekran: üstte büyük başlık ve ince kırmızı çizgi, ortada duyuru, altta sayaç.
+    var header := _make_label(_broadcast_root, 48, Color("#ff3b30"))
+    FONTS.make_title(header, 48)
+    header.add_theme_constant_override("outline_size", 0)
     header.anchor_right = 1.0
-    header.anchor_top = 0.2
-    header.anchor_bottom = 0.2
-    header.offset_bottom = 46.0
-    header.text = "ACİL DURUM YAYIN SİSTEMİ"
-    _broadcast_live = _make_label(_broadcast_root, 15, Color("#ff6b5e"))
+    header.anchor_top = 0.12
+    header.anchor_bottom = 0.12
+    header.offset_bottom = 66.0
+    header.text = "ACİL DURUM YAYINI"
+    var rule := ColorRect.new()
+    rule.color = Color(0.85, 0.1, 0.1, 0.9)
+    rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    rule.anchor_left = 0.36
+    rule.anchor_right = 0.64
+    rule.anchor_top = 0.12
+    rule.anchor_bottom = 0.12
+    rule.offset_top = 72.0
+    rule.offset_bottom = 74.0
+    _broadcast_root.add_child(rule)
+    _broadcast_live = _make_label(_broadcast_root, 17, Color("#ff6b5e"))
     _broadcast_live.anchor_right = 1.0
-    _broadcast_live.anchor_top = 0.2
-    _broadcast_live.anchor_bottom = 0.2
-    _broadcast_live.offset_top = 48.0
-    _broadcast_live.offset_bottom = 70.0
-    _broadcast_live.text = "•  ULUSAL YAYIN  •  CANLI  •"
-    _broadcast_body = _make_label(_broadcast_root, 19, Color("#e9eef6"))
-    _broadcast_body.anchor_left = 0.12
-    _broadcast_body.anchor_right = 0.88
-    _broadcast_body.anchor_top = 0.36
+    _broadcast_live.anchor_top = 0.12
+    _broadcast_live.anchor_bottom = 0.12
+    _broadcast_live.offset_top = 80.0
+    _broadcast_live.offset_bottom = 102.0
+    _broadcast_live.text = "ULUSAL YAYIN  •  CANLI"
+    _broadcast_body = _make_label(_broadcast_root, 24, Color("#e9eef6"))
+    _broadcast_body.add_theme_constant_override("outline_size", 0)
+    _broadcast_body.add_theme_constant_override("line_spacing", 4)
+    _broadcast_body.anchor_left = 0.14
+    _broadcast_body.anchor_right = 0.86
+    _broadcast_body.anchor_top = 0.33
     _broadcast_body.anchor_bottom = 0.74
     _broadcast_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     _broadcast_body.vertical_alignment = VERTICAL_ALIGNMENT_TOP
     _broadcast_body.text = BROADCAST_TEXT
     _broadcast_body.visible_ratio = 0.0
-    _broadcast_count = _make_label(_broadcast_root, 26, Color("#f2c078"))
+    _broadcast_count = _make_label(_broadcast_root, 44, Color("#ff3b30"))
+    FONTS.make_title(_broadcast_count, 44)
     _broadcast_count.anchor_right = 1.0
-    _broadcast_count.anchor_top = 0.75
-    _broadcast_count.anchor_bottom = 0.75
-    _broadcast_count.offset_bottom = 36.0
+    _broadcast_count.anchor_top = 0.78
+    _broadcast_count.anchor_bottom = 0.78
+    _broadcast_count.offset_bottom = 60.0
 
 func _make_label(parent: Control, font_size: int, color: Color) -> Label:
     var label := Label.new()
@@ -1004,7 +1013,7 @@ func _build_end_screen(root: Control) -> void:
     _end_title = Label.new()
     _end_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     _end_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-    _end_title.add_theme_font_size_override("font_size", 30)
+    FONTS.make_title(_end_title, 40)
     column.add_child(_end_title)
     _end_text = Label.new()
     _end_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

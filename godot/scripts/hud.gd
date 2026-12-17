@@ -68,7 +68,7 @@ func _ready() -> void:
     _light.accent = Color(1.0, 0.93, 0.7)
     _medkit = _make_button("medkit", "use_first_aid")
     _search = _make_button("search", "interact")
-    _search.label = "ARA"
+    _search.label = "AÇ"
     _search.accent = Color("#f2b45a")
     _search.visible = false
     _pause = _make_button("pause", "")
@@ -393,13 +393,14 @@ func _update_actions() -> void:
             best = container
             best_distance = distance
     search_target = best
-    var show_search := touch_mode and best != null and not get_tree().paused and not _was_cinematic
+    # Kol bağlı görünse bile (bazı telefonlar sanal kol bildirir) sandık düğmesi her zaman çıkar.
+    var show_search := best != null and not get_tree().paused and not _was_cinematic
     if _search.visible != show_search:
         _search.visible = show_search
     if best != null:
         var searching := bool(best.get("searching"))
         var ratio := float(best.get("search_progress")) / maxf(0.1, float(best.get("search_time")))
-        var caption := "ARANIYOR" if searching else "ARA"
+        var caption := "AÇILIYOR" if searching else "AÇ"
         if _search.label != caption:
             _search.label = caption
             _search.queue_redraw()

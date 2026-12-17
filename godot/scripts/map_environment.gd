@@ -667,7 +667,8 @@ func _abandoned_house(pos: Vector3) -> void:
 	var root := StaticBody3D.new()
 	root.position = pos
 	_props().add_child(root)
-	_add_box_mesh(root, Vector3(0, 0.12, 0), Vector3(11.0, 0.24, 8.0), concrete, true)
+	# Zemin döşemesi ince: eskiden 24 cm'lik basamak oyuncuyu kapıda durduruyor, içerideki sandığa ulaşılamıyordu.
+	_add_box_mesh(root, Vector3(0, 0.03, 0), Vector3(11.0, 0.06, 8.0), concrete, true)
 	_add_box_mesh(root, Vector3(0, 1.65, -3.85), Vector3(11.0, 3.3, 0.3), brick, true)
 	_add_box_mesh(root, Vector3(-5.35, 1.65, 0), Vector3(0.3, 3.3, 7.7), brick, true)
 	_add_box_mesh(root, Vector3(5.35, 1.65, 0), Vector3(0.3, 3.3, 7.7), brick, true)
@@ -677,13 +678,13 @@ func _abandoned_house(pos: Vector3) -> void:
 	_add_box_mesh(root, Vector3(0, 1.25, -1.0), Vector3(0.25, 2.5, 4.8), concrete, true)
 	_add_box_mesh(root, Vector3(0, 3.35, 0), Vector3(11.4, 0.28, 8.4), concrete, true)
 	# Ev içi: kanepe, masa, dolap, barikatlı pencere.
-	_add_box_mesh(root, Vector3(-2.7, 0.55, -1.7), Vector3(2.8, 0.85, 1.0), car_colors[1], false)
-	_add_box_mesh(root, Vector3(-2.7, 1.05, -2.0), Vector3(2.8, 0.28, 0.35), car_colors[1], false)
-	_add_box_mesh(root, Vector3(1.8, 0.62, -1.0), Vector3(1.5, 0.08, 0.9), wood, false)
+	_add_box_mesh(root, Vector3(-2.7, 0.37, -1.7), Vector3(2.8, 0.85, 1.0), car_colors[1], false)
+	_add_box_mesh(root, Vector3(-2.7, 0.87, -2.0), Vector3(2.8, 0.28, 0.35), car_colors[1], false)
+	_add_box_mesh(root, Vector3(1.8, 0.44, -1.0), Vector3(1.5, 0.08, 0.9), wood, false)
 	for leg_x in [-0.62, 0.62]:
 		for leg_z in [-0.32, 0.32]:
-			_add_box_mesh(root, Vector3(1.8 + leg_x, 0.4, -1.0 + leg_z), Vector3(0.07, 0.42, 0.07), wood, false)
-	_add_box_mesh(root, Vector3(4.35, 1.2, -2.1), Vector3(0.85, 1.9, 0.65), wood, false)
+			_add_box_mesh(root, Vector3(1.8 + leg_x, 0.22, -1.0 + leg_z), Vector3(0.07, 0.42, 0.07), wood, false)
+	_add_box_mesh(root, Vector3(4.35, 1.02, -2.1), Vector3(0.85, 1.9, 0.65), wood, false)
 	for board_i in range(3):
 		var board := MeshInstance3D.new()
 		var board_mesh := BoxMesh.new()
@@ -702,7 +703,7 @@ func _abandoned_house(pos: Vector3) -> void:
 	root.add_child(interior_light)
 
 func _build_loot_containers() -> void:
-	_spawn_loot(Vector3(27.5, 0.24, -22.0), "Terk edilmiş evdeki erzak")
+	_spawn_loot(Vector3(27.5, 0.06, -22.0), "Terk edilmiş evdeki erzak")
 	_spawn_loot(Vector3(14.0, 0.0, 2.0), "Araç bagajı")
 	_spawn_loot(Vector3(-17.0, 0.0, 10.0), "Malzeme dolabı")
 

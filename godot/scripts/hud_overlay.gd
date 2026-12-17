@@ -78,7 +78,7 @@ func _draw_objective(camera: Camera3D) -> void:
     var flat := target - _player.global_position
     flat.y = 0.0
     var dist := flat.length()
-    var font := ThemeDB.fallback_font
+    var font := get_theme_default_font()
     var text := "%d m" % int(round(dist))
     # Alt bölge dokunmatik tuşlara ve joysticke ayrılır; işaret onların üstünde kalır.
     var area := Rect2(Vector2(70, 110), size - Vector2(140, 410))
@@ -170,7 +170,7 @@ func _text(font: Font, p: Vector2, text: String, font_size: int, c: Color) -> vo
 
 ## Kol modu: sağ altta sade silah bilgisi (dokunmatik düğmeler gizliyken).
 func _draw_pad_panel() -> void:
-    var font := ThemeDB.fallback_font
+    var font := get_theme_default_font()
     var bag := _player.get_node_or_null("InventoryManager")
     var molotovs := 0
     var kits := 0
@@ -192,10 +192,10 @@ func _draw_pad_prompt() -> void:
     var target = _hud.get("search_target")
     if target == null or not is_instance_valid(target):
         return
-    var font := ThemeDB.fallback_font
+    var font := get_theme_default_font()
     var p := Vector2(size.x * 0.5, size.y * 0.5 + 92.0)
     var searching := bool(target.get("searching"))
-    var caption := "ARANIYOR…" if searching else "SANDIĞI ARA"
+    var caption := "SANDIK AÇILIYOR…" if searching else "SANDIĞI AÇ"
     var w := font.get_string_size(caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
     var start := p - Vector2((w + 34.0) * 0.5, 0)
     draw_circle(start + Vector2(11, -6), 12.0, Color(0.25, 0.75, 0.35, 0.95))

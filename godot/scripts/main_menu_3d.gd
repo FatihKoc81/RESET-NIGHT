@@ -3,6 +3,7 @@ extends Control
 const GAME_SCENE := "res://scenes/Main3D.tscn"
 const BUILDER = preload("res://scripts/ui_asset_builder.gd")
 const BACKDROP = preload("res://scripts/menu_backdrop.gd")
+const FONTS := preload("res://scripts/ui_fonts.gd")
 const PORT := 2456
 const UPDATE_RELEASE_API := "https://api.github.com/repos/FatihKoc81/RESET-NIGHT/releases/tags/godot-android-latest"
 const CURRENT_VERSION_CODE := 29
@@ -121,37 +122,29 @@ func _build_shell() -> void:
     _hero_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
     _hero_art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
     _hero_art.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    var artwork_b64 := FileAccess.get_file_as_string("res://assets/reset_night_title.webp.b64").strip_edges()
-    var artwork_loaded := false
-    if not artwork_b64.is_empty():
-        var artwork := Image.new()
-        var artwork_error := artwork.load_webp_from_buffer(Marshalls.base64_to_raw(artwork_b64))
-        if artwork_error == OK and artwork.get_width() > 0 and artwork.get_height() > 0:
-            _hero_art.texture = ImageTexture.create_from_image(artwork)
-            artwork_loaded = true
-    _hero_art.visible = artwork_loaded
+    # Eski kalabalık afiş görseli yerine sade, okunaklı yazı logosu.
+    _hero_art.visible = false
 
-    _hero_fallback = _label("RESET NIGHT", 54, "#d9c4b2")
-    _hero_fallback.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-    _hero_fallback.add_theme_color_override("font_shadow_color", Color("#8b2028"))
-    _hero_fallback.add_theme_constant_override("shadow_offset_x", 2)
-    _hero_fallback.add_theme_constant_override("shadow_offset_y", 3)
-    _hero_fallback.visible = not artwork_loaded
+    _hero_fallback = _label("RESET NIGHT", 76, "#e8e2da")
+    _hero_fallback.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+    FONTS.make_title(_hero_fallback, 76)
+    _hero_fallback.visible = true
 
-    var hero_center := CenterContainer.new()
+    var hero_center := VBoxContainer.new()
     hero_center.name = "CenteredLogo"
     hero_center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     hero_center.size_flags_vertical = Control.SIZE_EXPAND_FILL
-    hero_center.add_child(_hero_art)
+    hero_center.alignment = BoxContainer.ALIGNMENT_END
     hero_center.add_child(_hero_fallback)
     _brand_panel.add_child(hero_center)
 
-    var subtitle := _label("GECE ÇÖKTÜ. HAYATTA KAL.", 16, "#d4c4bd")
-    subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    var subtitle := _label("GECE ÇÖKTÜ. HAYATTA KAL.", 20, "#d23b3b")
+    subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
     _brand_panel.add_child(subtitle)
 
-    var divider := HSeparator.new()
-    divider.add_theme_color_override("font_color", Color("#3b2529"))
+    var divider := ColorRect.new()
+    divider.color = Color(0.82, 0.16, 0.16, 0.8)
+    divider.custom_minimum_size = Vector2(0, 2)
     _content.add_child(divider)
 
     # Symmetrical two-column navigation beneath the centered logo.
@@ -177,9 +170,6 @@ func _build_shell() -> void:
     _notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     _page_panel.add_child(_notice)
 
-    var footer := _label("RESET NIGHT  •  SURVIVAL EXPERIENCE", 9, "#6e6868")
-    footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-    _content.add_child(footer)
 
 func _layout_menu() -> void:
     var view := get_viewport_rect().size
@@ -196,7 +186,7 @@ func _layout_menu() -> void:
         _hero_art.custom_minimum_size = Vector2(panel_w - 40.0, logo_height)
         _hero_art.size_flags_horizontal = Control.SIZE_EXPAND_FILL
         if is_instance_valid(_hero_fallback):
-            _hero_fallback.custom_minimum_size = Vector2(panel_w - 40.0, 110.0)
+            _hero_fallback.custom_minimum_size = Vector2(panel_w - 40.0, 96.0)
 
 func _label(value: String, font_size: int, color: String) -> Label:
     var label := Label.new()

@@ -20,6 +20,10 @@ window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 window/handheld/orientation=0
 
+[gui]
+
+theme/custom_font="res://assets/fonts/BarlowCondensed-SemiBold.ttf"
+
 [rendering]
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
@@ -42,6 +46,7 @@ MobileInputManager="*res://scripts/mobile_input_manager.gd"
 NetworkManager="*res://scripts/network_manager.gd"
 WorldBroadcast="*res://scripts/world_broadcast.gd"
 Sfx="*res://scripts/sfx.gd"
+UiFonts="*res://scripts/ui_fonts.gd"
 
 [input]
 move_forward={"deadzone":0.2,"events":[Object(InputEventKey,"physical_keycode":87)]}
