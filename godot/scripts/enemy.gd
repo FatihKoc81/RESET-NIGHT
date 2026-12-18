@@ -167,7 +167,7 @@ func _physics_process(delta: float) -> void:
 	velocity.x = _planar.x + knock.x
 	velocity.z = _planar.y + knock.z
 	rotation.y = lerp_angle(rotation.y, _target_yaw, 1.0 - exp(-TURN_RATE * delta))
-	for other in get_tree().get_nodes_in_group("enemies"):
+	for other in _neighbours():
 		if other == self or not is_instance_valid(other):
 			continue
 		var away: Vector3 = global_position - other.global_position
@@ -184,6 +184,39 @@ func _physics_process(delta: float) -> void:
 	var visual := _visual()
 	if visual != null and visual.has_method("locomotion"):
 		visual.locomotion(_planar.length(), shooting)
+
+## Mermi izi ve kan damlası tüm düşmanlarda aynı ağ ve malzemeyi paylaşır;
+## her atışta yeni malzeme oluşturmak telefonda takılma yapıyordu.
+static var _tracer_mesh: BoxMesh
+static var _blood_mesh: SphereMesh
+static var _crowd_frame := -1
+static var _crowd: Array[Node] = []
+
+static func _ensure_fx() -> void:
+	if _tracer_mesh != null:
+		return
+	_tracer_mesh = BoxMesh.new()
+	_tracer_mesh.size = Vector3(0.022, 0.022, 1.0)
+	var glow := StandardMaterial3D.new()
+	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	glow.albedo_color = Color(1.0, 0.85, 0.45)
+	_tracer_mesh.material = glow
+	_blood_mesh = SphereMesh.new()
+	_blood_mesh.radius = 0.035
+	_blood_mesh.height = 0.07
+	_blood_mesh.radial_segments = 6
+	_blood_mesh.rings = 3
+	var blood := StandardMaterial3D.new()
+	blood.albedo_color = Color(0.42, 0.02, 0.03)
+	_blood_mesh.material = blood
+
+## Kalabalık listesi karede bir kez alınır; her düşmanın ayrı ayrı istemesi gereksizdi.
+func _neighbours() -> Array[Node]:
+	var frame := Engine.get_physics_frames()
+	if frame != _crowd_frame:
+		_crowd_frame = frame
+		_crowd = get_tree().get_nodes_in_group("enemies")
+	return _crowd
 
 func _face(direction: Vector3) -> void:
 	_target_yaw = atan2(-direction.x, -direction.z)
@@ -269,22 +302,14 @@ func _tracer(from: Vector3, to: Vector3) -> void:
 	var length := from.distance_to(to)
 	if length < 0.1:
 		return
+	_ensure_fx()
 	var line := MeshInstance3D.new()
-	var mesh := BoxMesh.new()
-	mesh.size = Vector3(0.025, 0.025, length)
-	line.mesh = mesh
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color = Color(1.0, 0.85, 0.45)
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	line.material_override = mat
+	line.mesh = _tracer_mesh
 	line.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	scene.add_child(line)
-	line.global_position = (from + to) * 0.5
-	line.look_at_from_position(line.global_position, to, Vector3.UP)
-	var tween := line.create_tween()
-	tween.tween_property(mat, "albedo_color:a", 0.0, 0.12)
-	tween.tween_callback(line.queue_free)
+	line.look_at_from_position((from + to) * 0.5, to, Vector3.UP)
+	line.scale = Vector3(1.0, 1.0, length)
+	get_tree().create_timer(0.07).timeout.connect(line.queue_free)
 	if PerformanceTuning.is_mobile():
 		return
 	var flash := OmniLight3D.new()
@@ -395,13 +420,8 @@ func _hit_fx() -> void:
 	splash.initial_velocity_min = 2.0
 	splash.initial_velocity_max = 4.5
 	splash.gravity = Vector3(0, -12, 0)
-	var drop := SphereMesh.new()
-	drop.radius = 0.035
-	drop.height = 0.07
-	splash.mesh = drop
-	var blood := StandardMaterial3D.new()
-	blood.albedo_color = Color(0.42, 0.02, 0.03)
-	splash.material_override = blood
+	_ensure_fx()
+	splash.mesh = _blood_mesh
 	scene.add_child(splash)
 	splash.global_position = global_position + Vector3(0, 1.3, 0)
 	splash.emitting = true

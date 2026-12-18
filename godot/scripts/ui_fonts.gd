@@ -1,7 +1,7 @@
 extends Node
 ## Oyunun yazı tipleri (ikisi de SIL Open Font License, Türkçe harflerin hepsi var):
 ## Anton: büyük başlıklar (film afişi gibi). Barlow Condensed SemiBold: menü, düğme ve HUD yazıları.
-## ✓ ▲ ▼ gibi işaretler bu yazı tiplerinde yok; motorun kendi yazı tipi yedek olarak kullanılır.
+## ✓ ▲ ▼ gibi işaretler bu yazı tiplerinde yok; telefonun sistem yazı tipi yedek olarak kullanılır.
 
 const TITLE_PATH := "res://assets/fonts/Anton-Regular.ttf"
 const BODY_PATH := "res://assets/fonts/BarlowCondensed-SemiBold.ttf"
@@ -27,8 +27,11 @@ static func _with_fallback(path: String) -> Font:
 	var font := load(path) as FontFile
 	if font == null:
 		return ThemeDB.fallback_font
-	if font.fallbacks.is_empty() and ThemeDB.fallback_font != null:
-		font.fallbacks = [ThemeDB.fallback_font]
+	# Projenin varsayılan yazı tipi zaten Barlow; onu yedek yapmak döngüye giriyordu.
+	if font.fallbacks.is_empty():
+		var system := SystemFont.new()
+		system.font_names = PackedStringArray(["sans-serif", "Roboto", "Noto Sans", "DejaVu Sans"])
+		font.fallbacks = [system]
 	return font
 
 ## Etikete başlık yazı tipi ve hafif gölge verir.

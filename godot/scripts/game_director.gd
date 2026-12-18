@@ -158,7 +158,7 @@ func _warm_up_shaders() -> void:
     var variants := [
         ["raider_punk", 0, "bat"], ["raider_casual", 1, "pistol"], ["swat", -2, "pistol"],
         ["raider_worker", 2, "bat"], ["boss_suit", 4, "bat"], ["defender_f", -2, "bat"],
-        ["raider_punk_f", 3, "pistol"], ["survivor", -2, "shotgun"]
+        ["raider_punk_f", 5, "pistol"], ["survivor", -2, "shotgun"], ["raider_casual", 6, "none"]
     ]
     for i in range(variants.size()):
         var v: Array = variants[i]
@@ -168,7 +168,7 @@ func _warm_up_shaders() -> void:
         model_node.set("mask_style", v[1])
         model_node.set("weapon", v[2])
         holder.add_child(model_node)
-        model_node.position = Vector3((float(i) - 3.5) * 0.45, 0.0, -float(i % 2) * 0.4)
+        model_node.position = Vector3((float(i) - 4.0) * 0.45, 0.0, -float(i % 2) * 0.4)
     var omni := OmniLight3D.new()
     omni.light_color = Color(1.0, 0.7, 0.35)
     omni.omni_range = 6.0
