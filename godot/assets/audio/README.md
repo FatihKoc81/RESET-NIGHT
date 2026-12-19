@@ -11,3 +11,5 @@
 Oyun bu sesi `game_director.gd` içinde ACİL DURUM YAYINI ekranı açılınca çalar. Anons sürerken oyunun kendi siren, telsiz, uyarı tonu ve korna efektleri susturulur.
 
 Sahip isteği (19 Aralık 2026, 22:40): bu anons **her bölümün başında** aynı sesle çalar. Bölüm sahnesi her açıldığında (yeni oyun, TEKRAR DENE, kayıtlı oyuna devam, yeni bölümler) ACİL DURUM YAYINI ekranıyla birlikte çalınır. Sahibin 22:40'ta gönderdiği videodaki ses izi bu dosyayla örnek örnek aynıdır (doğrulandı).
+
+Güncelleme (19 Aralık 2026, 22:47): sahip anonsun devam eden RESET NIGHT'ta açılışta **ve her dalganın başında** çalmasını istedi. `game_director.gd` her dalga başlarken aynı dosyayı baştan, işlemsiz çalar (o an korna efekti çalınmaz).

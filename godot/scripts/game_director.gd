@@ -521,7 +521,9 @@ func tick(delta: float) -> void:
                     wave_active = true
                     var last := wave >= WAVE_COUNTS.size()
                     _show_phase("DALGA %d / %d — %s" % [wave, WAVE_COUNTS.size(), ("KASAP GELİYOR!" if _defense() else "YÜZBAŞI GELİYOR!") if last else ("MASKELİ ÇETE GELİYOR!" if _defense() else "MİLİSLER GELİYOR!")], 3.5)
-                    _sfx("horn", -4.0)
+                    # Sahibin sabit anonsu her dalga başında da aynı kayıtla çalar (2026-12-19 isteği).
+                    if not _play_anons():
+                        _sfx("horn", -4.0)
                     if wave == 2:
                         say("SELİM (telsiz)" if _defense() else "REİS (telsiz)", "Dikkat, silahlı olanlar var! Açıkta durma, hareket et!" if _defense() else "Milislerin tüfekçileri var, açıkta durma!", 4.0)
                     elif last:
