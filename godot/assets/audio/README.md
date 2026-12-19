@@ -4,7 +4,7 @@
 
 - Bu dosyayı değiştirme, silme, başka bir sesle değiştirme.
 - Sese hiçbir işlem uygulama: EQ, ses seviyesi/normalize, kırpma, hızlandırma, yeniden kodlama yok.
-- Godot içe aktarma ayarı sıkıştırmasızdır (`acilis_anonsu.wav.import`); bunu da değiştirme.
+- Godot içe aktarma ayarı varsayılan PCM (sıkıştırmasız) kalmalı; `.import` ile sıkıştırma, kırpma veya normalize açma.
 - Kaynak: sahibin gönderdiği kayıttaki ses izi, kodek kodu çözülerek bire bir PCM WAV'a çıkarıldı (17,05 sn, 44,1 kHz, stereo).
 - SHA-256: `6428d92fa8609ab9ebc279a705b69fb209c36aa9e6ca526f85fb7ba696a88edd`
 
