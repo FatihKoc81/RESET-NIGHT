@@ -1,7 +1,7 @@
 extends Control
 ## Sol alt yüzen joystick: parmağın değdiği yer merkez olur; kamera sürüklemesi MobileInputManager'da.
 
-const RADIUS := 64.0
+const RADIUS := 70.0
 var _touch_index := -1
 var _origin := Vector2.ZERO
 var _current := Vector2.ZERO
@@ -50,8 +50,10 @@ func _draw() -> void:
     var active := _touch_index != -1
     var center := _origin if active else _home()
     var knob := _current if active else center
-    var a := 1.0 if active else 0.55
-    draw_circle(center, RADIUS, Color(0.03, 0.04, 0.06, 0.32 * a))
-    draw_arc(center, RADIUS, 0.0, TAU, 64, Color(0.85, 0.87, 0.9, 0.38 * a), 2.0, true)
-    draw_circle(knob, 26.0, Color(0.88, 0.9, 0.93, 0.5 * a))
-    draw_arc(knob, 26.0, 0.0, TAU, 48, Color(1.0, 1.0, 1.0, 0.7 * a), 1.5, true)
+    # Boştayken de belirgin: koyu halka, ince parlak çerçeve ve gri topuz.
+    var a := 1.0 if active else 0.8
+    draw_circle(center, RADIUS, Color(0.03, 0.04, 0.06, 0.42 * a))
+    draw_arc(center, RADIUS, 0.0, TAU, 64, Color(0.9, 0.92, 0.95, 0.55 * a), 2.5, true)
+    draw_arc(center, RADIUS - 7.0, 0.0, TAU, 64, Color(0.9, 0.92, 0.95, 0.12 * a), 1.0, true)
+    draw_circle(knob, 28.0, Color(0.78, 0.8, 0.84, 0.62 * a))
+    draw_arc(knob, 28.0, 0.0, TAU, 48, Color(1.0, 1.0, 1.0, 0.85 * a), 2.0, true)

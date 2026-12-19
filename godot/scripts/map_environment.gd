@@ -299,6 +299,7 @@ func _car(pos: Vector3, angle: float, color_index: int, burning: bool) -> void:
 		light.omni_range = 9.0
 		fire.add_child(light)
 		_fire_lights.append(light)
+		_fire_sound(fire, -9.0)
 
 ## Kenney Car Kit (CC0) aracı; uzunluğu yerel X ekseninde (eski kutu arabalarla aynı yön),
 ## gerçek boyuta (~4.4 m) ölçeklenir. Yanmış araçlar kömür rengine boyanır.
@@ -398,6 +399,12 @@ func _street_model(piece: String, pos: Vector3, yaw_deg: float, scale_factor: fl
 			mesh.set_surface_override_material(i, m)
 	return root
 
+## Yanan araç ve varillerin yakından duyulan çıtırtısı.
+func _fire_sound(node: Node3D, volume_db: float) -> void:
+	var sfx := get_node_or_null("/root/Sfx")
+	if sfx != null and sfx.has_method("loop_at"):
+		sfx.loop_at("fire", node, volume_db, 16.0)
+
 func _burning_barrel(pos: Vector3) -> void:
 	var root := Node3D.new()
 	root.position = pos
@@ -419,6 +426,7 @@ func _burning_barrel(pos: Vector3) -> void:
 	light.shadow_enabled = false
 	root.add_child(light)
 	_fire_lights.append(light)
+	_fire_sound(fire, -12.0)
 
 func _particle_quad(size: float, color: Color, additive: bool) -> QuadMesh:
 	var quad := QuadMesh.new()

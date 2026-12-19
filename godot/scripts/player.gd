@@ -8,6 +8,7 @@ const MAG_SIZE := 4
 const MOLOTOV_SCENE := preload("res://scenes/weapons/Molotov.tscn")
 const FIRST_AID_HEAL := 45.0
 const VANGUARD_VISUAL := preload("res://scenes/characters/VanguardSurvivor.tscn")
+const HUMAN_MODEL_SCRIPT := preload("res://scripts/human_model.gd")
 
 @export var move_speed := 5.2
 @export var max_health := 100.0
@@ -85,14 +86,24 @@ func _apply_saved_character() -> void:
     if config.load("user://settings.cfg") != OK:
         return
     var character := str(config.get_value("player", "character", "leader"))
+    # Menüdeki karakter seçimi: lider varsayılan görseldir, diğerleri aynı insan modeli betiğiyle.
+    var models := {"vanguard": "swat", "sentinel": "defender_f", "scout": "raider_punk_f"}
+    if not models.has(character):
+        return
+    var old_visual := get_node_or_null("Visual")
+    if is_instance_valid(old_visual):
+        remove_child(old_visual)
+        old_visual.queue_free()
+    var visual: Node3D
     if character == "vanguard":
-        var old_visual := get_node_or_null("Visual")
-        if is_instance_valid(old_visual):
-            remove_child(old_visual)
-            old_visual.queue_free()
-        var visual := VANGUARD_VISUAL.instantiate()
-        visual.name = "Visual"
-        add_child(visual)
+        visual = VANGUARD_VISUAL.instantiate()
+    else:
+        visual = Node3D.new()
+        visual.set_script(HUMAN_MODEL_SCRIPT)
+        visual.set("model", models[character])
+        visual.set("weapon", "shotgun")
+    visual.name = "Visual"
+    add_child(visual)
 
 func _find_hud() -> void:
     hud = get_tree().get_first_node_in_group("hud")
@@ -213,6 +224,7 @@ func _physics_process(delta: float) -> void:
     else:
         velocity.y = 0.0
     move_and_slide()
+    _footsteps(delta, sprinting)
     var visual := _visual()
     if visual != null and visual.has_method("locomotion"):
         visual.locomotion(Vector2(velocity.x, velocity.z).length(), shotgun_timer > 0.45)
@@ -230,6 +242,22 @@ func _physics_process(delta: float) -> void:
         interact()
     if Input.is_action_just_pressed("use_first_aid"):
         use_first_aid()
+
+## Ayak sesi: yürürken her adımda, koşarken daha sık ve biraz daha yüksek.
+var _stride := 0.0
+
+func _footsteps(delta: float, sprinting: bool) -> void:
+    var speed := Vector2(velocity.x, velocity.z).length()
+    if not is_on_floor() or speed < 0.6:
+        _stride = 0.0
+        return
+    _stride += speed * delta
+    var stride_len := 1.75 if sprinting else 1.3
+    if _stride >= stride_len:
+        _stride -= stride_len
+        var sfx := get_node_or_null("/root/Sfx")
+        if sfx != null and sfx.has_method("step"):
+            sfx.step(-11.0 if sprinting else -14.0)
 
 func add_ammo(amount: int) -> void:
     shotgun_reserve += amount

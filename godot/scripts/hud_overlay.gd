@@ -49,23 +49,23 @@ func _draw_status() -> void:
     var col := Color("#4fbf5a")
     if low:
         col = Color("#d9403a").lerp(Color("#ff8070"), 0.5 + 0.5 * sin(_t * 7.0))
-    var x := 34.0
+    var x := 40.0
     var y := size.y - 34.0
-    _draw_heart(Vector2(x - 14.0, y - 4.5), col)
-    var hp := Rect2(Vector2(x, y - 8.0), Vector2(190, 7))
+    _draw_heart(Vector2(x - 16.0, y - 5.0), col, 1.35)
+    var hp := Rect2(Vector2(x, y - 10.0), Vector2(230, 10))
     draw_rect(hp, Color(0.03, 0.035, 0.04, 0.7), true)
     if _trail > ratio:
         draw_rect(Rect2(hp.position + Vector2(1, 1), Vector2((hp.size.x - 2.0) * clampf(_trail, 0.0, 1.0), hp.size.y - 2.0)), Color(0.95, 0.85, 0.75, 0.55), true)
     draw_rect(Rect2(hp.position + Vector2(1, 1), Vector2((hp.size.x - 2.0) * clampf(ratio, 0.0, 1.0), hp.size.y - 2.0)), col, true)
     draw_rect(hp, Color(0.8, 0.82, 0.84, 0.28), false, 1.0)
-    var st := Rect2(Vector2(x, y + 4.0), Vector2(150, 4))
+    var st := Rect2(Vector2(x, y + 5.0), Vector2(180, 4))
     draw_rect(st, Color(0.03, 0.035, 0.04, 0.6), true)
     draw_rect(Rect2(st.position, Vector2(st.size.x * clampf(stamina, 0.0, 1.0), st.size.y)), Color(0.92, 0.93, 0.94, 0.85), true)
 
-func _draw_heart(pos: Vector2, c: Color) -> void:
-    draw_circle(pos + Vector2(-2.4, 0), 3.0, c)
-    draw_circle(pos + Vector2(2.4, 0), 3.0, c)
-    draw_colored_polygon(PackedVector2Array([pos + Vector2(-5.3, 0.8), pos + Vector2(5.3, 0.8), pos + Vector2(0, 6.4)]), c)
+func _draw_heart(pos: Vector2, c: Color, k := 1.0) -> void:
+    draw_circle(pos + Vector2(-2.4, 0) * k, 3.0 * k, c)
+    draw_circle(pos + Vector2(2.4, 0) * k, 3.0 * k, c)
+    draw_colored_polygon(PackedVector2Array([pos + Vector2(-5.3, 0.8) * k, pos + Vector2(5.3, 0.8) * k, pos + Vector2(0, 6.4) * k]), c)
 
 ## Görev hedefi: ekrandaysa üstünde elmas + mesafe, değilse kenarda yön oku.
 func _draw_objective(camera: Camera3D) -> void:

@@ -187,9 +187,24 @@ func _physics_process(delta: float) -> void:
 		velocity.y = 0.0
 	move_and_slide()
 	_check_stuck(delta, distance, player_dead)
+	_footsteps(delta, distance)
 	var visual := _visual()
 	if visual != null and visual.has_method("locomotion"):
 		visual.locomotion(_planar.length(), shooting)
+
+## Yakındaki düşmanın ayak sesi: arkadan yaklaşanı duyabilmek için. Uzaktakiler ses çıkarmaz.
+var _stride := 0.0
+
+func _footsteps(delta: float, distance: float) -> void:
+	var speed := _planar.length()
+	if distance > 12.0 or speed < 0.8 or not is_on_floor():
+		return
+	_stride += speed * delta
+	if _stride >= 1.45:
+		_stride = 0.0
+		var sfx := get_node_or_null("/root/Sfx")
+		if sfx != null and sfx.has_method("step_at"):
+			sfx.step_at(global_position, -15.0)
 
 func _check_stuck(delta: float, distance: float, player_dead: bool) -> void:
 	var should_close := distance > (GUNNER_MAX + 1.5 if kind == "gunner" else 2.2)

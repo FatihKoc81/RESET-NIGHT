@@ -41,6 +41,9 @@ func _ignite() -> void:
     var sfx := get_node_or_null("/root/Sfx")
     if sfx != null:
         sfx.play_at("glass", global_position, 2.0)
+        sfx.play_at("fire_burst", global_position, 0.0)
+        if sfx.has_method("loop_at"):
+            sfx.loop_at("fire", self, -4.0, 20.0)
     _spawn_flames()
 
 func _spawn_flames() -> void:

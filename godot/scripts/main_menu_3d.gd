@@ -2,21 +2,31 @@ extends Control
 
 const GAME_SCENE := "res://scenes/Main3D.tscn"
 const BUILDER = preload("res://scripts/ui_asset_builder.gd")
-const BACKDROP = preload("res://scripts/menu_backdrop.gd")
+const ART_SCREEN := preload("res://scripts/art_screen.gd")
+const ITEM_TILE := preload("res://scripts/item_tile.gd")
+const HUMAN_MODEL := preload("res://scripts/human_model.gd")
+const ART := {
+    "home": ["res://assets/ui/menu/home.jpg", Vector2(934, 438)],
+    "sides": ["res://assets/ui/menu/sides.jpg", Vector2(934, 398)],
+    "characters": ["res://assets/ui/menu/characters.jpg", Vector2(928, 398)],
+}
+## Karakter seçimindeki dört açık yuva (görseldeki portreler) ve oyundaki 3B modelleri.
+const CHARACTERS := [
+    {"id": "leader", "name": "LİDER", "model": "survivor", "slot": Rect2(51, 62, 92, 63)},
+    {"id": "sentinel", "name": "NÖBETÇİ", "model": "defender_f", "slot": Rect2(157, 62, 92, 63)},
+    {"id": "vanguard", "name": "ÖNCÜ", "model": "swat", "slot": Rect2(51, 133, 92, 63)},
+    {"id": "scout", "name": "İZCİ", "model": "raider_punk_f", "slot": Rect2(157, 133, 92, 63)},
+]
+const LOCKED_SLOTS := [Rect2(51, 205, 92, 63), Rect2(157, 205, 92, 63)]
+const VERSION_NAME := "1.9.5"
 const FONTS := preload("res://scripts/ui_fonts.gd")
 const PORT := 2456
 const UPDATE_RELEASE_API := "https://api.github.com/repos/FatihKoc81/RESET-NIGHT/releases/tags/godot-android-latest"
-const CURRENT_VERSION_CODE := 29
+const CURRENT_VERSION_CODE := 33
 const UPDATE_FILE := "user://reset-night-update.apk"
 
 var _body: VBoxContainer
 var _notice: Label
-var _content: VBoxContainer
-var _brand_panel: VBoxContainer
-var _page_panel: VBoxContainer
-var _hero_art: TextureRect
-var _hero_fallback: Label
-var _continue_button: Button
 var _join_address: LineEdit
 var _lobby_status: Label
 var _selected_character := "leader"
@@ -27,8 +37,12 @@ var _update_button: Button
 var _update_asset_url := ""
 var _settings := ConfigFile.new()
 var _back_action := Callable()
-var _backdrop: Node3D
 var _scroll: ScrollContainer
+var _art: Control
+var _panel_wrap: CenterContainer
+var _panel: PanelContainer
+var _version: Label
+var _preview_model: Node3D
 
 func _ready() -> void:
     # The whole app opens and stays in landscape, including the main menu.
@@ -55,107 +69,39 @@ func _ready() -> void:
     _layout_menu()
 
 func _build_shell() -> void:
-    # Canlı 3B arka plan: gece sokağı, seçili karakter ve maskeli çete.
-    var background := SubViewportContainer.new()
-    background.name = "Backdrop3D"
-    background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-    background.stretch = true
-    background.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    add_child(background)
-    var viewport := SubViewport.new()
-    viewport.msaa_3d = Viewport.MSAA_2X
-    background.add_child(viewport)
-    _backdrop = Node3D.new()
-    _backdrop.set_script(BACKDROP)
-    _backdrop.set("character", _selected_character)
-    viewport.add_child(_backdrop)
+    # Arka plan: sahibin gönderdiği menü görselleri (ana menü, taraf seçimi, karakter seçimi).
+    # Görseldeki düğmelerin üstüne gerçek, odaklanabilir düğmeler yerleştirilir.
+    _art = Control.new()
+    _art.set_script(ART_SCREEN)
+    _art.name = "MenuArt"
+    add_child(_art)
 
-    # Soldan sağa koyulaşan perde: menü okunur, sahne sağda görünür.
-    var shade := TextureRect.new()
-    shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-    shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-    shade.stretch_mode = TextureRect.STRETCH_SCALE
-    var grad := Gradient.new()
-    grad.set_color(0, Color(0.02, 0.02, 0.03, 0.94))
-    grad.set_color(1, Color(0.02, 0.02, 0.03, 0.0))
-    grad.add_point(0.45, Color(0.02, 0.02, 0.03, 0.78))
-    var tex := GradientTexture2D.new()
-    tex.gradient = grad
-    tex.width = 256
-    tex.height = 4
-    shade.texture = tex
-    add_child(shade)
+    # Ayarlar, modlar, ekip lobisi gibi sayfalar karartılmış görselin ortasında bir panelde açılır.
+    _panel_wrap = CenterContainer.new()
+    _panel_wrap.name = "PanelPage"
+    _panel_wrap.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    _panel_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    add_child(_panel_wrap)
+    _panel = PanelContainer.new()
+    var style := StyleBoxFlat.new()
+    style.bg_color = Color(0.035, 0.035, 0.045, 0.92)
+    style.border_color = Color(0.82, 0.16, 0.16, 0.85)
+    style.set_border_width_all(2)
+    style.set_corner_radius_all(8)
+    style.content_margin_left = 22
+    style.content_margin_right = 22
+    style.content_margin_top = 16
+    style.content_margin_bottom = 16
+    _panel.add_theme_stylebox_override("panel", style)
+    _panel_wrap.add_child(_panel)
 
     var scroll := ScrollContainer.new()
     scroll.name = "MenuScroll"
-    scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-    scroll.offset_left = 26
-    scroll.offset_top = 16
-    scroll.offset_right = -26
-    scroll.offset_bottom = -16
     scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
     scroll.follow_focus = true
-    scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
-    add_child(scroll)
+    scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+    _panel.add_child(scroll)
     _scroll = scroll
-
-    _content = VBoxContainer.new()
-    _content.name = "MenuContentLandscape"
-    _content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    _content.size_flags_vertical = Control.SIZE_EXPAND_FILL
-    _content.add_theme_constant_override("separation", 10)
-    scroll.add_child(_content)
-
-    # Large, centered title artwork at the top of the landscape home screen.
-    _brand_panel = VBoxContainer.new()
-    _brand_panel.name = "CenteredBrandPanel"
-    _brand_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    _brand_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-    _brand_panel.size_flags_stretch_ratio = 1.08
-    _brand_panel.alignment = BoxContainer.ALIGNMENT_CENTER
-    _brand_panel.add_theme_constant_override("separation", 5)
-    _content.add_child(_brand_panel)
-
-    _hero_art = TextureRect.new()
-    _hero_art.name = "ResetNightTitleArtwork"
-    _hero_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-    _hero_art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-    _hero_art.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    # Eski kalabalık afiş görseli yerine sade, okunaklı yazı logosu.
-    _hero_art.visible = false
-
-    _hero_fallback = _label("RESET NIGHT", 76, "#e8e2da")
-    _hero_fallback.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-    FONTS.make_title(_hero_fallback, 76)
-    _hero_fallback.visible = true
-
-    var hero_center := VBoxContainer.new()
-    hero_center.name = "CenteredLogo"
-    hero_center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    hero_center.size_flags_vertical = Control.SIZE_EXPAND_FILL
-    hero_center.alignment = BoxContainer.ALIGNMENT_END
-    hero_center.add_child(_hero_fallback)
-    _brand_panel.add_child(hero_center)
-
-    var subtitle := _label("GECE ÇÖKTÜ. HAYATTA KAL.", 20, "#d23b3b")
-    subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-    _brand_panel.add_child(subtitle)
-
-    var divider := ColorRect.new()
-    divider.color = Color(0.82, 0.16, 0.16, 0.8)
-    divider.custom_minimum_size = Vector2(0, 2)
-    _content.add_child(divider)
-
-    # Symmetrical two-column navigation beneath the centered logo.
-    _page_panel = VBoxContainer.new()
-    _page_panel.name = "SymmetricNavigationPanel"
-    _page_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    _page_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-    _page_panel.size_flags_stretch_ratio = 0.92
-    _page_panel.alignment = BoxContainer.ALIGNMENT_CENTER
-    _page_panel.add_theme_constant_override("separation", 7)
-    _content.add_child(_page_panel)
 
     _body = VBoxContainer.new()
     _body.name = "MenuPage"
@@ -163,30 +109,50 @@ func _build_shell() -> void:
     _body.size_flags_vertical = Control.SIZE_EXPAND_FILL
     _body.alignment = BoxContainer.ALIGNMENT_CENTER
     _body.add_theme_constant_override("separation", 8)
-    _page_panel.add_child(_body)
+    scroll.add_child(_body)
 
-    _notice = _label("", 12, "#e1b8ad")
+    # Bildirimler ekranın altında, her sayfada görünür.
+    _notice = _label("", 15, "#f1d2c8")
     _notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-    _notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-    _page_panel.add_child(_notice)
+    _notice.anchor_left = 0.2
+    _notice.anchor_right = 0.8
+    _notice.anchor_top = 1.0
+    _notice.anchor_bottom = 1.0
+    _notice.offset_top = -44.0
+    _notice.offset_bottom = -12.0
+    _notice.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
+    _notice.add_theme_constant_override("shadow_offset_y", 2)
+    _notice.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    add_child(_notice)
 
+    _version = _label("v" + VERSION_NAME, 14, "#d9d4cf")
+    _version.autowrap_mode = TextServer.AUTOWRAP_OFF
+    _version.position = Vector2(14, 8)
+    _version.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    add_child(_version)
 
 func _layout_menu() -> void:
     var view := get_viewport_rect().size
     if view.x <= 0.0 or view.y <= 0.0:
         return
-    # Menü sol yarıda; sağ yarıda 3B sahne görünür.
-    var panel_w := clampf(view.x * 0.46, 380.0, 760.0)
+    var panel_w := clampf(view.x * 0.5, 420.0, 680.0)
     if is_instance_valid(_scroll):
-        _scroll.offset_right = -(view.x - panel_w - 26.0)
-    if is_instance_valid(_content):
-        _content.custom_minimum_size = Vector2(panel_w - 26.0, maxf(380.0, view.y - 32.0))
-    if is_instance_valid(_hero_art):
-        var logo_height := clampf(view.y * 0.3, 140.0, 300.0)
-        _hero_art.custom_minimum_size = Vector2(panel_w - 40.0, logo_height)
-        _hero_art.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-        if is_instance_valid(_hero_fallback):
-            _hero_fallback.custom_minimum_size = Vector2(panel_w - 40.0, 96.0)
+        _scroll.custom_minimum_size = Vector2(panel_w, minf(view.y * 0.82, 620.0))
+
+## Görseli tam ekran (düğmeler görselin üstünde) gösterir.
+func _use_art(key: String, show_all := false) -> void:
+    var entry: Array = ART[key]
+    _art.setup(load(entry[0]) as Texture2D, entry[1], show_all)
+    _panel_wrap.visible = false
+    _version.visible = key == "home"
+
+## Karartılmış görselin üstünde panel sayfası.
+func _use_panel(key: String, dim := 0.78) -> void:
+    var entry: Array = ART[key]
+    _art.setup(load(entry[0]) as Texture2D, entry[1], false)
+    _art.dim = dim
+    _panel_wrap.visible = true
+    _version.visible = false
 
 func _label(value: String, font_size: int, color: String) -> Label:
     var label := Label.new()
@@ -199,15 +165,19 @@ func _label(value: String, font_size: int, color: String) -> Label:
 func _clear_page() -> void:
     for child in _body.get_children():
         child.queue_free()
+    _art.clear()
+    _preview_model = null
     _notice.text = ""
     _back_action = Callable()
+    _use_panel("home")
     # Kol / klavye: her sayfada ilk düğme odak alır, B (ui_cancel) bir geri gider.
     call_deferred("_focus_first")
 
 func _focus_first() -> void:
-    for child in _body.find_children("*", "Control", true, false):
+    var root: Control = _body if _panel_wrap.visible else _art
+    for child in root.find_children("*", "Control", true, false):
         var control := child as Control
-        if _is_freed_branch(control):
+        if _is_freed_branch(control, root):
             continue
         if control.is_visible_in_tree() and control.focus_mode != Control.FOCUS_NONE and not (control is Label) and not (control is Container):
             if control is BaseButton and (control as BaseButton).disabled:
@@ -215,8 +185,8 @@ func _focus_first() -> void:
             control.grab_focus()
             return
 
-func _is_freed_branch(node: Node) -> bool:
-    while node != null and node != _body:
+func _is_freed_branch(node: Node, root: Node) -> bool:
+    while node != null and node != root:
         if node.is_queued_for_deletion():
             return true
         node = node.get_parent()
@@ -240,36 +210,33 @@ func _add_button_to(parent: Control, caption: String, action: Callable, min_heig
     return button
 
 func _add_page_title(value: String) -> void:
-    var label := _label(value, 22, "#f0e8e3")
+    var label := _label(value, 30, "#f0e8e3")
+    FONTS.make_title(label, 30)
     label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     _body.add_child(label)
 
 func _show_home() -> void:
     _clear_page()
-
-    var play_button := _add_button("OYNA  /  TARAFINI SEÇ", _show_sides, 66)
-    play_button.add_theme_font_size_override("font_size", 22)
-
-    var grid := GridContainer.new()
-    grid.name = "SymmetricHomeButtonGrid"
-    grid.columns = 1
-    grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    grid.add_theme_constant_override("h_separation", 14)
-    grid.add_theme_constant_override("v_separation", 9)
-    _body.add_child(grid)
-
-    _add_button_to(grid, "KARAKTER SEÇİMİ  /  EŞYALAR", _show_characters, 54)
-    _add_button_to(grid, "AYARLAR", _show_settings, 54)
-    _add_button_to(grid, "LİDERLİK TABLOSU", _show_leaderboard, 54)
-    _continue_button = _add_button_to(grid, "KAYITLI OYUNA DEVAM ET", _continue_game, 54)
-    _continue_button.disabled = not FileAccess.file_exists("user://save_game.dat")
-
+    _use_art("home")
+    # Bölgeler sahibin gönderdiği ana menü görselindeki düğmelerin yerleridir (934x438 ölçeğinde).
+    _art.hotspot(Rect2(55, 150, 293, 38), "OYNA  /  TARAFINI SEÇ", _show_sides)
+    _art.hotspot(Rect2(52, 195, 280, 37), "KARAKTER SEÇİMİ", _show_characters)
+    _art.hotspot(Rect2(50, 238, 270, 37), "EŞYALAR  /  ENVANTER", _show_inventory)
+    _art.hotspot(Rect2(46, 282, 259, 37), "AYARLAR", _show_settings)
+    _art.hotspot(Rect2(42, 325, 253, 37), "LİDERLİK TABLOSU", _show_leaderboard)
+    _art.hotspot(Rect2(35, 372, 245, 38), "ÇIKIŞ", _exit_game)
+    _art.hotspot(Rect2(760, 10, 42, 42), "KAYITLI OYUNA DEVAM ET", _continue_game)
+    _art.hotspot(Rect2(813, 10, 42, 42), "LİDERLİK TABLOSU", _show_leaderboard)
+    _art.hotspot(Rect2(867, 10, 42, 42), "AYARLAR", _show_settings)
     var records := ConfigFile.new()
     records.load("user://records.cfg")
     if bool(records.get_value("records", "chapter1_done", false)):
-        play_button.text = "OYNA  /  TARAFINI SEÇ   •   BÖLÜM 1 ✓"
-    var exit_button := _add_button("ÇIKIŞ", _exit_game, 54)
-    exit_button.add_theme_font_size_override("font_size", 17)
+        var badge := _label("BÖLÜM 1 ✓", 12, "#ffd9d2")
+        badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+        badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+        badge.autowrap_mode = TextServer.AUTOWRAP_OFF
+        badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        _art.place(badge, Rect2(270, 150, 64, 38))
 
 func _check_for_updates() -> void:
     if not is_instance_valid(_update_request) or _update_request.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED:
@@ -338,12 +305,18 @@ func _finish_update_check(message: String) -> void:
 
 func _show_sides() -> void:
     _clear_page()
-    _add_page_title("TARAFINI SEÇ")
-    _body.add_child(_label("Bu gece hangi taraftasın? Karşındaki düşmanlar zombiler değil, acımasız insan çeteleri.", 14, "#c4b9b4"))
-    _add_button("🛡  SAVUNMA\nGüvenli bölgeleri koru • Barikat kur • İnsan saldırganlara karşı koy", func(): _select_side("defense"), 88)
-    _add_button("⚔  SALDIRI\nAcımasız insan çetesine katıl • Savunma hatlarını aş • Bölgeyi ele geçir", func(): _select_side("attack"), 88)
-    _add_button("←  ANA MENÜ", _show_home, 46)
+    _use_art("sides")
+    _art.hotspot(Rect2(165, 55, 290, 285), "SAVUNMA  •  Bölgeyi koru, üsleri savun", func(): _select_side("defense"))
+    _art.hotspot(Rect2(480, 55, 298, 285), "TAARRUZ  •  Hedeflere ilerle, alanları ele geçir", func(): _select_side("attack"))
+    _art.place(_back_button(_show_home), Rect2(12, 10, 120, 38))
     _back_action = _show_home
+
+func _back_button(action: Callable) -> Button:
+    var button := Button.new()
+    button.text = "‹  GERİ"
+    button.add_theme_font_size_override("font_size", 22)
+    button.pressed.connect(action)
+    return button
 
 func _select_side(value: String) -> void:
     _selected_side = value
@@ -356,13 +329,13 @@ func _select_side(value: String) -> void:
 
 func _show_modes() -> void:
     _clear_page()
-    var side_title := "SAVUNMA TARAFI" if _selected_side == "defense" else "SALDIRI TARAFI"
-    _add_page_title(side_title + " • OYUN MODLARI")
-    _body.add_child(_label("Seçilen taraf: " + ("Savunma" if _selected_side == "defense" else "Saldırı"), 14, "#d4c4bd"))
-    _add_button("💀  SOLO  •  BÖLÜM 1: İLK GECE\nSandıkları bul • 3 dalgayı püskürt • Şafağa kadar dayan", _start_solo, 76)
-    _add_button("👥  EKİP\n2–4 kişilik • Çevrimiçi / Yerel ağ", _show_coop, 76)
-    _add_button("📜  HİKÂYE & GÖREV\nBölüm 1: İlk Gece  •  Bölüm 2 yakında", _start_story, 76)
-    _add_button("←  TARAF SEÇİMİNE DÖN", _show_sides, 46)
+    _use_panel("sides", 0.6)
+    var side_title := "SAVUNMA" if _selected_side == "defense" else "TAARRUZ"
+    _add_page_title(side_title + "  •  OYUN MODU")
+    _add_button("SOLO  •  BÖLÜM 1: İLK GECE\nSandıkları bul • 3 dalgayı püskürt • Şafağa kadar dayan", _start_solo, 76)
+    _add_button("EKİP\n2–4 kişilik • Çevrimiçi / Yerel ağ", _show_coop, 76)
+    _add_button("HİKÂYE & GÖREV\nBölüm 1: İlk Gece  •  Bölüm 2 yakında", _start_story, 76)
+    _add_button("‹  TARAF SEÇİMİNE DÖN", _show_sides, 46)
     _back_action = _show_sides
 
 func _start_solo() -> void:
@@ -388,14 +361,14 @@ func _start_map(mode: String) -> void:
 func _show_coop() -> void:
     _clear_page()
     _add_page_title("EKİP LOBİSİ")
-    _body.add_child(_label("2–4 oyuncu • Aynı Wi-Fi / LAN veya yönlendirilebilir IP", 13, "#c4b9b4"))
+    _body.add_child(_label("2–4 oyuncu • Aynı Wi-Fi / LAN veya yönlendirilebilir IP", 17, "#c4b9b4"))
     _add_button("ODA OLUŞTUR (HOST)", _host_game, 58)
     _join_address = LineEdit.new()
     _join_address.placeholder_text = "Oda sahibinin IP adresi (örn. 192.168.1.10)"
     _join_address.custom_minimum_size.y = 48
     _body.add_child(_join_address)
     _add_button("ODAYA KATIL", _join_game, 54)
-    _lobby_status = _label("Henüz bir lobiye bağlanmadın.", 13, "#d4c4bd")
+    _lobby_status = _label("Henüz bir lobiye bağlanmadın.", 17, "#d4c4bd")
     _body.add_child(_lobby_status)
     _add_button("OYUNU BAŞLAT (HOST)", _start_coop, 58)
     _add_button("LOBİDEN AYRIL", _leave_lobby, 46)
@@ -453,26 +426,165 @@ func _start_coop() -> void:
 
 func _show_characters() -> void:
     _clear_page()
-    _add_page_title("KARAKTER SEÇİMİ / EŞYALAR")
-    _body.add_child(_label("Aktif karakter: " + _character_title(_selected_character), 16, "#e6d8cf"))
-    _add_button("🧥  LİDER / DERİ CEKET", func(): _select_character("leader"))
-    _add_button("🪖  ÖNCÜ / TAKTİK EKİPMAN", func(): _select_character("vanguard"))
-    _body.add_child(_label("Eşya ve envanter yönetimi oyun içinde açılır. Karakterler ve şehir gerçekçi 3B modellerdir (CC0 Quaternius).", 13, "#c4b9b4"))
-    _add_button("←  ANA MENÜ", _show_home, 46)
+    _use_art("characters", true)
+    _art.hotspot(Rect2(20, 8, 42, 34), "GERİ", _show_home)
+    for entry in CHARACTERS:
+        var id: String = entry["id"]
+        var slot: Rect2 = entry["slot"]
+        var frame := Panel.new()
+        frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        var box := StyleBoxFlat.new()
+        box.draw_center = false
+        var chosen := id == _selected_character
+        box.border_color = Color("#ff3b30") if chosen else Color(0.7, 0.72, 0.75, 0.0)
+        box.set_border_width_all(3 if chosen else 0)
+        box.set_corner_radius_all(6)
+        box.shadow_color = Color(1.0, 0.15, 0.1, 0.55) if chosen else Color(0, 0, 0, 0)
+        box.shadow_size = 8 if chosen else 0
+        frame.add_theme_stylebox_override("panel", box)
+        _art.place(frame, slot.grow(1.0))
+        if chosen:
+            var check := _label("✓", 14, "#ffffff")
+            check.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+            check.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+            check.autowrap_mode = TextServer.AUTOWRAP_OFF
+            var dot := StyleBoxFlat.new()
+            dot.bg_color = Color("#e0241c")
+            dot.set_corner_radius_all(4)
+            check.add_theme_stylebox_override("normal", dot)
+            _art.place(check, Rect2(slot.end.x - 22, slot.end.y - 20, 18, 16))
+        _art.hotspot(slot, str(entry["name"]), func(): _select_character(id))
+    for locked in LOCKED_SLOTS:
+        _art.hotspot(locked, "KİLİTLİ", func(): _notice.text = "Bu karakter sonraki bölümlerde açılacak.")
+    _build_character_preview()
+    _build_equipment_panel()
+    _art.hotspot(Rect2(635, 300, 277, 45), "SEÇ & DEVAM ET", _show_sides)
     _back_action = _show_home
+    # Kol ile ilk odak seçili karakterde olsun.
+    call_deferred("_focus_selected_character")
+
+func _focus_selected_character() -> void:
+    for child in _art.get_children():
+        if child is Button and (child as Button).text == _character_title(_selected_character):
+            (child as Button).grab_focus()
+            return
+
+## Ortadaki karakter: seçilen 3B model, şeffaf arka planlı küçük bir sahnede.
+func _build_character_preview() -> void:
+    var holder := SubViewportContainer.new()
+    holder.stretch = true
+    holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    var viewport := SubViewport.new()
+    viewport.transparent_bg = true
+    viewport.own_world_3d = true
+    viewport.msaa_3d = Viewport.MSAA_2X
+    holder.add_child(viewport)
+    var env := WorldEnvironment.new()
+    var environment := Environment.new()
+    environment.background_mode = Environment.BG_CLEAR_COLOR
+    environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+    environment.ambient_light_color = Color(0.42, 0.45, 0.55)
+    environment.ambient_light_energy = 0.9
+    environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+    env.environment = environment
+    viewport.add_child(env)
+    var key := DirectionalLight3D.new()
+    key.rotation_degrees = Vector3(-28, 30, 0)
+    key.light_energy = 1.1
+    key.light_color = Color(1.0, 0.86, 0.7)
+    viewport.add_child(key)
+    var rim := DirectionalLight3D.new()
+    rim.rotation_degrees = Vector3(-10, 200, 0)
+    rim.light_energy = 1.4
+    rim.light_color = Color(0.5, 0.65, 1.0)
+    viewport.add_child(rim)
+    var camera := Camera3D.new()
+    camera.fov = 30.0
+    camera.position = Vector3(0, 1.0, 4.6)
+    camera.rotation_degrees = Vector3(-3, 0, 0)
+    viewport.add_child(camera)
+    var entry := _character_entry(_selected_character)
+    var model := Node3D.new()
+    model.set_script(HUMAN_MODEL)
+    model.set("model", entry["model"])
+    model.set("weapon", "shotgun")
+    model.rotation.y = PI - 0.35
+    viewport.add_child(model)
+    _preview_model = model
+    _art.place(holder, Rect2(350, 6, 180, 372))
+    var name_label := _label(str(entry["name"]), 30, "#f3ede6")
+    FONTS.make_title(name_label, 30)
+    name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    name_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+    name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    _art.place(name_label, Rect2(350, 356, 180, 30))
+
+## Sağdaki EKİPMAN / YÜK kutusu: görseldeki örnek silahlar yerine oyundaki gerçek başlangıç ekipmanı.
+func _build_equipment_panel() -> void:
+    var cover := Panel.new()
+    cover.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    var box := StyleBoxFlat.new()
+    box.bg_color = Color(0.045, 0.047, 0.055, 1.0)
+    box.set_corner_radius_all(4)
+    cover.add_theme_stylebox_override("panel", box)
+    _art.place(cover, Rect2(646, 62, 258, 222))
+    var tiles := [
+        ["bat", "Çivili sopa", "", Rect2(650, 66, 124, 60)],
+        ["shotgun", "Pompalı", "2/20", Rect2(778, 66, 122, 60)],
+        ["medkit", "İlk yardım", "x1", Rect2(650, 130, 81, 58)],
+        ["molotov", "Molotof", "x2", Rect2(735, 130, 81, 58)],
+        ["flashlight", "Fener", "", Rect2(820, 130, 80, 58)],
+    ]
+    for t in tiles:
+        var tile := Control.new()
+        tile.set_script(ITEM_TILE)
+        tile.set("icon", t[0])
+        tile.set("caption", t[1])
+        tile.set("count", t[2])
+        _art.place(tile, t[3])
+    var stats := [["Can", 100, Color("#4fbf5a")], ["Dayanıklılık", 100, Color("#3aa8e0")], ["Hız", 100, Color("#3aa8e0")]]
+    for i in range(stats.size()):
+        var row := _label("%s" % stats[i][0], 18, "#f0ece6")
+        row.autowrap_mode = TextServer.AUTOWRAP_OFF
+        row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        _art.place(row, Rect2(656, 196 + i * 29, 150, 16))
+        var value := _label(str(stats[i][1]), 18, "#f0ece6")
+        value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+        value.autowrap_mode = TextServer.AUTOWRAP_OFF
+        value.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        _art.place(value, Rect2(840, 196 + i * 29, 58, 16))
+        var bar := ColorRect.new()
+        bar.color = stats[i][2]
+        bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        _art.place(bar, Rect2(656, 214 + i * 29, 240.0 * float(stats[i][1]) / 100.0, 3))
 
 func _select_character(value: String) -> void:
     _selected_character = value
-    if is_instance_valid(_backdrop) and _backdrop.get("character") != value:
-        _backdrop.set("character", value)
-        if _backdrop.has_method("refresh_hero"):
-            _backdrop.refresh_hero()
     _settings.set_value("player", "character", value)
     _settings.save("user://settings.cfg")
     _show_characters()
 
+func _character_entry(value: String) -> Dictionary:
+    for entry in CHARACTERS:
+        if entry["id"] == value:
+            return entry
+    return CHARACTERS[0]
+
 func _character_title(value: String) -> String:
-    return "Lider" if value == "leader" else "Öncü"
+    return str(_character_entry(value)["name"])
+
+## Eşyalar / envanter: oyuna hangi ekipmanla başlandığı ve sokakta neler bulunabileceği.
+func _show_inventory() -> void:
+    _clear_page()
+    _add_page_title("EŞYALAR  /  ENVANTER")
+    _body.add_child(_label("BAŞLANGIÇ EKİPMANI", 19, "#f5c04a"))
+    _body.add_child(_label("• Çivili sopa: yakın dövüş, dayanıklılığı biterse yumrukla devam edersin.\n• Pompalı tüfek: 2 fişek şarjörde, 20 yedek.\n• İlk yardım kiti x1  •  Molotof x2  •  El feneri", 18, "#e6ded6"))
+    _body.add_child(_label("SOKAKTA BULUNANLAR", 19, "#f5c04a"))
+    _body.add_child(_label("Sandıklar ve düşenler: kartuş, ilk yardım, molotof, tahta, hurda metal, dikenli tel, kumaş, alkol.", 18, "#e6ded6"))
+    _body.add_child(_label("ÜRETİM (oyun içinde çantadan)", 19, "#f5c04a"))
+    _body.add_child(_label("• Molotof: kumaş + alkol\n• İlk yardım: 2 kumaş + alkol\n• Dikenli tel tuzağı: hurda metal + dikenli tel\n• Sopa takviyesi: 2 hurda metal + 2 dikenli tel", 18, "#e6ded6"))
+    _add_button("‹  ANA MENÜ", _show_home, 48)
+    _back_action = _show_home
 
 func _show_settings() -> void:
     _clear_page()
@@ -493,7 +605,7 @@ func _show_settings() -> void:
     sensitivity.value = float(_settings.get_value("controls", "touch_sensitivity", 1.0))
     sensitivity.value_changed.connect(_set_touch_sensitivity)
     _body.add_child(sensitivity)
-    _body.add_child(_label("Grafik profili: Mobil uyumlu GL Compatibility (Godot proje ayarı).", 12, "#c4b9b4"))
+    _body.add_child(_label("Grafik profili: Mobil uyumlu GL Compatibility (Godot proje ayarı).", 16, "#c4b9b4"))
     _add_page_title("UYGULAMA")
     _update_button = _add_button("⬇  GÜNCELLEMEYİ KONTROL ET", _check_for_updates, 72)
     _add_button("←  ANA MENÜ", _show_home, 64)
@@ -516,7 +628,13 @@ func _set_touch_sensitivity(value: float) -> void:
 func _show_leaderboard() -> void:
     _clear_page()
     _add_page_title("LİDERLİK TABLOSU")
-    _body.add_child(_label("Çevrimiçi skor tablosu için sunucu/API henüz yapılandırılmadı. Bu ekran hazır; gerçek sıralama servisi bağlandığında skorlar burada gösterilecek.", 14, "#c4b9b4"))
+    var records := ConfigFile.new()
+    records.load("user://records.cfg")
+    var best := int(records.get_value("records", "best_score", 0))
+    var done := bool(records.get_value("records", "chapter1_done", false))
+    _body.add_child(_label("BU TELEFONDAKİ REKORUN", 19, "#f5c04a"))
+    _body.add_child(_label("En yüksek skor: %d\nBölüm 1 — İlk Gece: %s" % [best, "tamamlandı ✓" if done else "henüz tamamlanmadı"], 20, "#f0ece6"))
+    _body.add_child(_label("Çevrimiçi sıralama için sunucu henüz bağlanmadı; bağlandığında diğer oyuncuların skorları da burada görünecek.", 16, "#c4b9b4"))
     _add_button("←  ANA MENÜ", _show_home, 46)
     _back_action = _show_home
 

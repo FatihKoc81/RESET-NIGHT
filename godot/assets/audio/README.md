@@ -9,3 +9,5 @@
 - SHA-256: `6428d92fa8609ab9ebc279a705b69fb209c36aa9e6ca526f85fb7ba696a88edd`
 
 Oyun bu sesi `game_director.gd` içinde ACİL DURUM YAYINI ekranı açılınca çalar. Anons sürerken oyunun kendi siren, telsiz, uyarı tonu ve korna efektleri susturulur.
+
+Sahip isteği (19 Aralık 2026, 22:40): bu anons **her bölümün başında** aynı sesle çalar. Bölüm sahnesi her açıldığında (yeni oyun, TEKRAR DENE, kayıtlı oyuna devam, yeni bölümler) ACİL DURUM YAYINI ekranıyla birlikte çalınır. Sahibin 22:40'ta gönderdiği videodaki ses izi bu dosyayla örnek örnek aynıdır (doğrulandı).

@@ -198,7 +198,7 @@ func _warm_up_shaders() -> void:
     var glyphs := CanvasLayer.new()
     holder.add_child(glyphs)
     var alphabet := "ABCÇDEFGĞHIİJKLMNOÖPRSŞTUÜVYZQWX abcçdefgğhıijklmnoöprsştuüvyzqwx 0123456789:/•—!?.,%…-+()"
-    var sizes := [[FONTS.title(), 40], [FONTS.title(), 44], [FONTS.title(), 48], [FONTS.body(), 14], [FONTS.body(), 16], [FONTS.body(), 17], [FONTS.body(), 19], [FONTS.body(), 20], [FONTS.body(), 24]]
+    var sizes := [[FONTS.title(), 30], [FONTS.title(), 40], [FONTS.title(), 44], [FONTS.title(), 48], [FONTS.body(), 14], [FONTS.body(), 16], [FONTS.body(), 15], [FONTS.body(), 17], [FONTS.body(), 18], [FONTS.body(), 19], [FONTS.body(), 20], [FONTS.body(), 24]]
     for i in range(sizes.size()):
         var label := Label.new()
         label.text = alphabet
@@ -604,7 +604,7 @@ func _update_objective() -> void:
     match stage:
         Stage.CACHES:
             title = "GÖREV 1/3"
-            text = "%s  %d/%d" % ["Erzak sandıklarını ara" if _defense() else "Sandıkları yağmala", found, mini(SUPPLY_CACHE_GOAL, total)]
+            text = "%s (%d/%d)" % ["Erzak sandıklarını ara" if _defense() else "Sandıkları yağmala", found, mini(SUPPLY_CACHE_GOAL, total)]
         Stage.WAVES:
             title = "GÖREV 2/3  •  DALGA %d/%d" % [mini(wave + (0 if wave_active else 1), WAVE_COUNTS.size()), WAVE_COUNTS.size()]
             text = "Saldırganları püskürt" if _defense() else "Karşı saldırıyı kır"
@@ -858,42 +858,45 @@ func _build_ui() -> void:
     _boss_label.size = Vector2(360, 18)
     _boss_label.text = "KASAP"
 
-    _timer_label = _make_label(root, 19, Color("#f2c078"))
+    # Üst orta: büyük altın sarısı gece sayacı, altında öldürülen ve skor.
+    _timer_label = _make_label(root, 30, Color("#f5c04a"))
+    FONTS.make_title(_timer_label, 30)
+    _timer_label.add_theme_color_override("font_color", Color("#f5c04a"))
     _timer_label.anchor_left = 0.5
     _timer_label.anchor_right = 0.5
     _timer_label.offset_left = -170.0
     _timer_label.offset_right = 170.0
-    _timer_label.offset_top = 14.0
-    _timer_label.offset_bottom = 40.0
+    _timer_label.offset_top = 8.0
+    _timer_label.offset_bottom = 48.0
     _timer_label.text = "GECE  00:00"
 
-    _stats_label = _make_label(root, 12, Color(0.88, 0.84, 0.78, 0.85))
+    _stats_label = _make_label(root, 15, Color(0.95, 0.93, 0.9, 0.95))
     _stats_label.anchor_left = 0.5
     _stats_label.anchor_right = 0.5
     _stats_label.offset_left = -170.0
     _stats_label.offset_right = 170.0
-    _stats_label.offset_top = 40.0
-    _stats_label.offset_bottom = 58.0
+    _stats_label.offset_top = 46.0
+    _stats_label.offset_bottom = 66.0
 
     # Sol üst: görev başlığı, ince çizgi, görev.
-    _objective_title = _make_label(root, 13, Color("#f2b45a"))
+    _objective_title = _make_label(root, 19, Color("#f5c04a"))
     _objective_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
     _objective_title.offset_left = 26.0
     _objective_title.offset_right = 480.0
-    _objective_title.offset_top = 18.0
-    _objective_title.offset_bottom = 36.0
+    _objective_title.offset_top = 14.0
+    _objective_title.offset_bottom = 38.0
     var rule := ColorRect.new()
-    rule.color = Color(0.95, 0.7, 0.35, 0.7)
+    rule.color = Color(0.96, 0.75, 0.29, 0.85)
     rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    rule.position = Vector2(26, 38)
-    rule.size = Vector2(30, 2)
+    rule.position = Vector2(26, 40)
+    rule.size = Vector2(44, 2)
     root.add_child(rule)
-    _objective_label = _make_label(root, 16, Color("#efe6d8"))
+    _objective_label = _make_label(root, 18, Color("#f2ece2"))
     _objective_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
     _objective_label.offset_left = 26.0
-    _objective_label.offset_right = 480.0
-    _objective_label.offset_top = 42.0
-    _objective_label.offset_bottom = 64.0
+    _objective_label.offset_right = 520.0
+    _objective_label.offset_top = 44.0
+    _objective_label.offset_bottom = 68.0
     _hud_items = [_timer_label, _stats_label, _objective_title, rule, _objective_label]
     _phase_label = _make_label(root, 40, Color("#ff4a42"))
     FONTS.make_title(_phase_label, 40)
