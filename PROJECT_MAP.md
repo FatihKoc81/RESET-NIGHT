@@ -24,6 +24,9 @@ Oyuncu hareketi (sanal joystick/WASD) → karşı fraksiyondan insan AI düşman
 - `.github/`: GitHub Actions ve depo otomasyonu.
 - `IMG-20261110-WA0002.jpg`: görsel referans.
 
+## Sabit açılış anonsu (KİLİTLİ)
+- `godot/assets/audio/acilis_anonsu.wav`: sahip onaylı açılış anonsu ve müziği; ACİL DURUM YAYINI ekranında `game_director.gd` çalar. Değiştirilmez, işlenmez. Bkz. `godot/assets/audio/README.md`.
+
 ## Kontroller
 - Sol sanal joystick: hareket
 - VUR: yakın dövüş

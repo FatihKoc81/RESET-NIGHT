@@ -28,6 +28,7 @@ You are the primary developer and implementation owner of RESET NIGHT. The repos
 - Preserve SAVUNMA and SALDIRI factions and SOLO, EKİP, HİKÂYE & GÖREV modes.
 - Enemies are human attackers, not zombies, undead, infected, monsters, or supernatural creatures.
 - Build genuinely playable systems, not visual placeholders.
+- KİLİTLİ: `godot/assets/audio/acilis_anonsu.wav` sahip onaylı sabit açılış anonsu ve müziğidir (2026-12-19). Asla değiştirme, işleme, kırpma, yeniden kodlama veya başka sesle değiştirme; içe aktarma ayarını (sıkıştırmasız) da değiştirme. Bkz. `godot/assets/audio/README.md`.
 
 ## CLAUDE – KOTA KORUMA VE VERİMLİ ÇALIŞMA PROTOKOLÜ (sahip kararı 2026-11-27)
 

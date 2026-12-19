@@ -1,0 +1,11 @@
+# Sabit açılış anonsu ve müziği — DEĞİŞTİRME
+
+`acilis_anonsu.wav`, RESET NIGHT'ın **sahip tarafından onaylanmış, kalıcı** açılış anonsu ve müziğidir (onay: 19 Aralık 2026).
+
+- Bu dosyayı değiştirme, silme, başka bir sesle değiştirme.
+- Sese hiçbir işlem uygulama: EQ, ses seviyesi/normalize, kırpma, hızlandırma, yeniden kodlama yok.
+- Godot içe aktarma ayarı sıkıştırmasızdır (`acilis_anonsu.wav.import`); bunu da değiştirme.
+- Kaynak: sahibin gönderdiği kayıttaki ses izi, kodek kodu çözülerek bire bir PCM WAV'a çıkarıldı (17,05 sn, 44,1 kHz, stereo).
+- SHA-256: `6428d92fa8609ab9ebc279a705b69fb209c36aa9e6ca526f85fb7ba696a88edd`
+
+Oyun bu sesi `game_director.gd` içinde ACİL DURUM YAYINI ekranı açılınca çalar. Anons sürerken oyunun kendi siren, telsiz, uyarı tonu ve korna efektleri susturulur.

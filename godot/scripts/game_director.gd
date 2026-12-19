@@ -19,6 +19,9 @@ const WAVE_GUNNERS := [0, 2, 3]
 const INTRO_LENGTH := 11.0
 ## Açılıştaki acil durum yayını (siyah ekran, uyarı tonu, duyuru, geri sayım); sonra kamera uçuşu.
 const BROADCAST_LENGTH := 9.0
+## SABİT AÇILIŞ ANONSU VE MÜZİĞİ — sahip onaylı (2026-12-19). Dosyayı DEĞİŞTİRME, işleme
+## (EQ, ses seviyesi, kırpma, yeniden kodlama) ve başka sesle DEĞİŞTİRME. Ayrıntı: assets/audio/README.md
+const ACILIS_ANONSU_PATH := "res://assets/audio/acilis_anonsu.wav"
 const BROADCAST_TEXT := "BU BİR TATBİKAT DEĞİLDİR.\n\nYıllık Arınma Gecesi birazdan başlıyor.\nSiren çaldığı andan şafağa kadar hiçbir kural geçerli değildir.\nPolis, itfaiye ve ambulans hizmetleri gece boyunca askıya alınmıştır.\n\nKapılarınızı kilitleyin. Sevdiklerinizi koruyun.\nTanrı hepimizi korusun."
 const WAVE_BREAK := 7.0
 const EXTRACT_POS := Vector3(-29.0, 0.0, -3.0)
@@ -84,6 +87,7 @@ var _broadcast_root: Control
 var _broadcast_body: Label
 var _broadcast_count: Label
 var _broadcast_live: Label
+var _anons: AudioStreamPlayer
 var _caches_announced := 0
 var boss_spawned := false
 var boss_down := false
@@ -224,7 +228,26 @@ func _start_broadcast() -> void:
         _broadcast_count.text = ""
     if is_instance_valid(_siren):
         _siren.volume_db = -34.0
-    _sfx("eas", -6.0)
+    if not _play_anons():
+        _sfx("eas", -6.0)
+
+## Sabit açılış anonsunu olduğu gibi (0 dB, işlemsiz) çalar. Anons sürerken oyunun kendi
+## siren/telsiz/korna efektleri susturulur ki açılış sesi duyulduğu gibi kalsın.
+func _play_anons() -> bool:
+    var stream := load(ACILIS_ANONSU_PATH) as AudioStream
+    if stream == null:
+        return false
+    if not is_instance_valid(_anons):
+        _anons = AudioStreamPlayer.new()
+        _anons.name = "AcilisAnonsu"
+        add_child(_anons)
+    _anons.stream = stream
+    _anons.volume_db = 0.0
+    _anons.play()
+    return true
+
+func _anons_playing() -> bool:
+    return is_instance_valid(_anons) and _anons.playing
 
 func _update_broadcast(delta: float) -> void:
     _broadcast_time += delta
@@ -240,8 +263,9 @@ func _update_broadcast(delta: float) -> void:
         var text := "ARINMA BAŞLIYOR  %d" % maxi(n, 1)
         if _broadcast_count.text != text:
             _broadcast_count.text = text
-            _sfx("radio", -8.0)
-    if is_instance_valid(_siren):
+            if not _anons_playing():
+                _sfx("radio", -8.0)
+    if is_instance_valid(_siren) and not _anons_playing():
         _siren.volume_db = lerpf(-34.0, -14.0, clampf((_broadcast_time - countdown_start) / 3.0, 0.0, 1.0))
     if _broadcast_time >= BROADCAST_LENGTH:
         _end_broadcast()
@@ -255,9 +279,10 @@ func _end_broadcast() -> void:
         fade.tween_property(_broadcast_root, "modulate:a", 0.0, 0.6)
         fade.tween_callback(_broadcast_root.hide)
     if is_instance_valid(_siren):
-        _siren.volume_db = -14.0
+        _siren.volume_db = -34.0 if _anons_playing() else -14.0
     _siren_time = 14.0
-    _sfx("horn", -6.0)
+    if not _anons_playing():
+        _sfx("horn", -6.0)
     _show_phase("RESET NIGHT\n" + CHAPTER_TITLE, 5.0)
     say("SELİM (telsiz)" if _defense() else "REİS (telsiz)", "Kardeşim, siren çaldı. Kestane Sokağı'na üç erzak sandığı sakladım. Kasap'ın çetesi gelmeden topla!" if _defense() else "Savunmacılar sandıklarını bu sokağa saklamış. Hepsini al, milisleri dağıt.", 6.0)
 
@@ -346,7 +371,10 @@ func _story_process(delta: float) -> void:
             _subtitle.modulate.a = clampf(_subtitle_timer / 0.6, 0.0, 1.0)
         if _subtitle_timer <= 0.0:
             _next_line()
-    if _siren_time > 0.0 and is_instance_valid(_siren):
+    if _anons_playing() and is_instance_valid(_siren):
+        _siren.volume_db = -50.0
+        _siren_time = 0.05  # anonsun kendi sireni var; anons bitince oyunun sireni sessizce kapanır
+    elif _siren_time > 0.0 and is_instance_valid(_siren):
         _siren_time -= delta
         if _siren_time < 4.0:
             _siren.volume_db = lerpf(-50.0, -14.0, clampf(_siren_time / 4.0, 0.0, 1.0))
