@@ -4,7 +4,7 @@ config_version=5
 [application]
 config/name="RESET NIGHT"
 config/icon="res://assets/reset_night_icon.png"
-run/main_scene="res://scenes/ui/MainMenu3D.tscn"
+run/main_scene="res://scenes/ui/OpeningCinematic.tscn"
 run/max_fps=60
 boot_splash/bg_color=Color(0.0196, 0.0275, 0.0392, 1)
 boot_splash/show_image=true
@@ -47,6 +47,7 @@ NetworkManager="*res://scripts/network_manager.gd"
 WorldBroadcast="*res://scripts/world_broadcast.gd"
 Sfx="*res://scripts/sfx.gd"
 UiFonts="*res://scripts/ui_fonts.gd"
+PlayerProfile="*res://scripts/player_profile.gd"
 
 [input]
 move_forward={"deadzone":0.2,"events":[Object(InputEventKey,"physical_keycode":87)]}

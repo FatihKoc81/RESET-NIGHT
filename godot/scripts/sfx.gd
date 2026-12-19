@@ -16,7 +16,7 @@ var _noise := RandomNumberGenerator.new()
 var _cache_lock := Mutex.new()
 var _synth_lock := Mutex.new()
 var _bake_task := -1
-const ALL_SOUNDS := ["eas", "siren", "wind", "radio", "shotgun", "swing", "hit", "step1", "step2", "step3", "step4", "punch", "pistol", "hurt", "reload", "objective", "pickup", "death", "glass", "fire_burst", "horn", "heartbeat", "fire"]
+const ALL_SOUNDS := ["logo_hit", "heli", "explosion", "eas", "siren", "wind", "radio", "shotgun", "swing", "hit", "step1", "step2", "step3", "step4", "punch", "pistol", "hurt", "reload", "objective", "pickup", "death", "glass", "fire_burst", "horn", "heartbeat", "fire"]
 const STEPS := ["step1", "step2", "step3", "step4"]
 
 func _ready() -> void:
@@ -162,6 +162,13 @@ func _make(sound: String) -> AudioStreamWAV:
 			looping = true
 		"horn":
 			data = _horn(1.6)
+		"logo_hit":
+			data = _logo_hit()
+		"explosion":
+			data = _explosion()
+		"heli":
+			data = _heli(2.0)
+			looping = true
 		"heartbeat":
 			data = _heartbeat()
 		"radio":
@@ -488,6 +495,52 @@ func _seam(a: PackedFloat32Array, seconds: float) -> void:
 		var k := float(i) / fade
 		a[i] = a[i] * k + a[a.size() - fade + i] * (1.0 - k)
 	a.resize(a.size() - fade)
+
+## Logo vuruşu: derin sinema "güm"ü ve metalik çınlama.
+func _logo_hit() -> PackedFloat32Array:
+	var a := _buffer(2.2)
+	var lp := 0.0
+	for i in range(a.size()):
+		var t := float(i) / RATE
+		lp += (_noise.randf_range(-1.0, 1.0) - lp) * 0.05
+		var boom := sin(TAU * 42.0 * t * (1.0 - t * 0.15)) * exp(-t * 2.2)
+		var ring := (sin(TAU * 220.0 * t) * 0.4 + sin(TAU * 331.0 * t) * 0.25 + sin(TAU * 497.0 * t) * 0.15) * exp(-t * 3.0) * 0.35
+		a[i] = _soft((boom * 1.4 + ring + lp * exp(-t * 8.0) * 1.2) * 1.3)
+	return _reverb(a, 0.3, 2.0, 0.4)
+
+## Uzak patlama: alçak gürleme, gecikmeli yuvarlanma ve şehirde yankı.
+func _explosion() -> PackedFloat32Array:
+	var a := _buffer(2.4)
+	var l1 := 0.0
+	var l2 := 0.0
+	for i in range(a.size()):
+		var t := float(i) / RATE
+		var n := _noise.randf_range(-1.0, 1.0)
+		var k := clampf(TAU * (180.0 + 1800.0 * exp(-t * 6.0)) / RATE, 0.0, 0.9)
+		l1 += (n - l1) * k
+		l2 += (l1 - l2) * k
+		var env := minf(1.0, t * 300.0) * exp(-t * 2.4)
+		var thump := sin(TAU * 34.0 * t) * exp(-t * 3.5)
+		a[i] = _soft((l2 * 2.2 * env + thump * 1.2) * 1.4)
+	return _reverb(a, 0.35, 2.2, 0.55)
+
+## Helikopter: pervane darbeleri (yaklaşık 18 Hz) ve türbin uğultusu; döngü.
+func _heli(seconds: float) -> PackedFloat32Array:
+	var a := _buffer(seconds)
+	var lp := 0.0
+	var turb := 0.0
+	var blade_hz := 18.0
+	for i in range(a.size()):
+		var t := float(i) / RATE
+		var n := _noise.randf_range(-1.0, 1.0)
+		lp += (n - lp) * 0.06
+		turb += (n - turb) * 0.4
+		var ph := fmod(t * blade_hz, 1.0)
+		var chop := exp(-ph * 14.0)
+		var whine := sin(TAU * 1650.0 * t) * 0.03
+		a[i] = lp * chop * 2.2 + sin(TAU * 36.0 * t) * chop * 0.6 + turb * 0.05 + whine
+	_normalize(a, 0.8)
+	return a
 
 ## Kalp atışı: boğuk "güm-güm".
 func _heartbeat() -> PackedFloat32Array:

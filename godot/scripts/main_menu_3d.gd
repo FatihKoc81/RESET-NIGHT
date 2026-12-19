@@ -5,9 +5,9 @@ const BUILDER = preload("res://scripts/ui_asset_builder.gd")
 const ART_SCREEN := preload("res://scripts/art_screen.gd")
 const ITEM_TILE := preload("res://scripts/item_tile.gd")
 const HUMAN_MODEL := preload("res://scripts/human_model.gd")
+const OUTPOST := preload("res://scripts/menu_outpost.gd")
+const HOME := preload("res://scripts/menu_home.gd")
 const ART := {
-    "home": ["res://assets/ui/menu/home.jpg", Vector2(934, 438)],
-    "sides": ["res://assets/ui/menu/sides.jpg", Vector2(934, 398)],
     "characters": ["res://assets/ui/menu/characters.jpg", Vector2(928, 398)],
 }
 ## Karakter seçimindeki dört açık yuva (görseldeki portreler) ve oyundaki 3B modelleri.
@@ -18,11 +18,11 @@ const CHARACTERS := [
     {"id": "scout", "name": "İZCİ", "model": "raider_punk_f", "slot": Rect2(157, 133, 92, 63)},
 ]
 const LOCKED_SLOTS := [Rect2(51, 205, 92, 63), Rect2(157, 205, 92, 63)]
-const VERSION_NAME := "1.9.6"
+const VERSION_NAME := "1.10.0"
 const FONTS := preload("res://scripts/ui_fonts.gd")
 const PORT := 2456
 const UPDATE_RELEASE_API := "https://api.github.com/repos/FatihKoc81/RESET-NIGHT/releases/tags/godot-android-latest"
-const CURRENT_VERSION_CODE := 34
+const CURRENT_VERSION_CODE := 35
 const UPDATE_FILE := "user://reset-night-update.apk"
 
 var _body: VBoxContainer
@@ -43,6 +43,10 @@ var _panel_wrap: CenterContainer
 var _panel: PanelContainer
 var _version: Label
 var _preview_model: Node3D
+var _world: SubViewportContainer
+var _dim: ColorRect
+var _home: Control
+var _name_edit: LineEdit
 
 func _ready() -> void:
     # The whole app opens and stays in landscape, including the main menu.
@@ -69,12 +73,40 @@ func _ready() -> void:
     _layout_menu()
 
 func _build_shell() -> void:
+    # Ana menünün arkasında gerçek 3B karakol sahnesi (gece, projektörler, bayraklar, devriye).
+    _world = SubViewportContainer.new()
+    _world.name = "OutpostWorld"
+    _world.stretch = true
+    _world.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    _world.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    add_child(_world)
+    var viewport := SubViewport.new()
+    viewport.own_world_3d = true
+    viewport.msaa_3d = Viewport.MSAA_DISABLED
+    _world.add_child(viewport)
+    var outpost := Node3D.new()
+    outpost.set_script(OUTPOST)
+    viewport.add_child(outpost)
+    _dim = ColorRect.new()
+    _dim.color = Color(0, 0, 0, 0)
+    _dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    _dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    add_child(_dim)
+
     # Arka plan: sahibin gönderdiği menü görselleri (ana menü, taraf seçimi, karakter seçimi).
     # Görseldeki düğmelerin üstüne gerçek, odaklanabilir düğmeler yerleştirilir.
     _art = Control.new()
     _art.set_script(ART_SCREEN)
     _art.name = "MenuArt"
     add_child(_art)
+    _art.visible = false
+
+    # Ana menünün ön yüzü: profil, kredi, sol sütun, alt sıra, mod kartları, OYUNA BAŞLA.
+    _home = Control.new()
+    _home.set_script(HOME)
+    _home.name = "HomeLayer"
+    add_child(_home)
+    _home.action.connect(_on_home_action)
 
     # Ayarlar, modlar, ekip lobisi gibi sayfalar karartılmış görselin ortasında bir panelde açılır.
     _panel_wrap = CenterContainer.new()
@@ -125,7 +157,7 @@ func _build_shell() -> void:
     _notice.mouse_filter = Control.MOUSE_FILTER_IGNORE
     add_child(_notice)
 
-    _version = _label("v" + VERSION_NAME, 14, "#d9d4cf")
+    _version = _label("v" + VERSION_NAME, 12, "#a9a4a0")
     _version.autowrap_mode = TextServer.AUTOWRAP_OFF
     _version.position = Vector2(14, 8)
     _version.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -136,6 +168,8 @@ func _layout_menu() -> void:
     if view.x <= 0.0 or view.y <= 0.0:
         return
     var panel_w := clampf(view.x * 0.5, 420.0, 680.0)
+    if is_instance_valid(_version):
+        _version.position = Vector2(view.x - 90.0, view.y - 22.0)
     if is_instance_valid(_scroll):
         _scroll.custom_minimum_size = Vector2(panel_w, minf(view.y * 0.82, 620.0))
 
@@ -143,14 +177,24 @@ func _layout_menu() -> void:
 func _use_art(key: String, show_all := false) -> void:
     var entry: Array = ART[key]
     _art.setup(load(entry[0]) as Texture2D, entry[1], show_all)
+    _art.visible = true
+    _world.visible = false
     _panel_wrap.visible = false
-    _version.visible = key == "home"
+    _version.visible = false
 
 ## Karartılmış görselin üstünde panel sayfası.
-func _use_panel(key: String, dim := 0.78) -> void:
-    var entry: Array = ART[key]
-    _art.setup(load(entry[0]) as Texture2D, entry[1], false)
-    _art.dim = dim
+func _use_panel(key: String, dim := 0.62) -> void:
+    if key == "characters":
+        var entry: Array = ART[key]
+        _art.setup(load(entry[0]) as Texture2D, entry[1], false)
+        _art.dim = dim
+        _art.visible = true
+        _world.visible = false
+    else:
+        # Diğer sayfalar karartılmış 3B karakolun üstünde açılır.
+        _art.visible = false
+        _world.visible = true
+        _dim.color = Color(0, 0, 0, clampf(dim, 0.0, 0.85))
     _panel_wrap.visible = true
     _version.visible = false
 
@@ -169,11 +213,15 @@ func _clear_page() -> void:
     _preview_model = null
     _notice.text = ""
     _back_action = Callable()
+    _home.visible = false
     _use_panel("home")
     # Kol / klavye: her sayfada ilk düğme odak alır, B (ui_cancel) bir geri gider.
     call_deferred("_focus_first")
 
 func _focus_first() -> void:
+    if _home.visible:
+        _home.start_button.grab_focus()
+        return
     var root: Control = _body if _panel_wrap.visible else _art
     for child in root.find_children("*", "Control", true, false):
         var control := child as Control
@@ -217,26 +265,54 @@ func _add_page_title(value: String) -> void:
 
 func _show_home() -> void:
     _clear_page()
-    _use_art("home")
-    # Bölgeler sahibin gönderdiği ana menü görselindeki düğmelerin yerleridir (934x438 ölçeğinde).
-    _art.hotspot(Rect2(55, 150, 293, 38), "OYNA  /  TARAFINI SEÇ", _show_sides)
-    _art.hotspot(Rect2(52, 195, 280, 37), "KARAKTER SEÇİMİ", _show_characters)
-    _art.hotspot(Rect2(50, 238, 270, 37), "EŞYALAR  /  ENVANTER", _show_inventory)
-    _art.hotspot(Rect2(46, 282, 259, 37), "AYARLAR", _show_settings)
-    _art.hotspot(Rect2(42, 325, 253, 37), "LİDERLİK TABLOSU", _show_leaderboard)
-    _art.hotspot(Rect2(35, 372, 245, 38), "ÇIKIŞ", _exit_game)
-    _art.hotspot(Rect2(760, 10, 42, 42), "KAYITLI OYUNA DEVAM ET", _continue_game)
-    _art.hotspot(Rect2(813, 10, 42, 42), "LİDERLİK TABLOSU", _show_leaderboard)
-    _art.hotspot(Rect2(867, 10, 42, 42), "AYARLAR", _show_settings)
-    var records := ConfigFile.new()
-    records.load("user://records.cfg")
-    if bool(records.get_value("records", "chapter1_done", false)):
-        var badge := _label("BÖLÜM 1 ✓", 12, "#ffd9d2")
-        badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-        badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-        badge.autowrap_mode = TextServer.AUTOWRAP_OFF
-        badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-        _art.place(badge, Rect2(270, 150, 64, 38))
+    _panel_wrap.visible = false
+    _dim.color = Color(0, 0, 0, 0)
+    _home.visible = true
+    _version.visible = true
+    _home.call("refresh")
+    _home.call("set_side", _selected_side)
+
+## Ana menüdeki her düğmenin açtığı sayfa.
+func _on_home_action(id: String) -> void:
+    match id:
+        "start":
+            _show_briefing("solo", _show_home)
+        "story":
+            _show_chapters("story")
+        "attack":
+            _set_side("attack")
+            _show_briefing("solo", _show_home)
+        "defense":
+            _set_side("defense")
+            _show_briefing("solo", _show_home)
+        "coop":
+            _show_coop()
+        "profile":
+            _show_profile()
+        "credits", "diamonds", "market":
+            _show_market()
+        "messages":
+            _show_messages()
+        "settings":
+            _show_settings()
+        "weapons":
+            _show_weapons()
+        "equipment":
+            _show_equipment()
+        "character":
+            _show_characters()
+        "garage":
+            _show_garage()
+        "missions":
+            _show_missions()
+        "achievements":
+            _show_achievements()
+        "ranking":
+            _show_leaderboard()
+        "event":
+            _show_event()
+        "rewards":
+            _show_rewards()
 
 func _check_for_updates() -> void:
     if not is_instance_valid(_update_request) or _update_request.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED:
@@ -303,46 +379,58 @@ func _finish_update_check(message: String) -> void:
         _update_button.disabled = false
         _update_button.text = "GÜNCELLEMEYİ TEKRAR KONTROL ET"
 
-func _show_sides() -> void:
-    _clear_page()
-    _use_art("sides")
-    _art.hotspot(Rect2(165, 55, 290, 285), "SAVUNMA  •  Bölgeyi koru, üsleri savun", func(): _select_side("defense"))
-    _art.hotspot(Rect2(480, 55, 298, 285), "TAARRUZ  •  Hedeflere ilerle, alanları ele geçir", func(): _select_side("attack"))
-    _art.place(_back_button(_show_home), Rect2(12, 10, 120, 38))
-    _back_action = _show_home
-
-func _back_button(action: Callable) -> Button:
-    var button := Button.new()
-    button.text = "‹  GERİ"
-    button.add_theme_font_size_override("font_size", 22)
-    button.pressed.connect(action)
-    return button
-
-func _select_side(value: String) -> void:
+func _set_side(value: String) -> void:
     _selected_side = value
     _settings.set_value("player", "side", value)
     _settings.save("user://settings.cfg")
     var manager := get_node_or_null("/root/NetworkManager")
     if is_instance_valid(manager):
         manager.player_side = value
-    _show_modes()
-
-func _show_modes() -> void:
-    _clear_page()
-    _use_panel("sides", 0.6)
-    var side_title := "SAVUNMA" if _selected_side == "defense" else "TAARRUZ"
-    _add_page_title(side_title + "  •  OYUN MODU")
-    _add_button("SOLO  •  BÖLÜM 1: İLK GECE\nSandıkları bul • 3 dalgayı püskürt • Şafağa kadar dayan", _start_solo, 76)
-    _add_button("EKİP\n2–4 kişilik • Çevrimiçi / Yerel ağ", _show_coop, 76)
-    _add_button("HİKÂYE & GÖREV\nBölüm 1: İlk Gece  •  Bölüm 2 yakında", _start_story, 76)
-    _add_button("‹  TARAF SEÇİMİNE DÖN", _show_sides, 46)
-    _back_action = _show_sides
 
 func _start_solo() -> void:
-    _start_map("solo")
+    _show_chapters("solo")
 
 func _start_story() -> void:
-    _start_map("story")
+    _show_chapters("story")
+
+## Bölüm seçimi: Bölüm 1 açık, sonraki bölümler kilitli.
+func _show_chapters(mode: String) -> void:
+    _clear_page()
+    _use_panel("sides", 0.7)
+    _add_page_title("BÖLÜM SEÇİMİ")
+    _add_button("BÖLÜM 1  •  KARAKOL OPERASYONU\nŞehir kontrolü · İlk temas", func(): _show_briefing(mode, func(): _show_chapters(mode)), 84)
+    var locked := _add_button("BÖLÜM 2  •  LİMAN  (KİLİTLİ)\nBölüm 1'i bitirince açılacak", func(): _notice.text = "Bölüm 2 henüz hazır değil.", 72)
+    locked.modulate = Color(1, 1, 1, 0.55)
+    _add_button("‹  ANA MENÜ", _show_home, 46)
+    _back_action = _show_home
+
+## Görev brifingi: seçilen tarafın Bölüm 1'deki gerçek hedefleri.
+func _show_briefing(mode: String, back: Callable = Callable()) -> void:
+    if not back.is_valid():
+        back = _show_home
+    _clear_page()
+    _use_panel("sides", 0.74)
+    var defense := _selected_side == "defense"
+    var title := _label(("SAVUNMA" if defense else "TAARRUZ") + "  —  GÖREV BRİFİNGİ", 30, "#4aa8ff" if defense else "#ff4a42")
+    FONTS.make_title(title, 30)
+    title.add_theme_color_override("font_color", Color("#4aa8ff") if defense else Color("#ff4a42"))
+    title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    _body.add_child(title)
+    _body.add_child(_label("BÖLÜM 1  •  KARAKOL OPERASYONU", 18, "#f5c04a"))
+    var story := "Görev: Karakol bölgesini koru, saldırı dalgalarını durdur ve şafağa kadar dayan." if defense else "Görev: Savunma hatlarını aş, ikmal sandıklarını ele geçir ve kontrol noktasını tut."
+    _body.add_child(_label(story, 18, "#eee8e0"))
+    var goals := ["Erzak sandıklarını bul (3)", "3 saldırı dalgasını püskürt", "Tahliye noktasında şafağa kadar dayan"] if defense else ["Savunmanın sandıklarını yağmala (3)", "Karşı saldırıyı kır (3 dalga)", "Kontrol noktasını ele geçir ve tut"]
+    for goal in goals:
+        _body.add_child(_label("☐  " + goal, 18, "#dcd6ce"))
+    _add_button("GÖREVE BAŞLA  ›", func(): _start_map(mode), 64)
+    var other := "attack" if defense else "defense"
+    _add_button("TARAFI DEĞİŞTİR  →  " + ("TAARRUZ" if defense else "SAVUNMA"), func(): _switch_side_brief(other, mode, back), 46)
+    _add_button("‹  GERİ", back, 46)
+    _back_action = back
+
+func _switch_side_brief(side: String, mode: String, back: Callable) -> void:
+    _set_side(side)
+    _show_briefing(mode, back)
 
 func _start_map(mode: String) -> void:
     # Switch the whole game to immersive landscape before entering the 3D world.
@@ -361,7 +449,8 @@ func _start_map(mode: String) -> void:
 func _show_coop() -> void:
     _clear_page()
     _add_page_title("EKİP LOBİSİ")
-    _body.add_child(_label("2–4 oyuncu • Aynı Wi-Fi / LAN veya yönlendirilebilir IP", 17, "#c4b9b4"))
+    _body.add_child(_label("YEREL AĞ: 2–4 telefon aynı Wi-Fi'de. Biri oda kurar, diğerleri IP adresiyle katılır.", 17, "#d4c9c4"))
+    _body.add_child(_label("İnternet üzerinden çevrimiçi eşleşme için sunucu gerekiyor; o kısım henüz yok, yakında.", 16, "#f5c04a"))
     _add_button("ODA OLUŞTUR (HOST)", _host_game, 58)
     _join_address = LineEdit.new()
     _join_address.placeholder_text = "Oda sahibinin IP adresi (örn. 192.168.1.10)"
@@ -372,8 +461,8 @@ func _show_coop() -> void:
     _body.add_child(_lobby_status)
     _add_button("OYUNU BAŞLAT (HOST)", _start_coop, 58)
     _add_button("LOBİDEN AYRIL", _leave_lobby, 46)
-    _add_button("←  MODLARA DÖN", _show_modes, 46)
-    _back_action = _show_modes
+    _add_button("←  ANA MENÜ", _show_home, 46)
+    _back_action = _show_home
     var manager := get_node_or_null("/root/NetworkManager")
     if is_instance_valid(manager):
         if not manager.lobby_status_changed.is_connected(_on_lobby_status_changed):
@@ -458,7 +547,7 @@ func _show_characters() -> void:
         _art.hotspot(locked, "KİLİTLİ", func(): _notice.text = "Bu karakter sonraki bölümlerde açılacak.")
     _build_character_preview()
     _build_equipment_panel()
-    _art.hotspot(Rect2(635, 300, 277, 45), "SEÇ & DEVAM ET", _show_sides)
+    _art.hotspot(Rect2(635, 300, 277, 45), "SEÇ & DEVAM ET", _show_home)
     _back_action = _show_home
     # Kol ile ilk odak seçili karakterde olsun.
     call_deferred("_focus_selected_character")
@@ -573,19 +662,6 @@ func _character_entry(value: String) -> Dictionary:
 func _character_title(value: String) -> String:
     return str(_character_entry(value)["name"])
 
-## Eşyalar / envanter: oyuna hangi ekipmanla başlandığı ve sokakta neler bulunabileceği.
-func _show_inventory() -> void:
-    _clear_page()
-    _add_page_title("EŞYALAR  /  ENVANTER")
-    _body.add_child(_label("BAŞLANGIÇ EKİPMANI", 19, "#f5c04a"))
-    _body.add_child(_label("• Çivili sopa: yakın dövüş, dayanıklılığı biterse yumrukla devam edersin.\n• Pompalı tüfek: 2 fişek şarjörde, 20 yedek.\n• İlk yardım kiti x1  •  Molotof x2  •  El feneri", 18, "#e6ded6"))
-    _body.add_child(_label("SOKAKTA BULUNANLAR", 19, "#f5c04a"))
-    _body.add_child(_label("Sandıklar ve düşenler: kartuş, ilk yardım, molotof, tahta, hurda metal, dikenli tel, kumaş, alkol.", 18, "#e6ded6"))
-    _body.add_child(_label("ÜRETİM (oyun içinde çantadan)", 19, "#f5c04a"))
-    _body.add_child(_label("• Molotof: kumaş + alkol\n• İlk yardım: 2 kumaş + alkol\n• Dikenli tel tuzağı: hurda metal + dikenli tel\n• Sopa takviyesi: 2 hurda metal + 2 dikenli tel", 18, "#e6ded6"))
-    _add_button("‹  ANA MENÜ", _show_home, 48)
-    _back_action = _show_home
-
 func _show_settings() -> void:
     _clear_page()
     _add_page_title("AYARLAR")
@@ -607,7 +683,11 @@ func _show_settings() -> void:
     _body.add_child(sensitivity)
     _body.add_child(_label("Grafik profili: Mobil uyumlu GL Compatibility (Godot proje ayarı).", 16, "#c4b9b4"))
     _add_page_title("UYGULAMA")
-    _update_button = _add_button("⬇  GÜNCELLEMEYİ KONTROL ET", _check_for_updates, 72)
+    _add_button("KAYITLI OYUNA DEVAM ET", _continue_game, 54)
+    _update_button = _add_button("⬇  GÜNCELLEMEYİ KONTROL ET", _check_for_updates, 60)
+    _add_page_title("EMEĞİ GEÇENLER")
+    _body.add_child(_label("Yazı tipleri: Anton ve Barlow Condensed (SIL Open Font License).\nMenü görselleri oyun sahibinin tasarımından.\nHazır 3B asker/silah modeli eklendiğinde lisansı (CC0 / CC-BY) ve yazarı burada yazacak.", 15, "#c4b9b4"))
+    _add_button("OYUNDAN ÇIK", _exit_game, 50)
     _add_button("←  ANA MENÜ", _show_home, 64)
     _back_action = _show_home
 
@@ -633,7 +713,10 @@ func _show_leaderboard() -> void:
     var best := int(records.get_value("records", "best_score", 0))
     var done := bool(records.get_value("records", "chapter1_done", false))
     _body.add_child(_label("BU TELEFONDAKİ REKORUN", 19, "#f5c04a"))
-    _body.add_child(_label("En yüksek skor: %d\nBölüm 1 — İlk Gece: %s" % [best, "tamamlandı ✓" if done else "henüz tamamlanmadı"], 20, "#f0ece6"))
+    _body.add_child(_label("En yüksek skor: %d\nBölüm 1 — Karakol Operasyonu: %s" % [best, "tamamlandı ✓" if done else "henüz tamamlanmadı"], 20, "#f0ece6"))
+    var p := _profile()
+    if p != null:
+        _body.add_child(_label("%s  •  Seviye %d  •  %d düşman  •  %d zafer" % [p.player_name, p.level, p.stat("kills"), p.stat("wins")], 18, "#e6ded6"))
     _body.add_child(_label("Çevrimiçi sıralama için sunucu henüz bağlanmadı; bağlandığında diğer oyuncuların skorları da burada görünecek.", 16, "#c4b9b4"))
     _add_button("←  ANA MENÜ", _show_home, 46)
     _back_action = _show_home
@@ -648,3 +731,200 @@ func _continue_game() -> void:
 
 func _exit_game() -> void:
     get_tree().quit()
+
+# ---------------------------------------------------------------------------
+# Ana menüdeki düğmelerin sayfaları. Kredi ve elmas yalnızca oyun içinde kazanılır.
+
+func _profile() -> Node:
+    return get_node_or_null("/root/PlayerProfile")
+
+func _money_line() -> Label:
+    var p := _profile()
+    var text := "KREDİ  %s     •     ELMAS  %s" % [p.format_number(p.credits), p.format_number(p.diamonds)] if p != null else ""
+    var label := _label(text, 19, "#f5c04a")
+    label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    _body.add_child(label)
+    return label
+
+## Bir satır: solda açıklama, sağda düğme.
+func _row(text: String, caption: String, action: Callable, enabled := true) -> Button:
+    var row := HBoxContainer.new()
+    row.add_theme_constant_override("separation", 12)
+    var label := _label(text, 17, "#ece6df")
+    label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    row.add_child(label)
+    var button := Button.new()
+    button.text = caption
+    button.custom_minimum_size = Vector2(170, 50)
+    button.disabled = not enabled
+    button.pressed.connect(action)
+    row.add_child(button)
+    _body.add_child(row)
+    return button
+
+func _home_button() -> void:
+    _add_button("‹  ANA MENÜ", _show_home, 46)
+    _back_action = _show_home
+
+func _show_profile() -> void:
+    _clear_page()
+    var p := _profile()
+    _add_page_title("PROFİL")
+    _body.add_child(_label("Oyuncu adı", 16, "#c4b9b4"))
+    _name_edit = LineEdit.new()
+    _name_edit.text = p.player_name
+    _name_edit.max_length = 18
+    _name_edit.custom_minimum_size.y = 48
+    _body.add_child(_name_edit)
+    _add_button("ADI KAYDET", func(): _save_name(), 50)
+    _body.add_child(_label("Seviye %d   •   %d / %d XP" % [p.level, p.xp, p.xp_to_next()], 19, "#f5c04a"))
+    _money_line()
+    _body.add_child(_label("Toplam: %d düşman  •  %d sandık  •  %d dalga  •  %d görev  •  %d zafer" % [p.stat("kills"), p.stat("crates"), p.stat("waves"), p.stat("games"), p.stat("wins")], 17, "#e6ded6"))
+    _home_button()
+
+func _save_name() -> void:
+    _profile().rename(_name_edit.text)
+    _notice.text = "Ad kaydedildi."
+
+func _upgrade_rows(page: String) -> void:
+    var p := _profile()
+    for id in p.UPGRADES:
+        var info: Dictionary = p.UPGRADES[id]
+        if page != "" and info["page"] != page:
+            continue
+        var lvl: int = p.upgrade_level(id)
+        var cost: int = p.upgrade_cost(id)
+        var text := "%s  (seviye %d/%d)\n%s" % [info["name"], lvl, int(info["max"]), info["desc"]]
+        var caption := "EN ÜST" if cost < 0 else "AL  %s" % p.format_number(cost)
+        _row(text, caption, func(): _buy(id, page), cost >= 0)
+
+func _buy(id: String, page: String) -> void:
+    var message: String = _profile().buy_upgrade(id)
+    match page:
+        "weapons":
+            _show_weapons()
+        "equipment":
+            _show_equipment()
+        _:
+            _show_market()
+    _notice.text = message
+
+func _show_market() -> void:
+    _clear_page()
+    _add_page_title("MARKET")
+    _money_line()
+    _body.add_child(_label("Her şey oyunda kazanılan kredilerle alınır; gerçek para yok. Alınanlar bir sonraki görevde etkili olur.", 15, "#c4b9b4"))
+    _upgrade_rows("")
+    _row("Elmas takası\n100 elmas = 2.000 kredi", "ÇEVİR", func(): _exchange(), true)
+    _home_button()
+
+func _exchange() -> void:
+    var message: String = _profile().exchange_diamonds()
+    _show_market()
+    _notice.text = message
+
+func _show_weapons() -> void:
+    _clear_page()
+    _add_page_title("SİLAHLAR")
+    _money_line()
+    var p := _profile()
+    _body.add_child(_label("ÇİVİLİ SOPA  •  yakın dövüş  •  hasar %d" % roundi(30.0 * (1.0 + 0.15 * p.upgrade_level("bat"))), 18, "#ece6df"))
+    _body.add_child(_label("POMPALI TÜFEK  •  4 fişeklik şarjör  •  yedek %d" % (24 + 8 * p.upgrade_level("ammo")), 18, "#ece6df"))
+    _body.add_child(_label("Piyade tüfeği ve tabanca: gerçekçi silah modelleri gelince eklenecek (kilitli).", 15, "#9d958f"))
+    _upgrade_rows("weapons")
+    _home_button()
+
+func _show_equipment() -> void:
+    _clear_page()
+    _add_page_title("EKİPMAN")
+    _money_line()
+    var p := _profile()
+    _body.add_child(_label("GÖREVE BAŞLARKEN:  can %d  •  ilk yardım %d  •  molotof %d  •  el feneri" % [100 + 20 * p.upgrade_level("armor"), 1 + p.upgrade_level("medkit"), 3 + p.upgrade_level("molotov")], 18, "#f5c04a"))
+    _upgrade_rows("equipment")
+    _body.add_child(_label("Sahada: sandıklardan fişek, ilk yardım, molotof, tahta, hurda metal, dikenli tel, kumaş ve alkol çıkar. Çantadan molotof, ilk yardım ve tuzak üretebilirsin.", 15, "#c4b9b4"))
+    _home_button()
+
+func _show_garage() -> void:
+    _clear_page()
+    _add_page_title("GARAJ")
+    _body.add_child(_label("Bölüm 1'de araç kullanılmıyor. Karakoldaki askerî kamyonlar sahnenin parçası.", 18, "#ece6df"))
+    _body.add_child(_label("Sürülebilir araçlar sonraki bölümlerle gelecek; geldiğinde burada seçilip geliştirilecek.", 16, "#c4b9b4"))
+    _home_button()
+
+func _show_messages() -> void:
+    _clear_page()
+    _add_page_title("MESAJLAR")
+    var p := _profile()
+    if p.messages.is_empty():
+        _body.add_child(_label("Mesaj yok.", 18, "#c4b9b4"))
+    for m in p.messages:
+        var head := _label(("●  " if not bool(m.get("read", false)) else "") + str(m.get("title", "")) + "   " + str(m.get("date", "")), 18, "#f5c04a")
+        _body.add_child(head)
+        _body.add_child(_label(str(m.get("body", "")), 16, "#e6ded6"))
+    p.mark_all_read()
+    _home_button()
+
+func _show_missions() -> void:
+    _clear_page()
+    _add_page_title("GÜNLÜK GÖREVLER")
+    var p := _profile()
+    _body.add_child(_label("Her gün yenilenir. İlerleme bitirdiğin görevlerden sayılır.", 15, "#c4b9b4"))
+    for m in p.DAILY:
+        var id: String = m["id"]
+        var value: int = mini(p.daily_value(id), int(m["goal"]))
+        var claimed: bool = p.daily_claimed.has(id)
+        var done := value >= int(m["goal"])
+        var text := "%s   (%d/%d)\nÖdül: %s kredi + %d XP" % [m["text"], value, int(m["goal"]), p.format_number(int(m["credits"])), int(m["xp"])]
+        _row(text, "ALINDI" if claimed else ("AL" if done else "DEVAM"), func(): _claim_mission(id), done and not claimed)
+    _home_button()
+
+func _claim_mission(id: String) -> void:
+    var message: String = _profile().claim_daily(id)
+    _show_missions()
+    _notice.text = message
+
+func _show_achievements() -> void:
+    _clear_page()
+    _add_page_title("BAŞARIMLAR")
+    var p := _profile()
+    for a in p.ACHIEVEMENTS:
+        var id: String = a["id"]
+        var done: bool = p.achievement_done(a)
+        var claimed: bool = p.achievements_claimed.has(id)
+        var text := "%s%s\n%s  •  %d elmas" % ["✓ " if done else "", a["text"], a["desc"], int(a["diamonds"])]
+        _row(text, "ALINDI" if claimed else ("AL" if done else "KİLİTLİ"), func(): _claim_achievement(id), done and not claimed)
+    _home_button()
+
+func _claim_achievement(id: String) -> void:
+    var message: String = _profile().claim_achievement(id)
+    _show_achievements()
+    _notice.text = message
+
+func _show_event() -> void:
+    _clear_page()
+    _add_page_title("ETKİNLİK: KARAKOL HAFTASI")
+    _body.add_child(_label("Bölüm 1'i iki taraftan da bitir: SAVUNMA ile karakolu şafağa kadar tut, TAARRUZ ile kontrol noktasını al.", 18, "#ece6df"))
+    var p := _profile()
+    _body.add_child(_label("SAVUNMA zaferi: %s\nTAARRUZ zaferi: %s" % ["✓" if p.stat("win_defense") > 0 else "henüz yok", "✓" if p.stat("win_attack") > 0 else "henüz yok"], 18, "#f5c04a"))
+    _body.add_child(_label("Ödül: \"İki Cephe\" başarımı ile 80 elmas (Başarımlar sayfasından alınır).", 16, "#c4b9b4"))
+    _home_button()
+
+func _show_rewards() -> void:
+    _clear_page()
+    _add_page_title("GÜNLÜK ÖDÜL")
+    var p := _profile()
+    var next: int = p.next_reward_index()
+    var line := ""
+    for i in p.DAILY_REWARD.size():
+        line += "Gün %d: %s%s\n" % [i + 1, p.format_number(int(p.DAILY_REWARD[i])), " + 25 elmas" if i == p.DAILY_REWARD.size() - 1 else ""]
+    _body.add_child(_label(line.strip_edges(), 17, "#e6ded6"))
+    var available: bool = p.reward_available()
+    _body.add_child(_label(("Bugün: Gün %d ödülü hazır." % (next + 1)) if available else "Bugünün ödülü alındı. Seri bozulmasın diye yarın tekrar gel.", 18, "#f5c04a"))
+    var b := _add_button("ÖDÜLÜ AL", func(): _claim_reward(), 56)
+    b.disabled = not available
+    _home_button()
+
+func _claim_reward() -> void:
+    var message: String = _profile().claim_reward()
+    _show_rewards()
+    _notice.text = message

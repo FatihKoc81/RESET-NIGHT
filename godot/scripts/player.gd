@@ -28,6 +28,7 @@ var flashlight_on := true
 var player_side := "defense"
 var nearby_loot: Node3D
 var dead := false
+var bat_damage_mult := 1.0
 ## Sinematik sırasında girdi kilitli.
 var controls_locked := false
 var _shake := 0.0
@@ -74,11 +75,27 @@ func _ready() -> void:
     var pivot := get_node_or_null("CameraPivot") as Node3D
     if pivot != null:
         _pivot_base = pivot.position
+    _apply_profile_upgrades()
     $InventoryManager.add_item("spiked_bat", 1)
     $InventoryManager.add_item("molotov", molotov_count)
-    $InventoryManager.add_item("first_aid", 1)
+    $InventoryManager.add_item("first_aid", 1 + _upgrade("medkit"))
     molotov_count = 0
     Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+## Menüdeki Market/Silahlar geliştirmeleri (kredilerle alınır) oyuna burada yansır.
+func _upgrade(id: String) -> int:
+    var profile := get_node_or_null("/root/PlayerProfile")
+    if profile == null:
+        return 0
+    return int(profile.upgrade_level(id))
+
+func _apply_profile_upgrades() -> void:
+    max_health += 20.0 * _upgrade("armor")
+    health = max_health
+    shotgun_reserve += 8 * _upgrade("ammo")
+    molotov_count += _upgrade("molotov")
+    bat_damage_mult = 1.0 + 0.15 * _upgrade("bat")
 
 
 func _apply_saved_character() -> void:
@@ -355,7 +372,7 @@ func use_bat() -> void:
         visual.trigger_swing()
     _sfx("swing", -3.0)
     var target := _nearest_enemy(BAT_RANGE, true)
-    var damage := BAT_DAMAGE
+    var damage := BAT_DAMAGE * bat_damage_mult
     if bat_durability <= 0.0:
         damage = 8.0
     if target:

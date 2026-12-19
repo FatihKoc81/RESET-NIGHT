@@ -13,7 +13,7 @@ const SAVE_PATH := "user://save_game.dat"
 const RECORD_PATH := "user://records.cfg"
 const MENU_SCENE := "res://scenes/ui/MainMenu3D.tscn"
 ## BÖLÜM 1 — İLK GECE: sandıklar → 3 insan saldırgan dalgası → tahliye noktasında dayan.
-const CHAPTER_TITLE := "BÖLÜM 1 — İLK GECE"
+const CHAPTER_TITLE := "BÖLÜM 1 — KARAKOL OPERASYONU"
 const WAVE_COUNTS := [5, 7, 9]
 const WAVE_GUNNERS := [0, 2, 3]
 const INTRO_LENGTH := 11.0
@@ -753,9 +753,18 @@ func _end(victory: bool) -> void:
     var survived := int(elapsed)
     var final_score := score + (1500 if victory else 0)
     var best := _save_record(final_score, victory)
+    var reward_line := ""
+    var profile := get_node_or_null("/root/PlayerProfile")
+    if is_instance_valid(profile):
+        var side := "defense"
+        var session := get_node_or_null("/root/NetworkManager")
+        if is_instance_valid(session):
+            side = str(session.player_side)
+        var gained: Dictionary = profile.finish_match(kills, caches_found, wave if victory else maxi(wave - 1, 0), victory, side)
+        reward_line = "\n+%s KREDİ   •   +%d XP%s" % [profile.format_number(int(gained["credits"])), int(gained["xp"]), "   •   SEVİYE %d!" % int(profile.level) if int(gained["levels"]) > 0 else ""]
     _end_title.text = (CHAPTER_TITLE + " TAMAMLANDI\nŞAFAK DOĞDU") if victory else "ARINMA SENİ ALDI"
     _end_title.add_theme_color_override("font_color", Color("#7fd18b") if victory else Color("#ff5b55"))
-    _end_text.text = "Süre: %02d:%02d\nÖldürülen: %d\nSandıklar: %d/%d  •  Dalga: %d/%d\nSkor: %d\nREKOR: %d%s" % [floori(survived / 60.0), survived % 60, kills, caches_found, SUPPLY_CACHE_GOAL, wave, WAVE_COUNTS.size(), final_score, best, "\n\nŞafak söktü. Kestane Sokağı ayakta.\nBölüm 2: ŞAFAKTAN SONRA — yakında." if victory else ""]
+    _end_text.text = "Süre: %02d:%02d\nÖldürülen: %d\nSandıklar: %d/%d  •  Dalga: %d/%d\nSkor: %d\nREKOR: %d%s%s" % [floori(survived / 60.0), survived % 60, kills, caches_found, SUPPLY_CACHE_GOAL, wave, WAVE_COUNTS.size(), final_score, best, reward_line, "\n\nŞafak söktü. Karakol ayakta.\nBölüm 2: LİMAN — yakında." if victory else ""]
     _end_root.visible = true
     if is_instance_valid(_restart_button):
         _restart_button.text = "TEKRAR OYNA" if victory else "TEKRAR DENE"

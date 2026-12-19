@@ -1,6 +1,7 @@
 extends SceneTree
 
 const SCENES := [
+    "res://scenes/ui/OpeningCinematic.tscn",
     "res://scenes/ui/MainMenu3D.tscn",
     "res://scenes/maps/Map3D.tscn",
     "res://scenes/player/Player3D.tscn",
@@ -216,21 +217,21 @@ func _validate_menu_gamepad(failures: Array[String]) -> void:
     for i in range(4):
         await process_frame
     var focused := root.gui_get_focus_owner()
-    if not (focused is Button) or not str((focused as Button).text).begins_with("OYNA"):
+    if not (focused is Button) or not str((focused as Button).text).begins_with("OYUNA BAŞLA"):
         failures.append("Menü: kol için ilk düğme odak almadı")
     else:
-        # A (ui_accept) taraf seçimine geçmeli, B (ui_cancel) geri dönmeli.
+        # A (ui_accept) görev brifingini açmalı, B (ui_cancel) ana menüye dönmeli.
         await _press(JOY_BUTTON_A)
         for i in range(3):
             await process_frame
         focused = root.gui_get_focus_owner()
-        if not (focused is Button) or not str((focused as Button).text).contains("SAVUNMA"):
-            failures.append("Menü: kol A ile taraf seçimi açılmadı")
+        if not (focused is Button) or not str((focused as Button).text).contains("GÖREVE BAŞLA"):
+            failures.append("Menü: kol A ile görev brifingi açılmadı")
         await _press(JOY_BUTTON_B)
         for i in range(3):
             await process_frame
         focused = root.gui_get_focus_owner()
-        if not (focused is Button) or not str((focused as Button).text).begins_with("OYNA"):
+        if not (focused is Button) or not str((focused as Button).text).begins_with("OYUNA BAŞLA"):
             failures.append("Menü: kol B ile ana menüye dönülmedi")
     menu.queue_free()
     await process_frame
