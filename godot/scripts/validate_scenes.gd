@@ -272,6 +272,7 @@ func _validate_chapter(failures: Array[String], director: Node, player: Node3D) 
             if bool(director.wave_active):
                 break
         await physics_frame
+        await _spawn_queue_empty()
         if not bool(director.wave_active) or int(director.wave) != w + 1:
             failures.append("Bölüm 1: dalga %d başlamadı" % (w + 1))
             break
@@ -335,6 +336,15 @@ func _validate_chapter(failures: Array[String], director: Node, player: Node3D) 
     _kill_all()
     await physics_frame
     player.global_position = Vector3(0, 0.3, 0)
+
+## Dalga düşmanları karede bir tane doğar; sayım için sıranın bitmesini bekle.
+func _spawn_queue_empty() -> void:
+    var scene := current_scene if current_scene != null else root
+    var spawner := scene.find_child("EnemySpawner", true, false)
+    for i in range(120):
+        if spawner == null or int(spawner.pending()) == 0:
+            return
+        await physics_frame
 
 func _validate_gamepad_play(failures: Array[String], player: Node3D, hud: Node, director: Node) -> void:
     var before := failures.size()

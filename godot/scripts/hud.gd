@@ -50,10 +50,10 @@ func _ready() -> void:
     broadcast_label = _label(_root, "", 13, Color("#f2c078"))
     broadcast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
     broadcast_label.modulate.a = 0.85
-    var world_clock := get_node_or_null("/root/WorldBroadcast")
-    if is_instance_valid(world_clock):
-        broadcast_label.text = world_clock.current_status()
-        world_clock.broadcast_changed.connect(_on_broadcast_changed)
+    # Oyun içinde gerçek saate bağlı "NORMAL HAYAT • ARINMAYA 04:29" yazısı, gecenin
+    # başladığı hikâyeyle çelişiyordu; bölüm boyunca sabit durum yazısı gösterilir.
+    broadcast_label.text = "ARINMA AKTİF  •  KESTANE SOKAĞI"
+    broadcast_label.add_theme_color_override("font_color", Color("#ff6a5f"))
     message_label = _label(_root, "", 17, Color(1.0, 0.94, 0.84))
     message_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     message_label.modulate.a = 0.0

@@ -407,7 +407,7 @@ func take_damage(amount: float) -> void:
         visual.trigger_hit()
     var saver := get_node_or_null("/root/SaveManager")
     if is_instance_valid(saver):
-        saver.save_game()
+        saver.request_save()
 
 func _die() -> void:
     dead = true

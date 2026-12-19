@@ -13,7 +13,23 @@ func _ready() -> void:
     player = get_tree().get_first_node_in_group("player")
     _spawn_rng.randomize()
 
+## Dalga düşmanları sıraya girer ve karede bir tane doğar: 10 düşmanı aynı karede
+## kurmak telefonda gözle görülür bir donma yapıyordu.
+var _queue: Array = []
+
+func pending() -> int:
+    return _queue.size()
+
 func _process(delta: float) -> void:
+    if not _queue.is_empty():
+        var entry: Array = _queue.pop_front()
+        var queued := spawn_one(str(entry[0]))
+        if queued != null:
+            queued.hunting = bool(entry[1])
+        elif int(entry[2]) < 30:
+            # Uygun yer bulunamadıysa bir sonraki karede yeniden dene.
+            _queue.push_back([entry[0], entry[1], int(entry[2]) + 1])
+        return
     var intensity := 0.0
     var director := get_tree().get_first_node_in_group("director")
     if is_instance_valid(director):
@@ -38,13 +54,9 @@ func spawn_wave(count: int, gunners := 0, boss := false) -> void:
         intensity = float(director.get_intensity())
     for i in range(count):
         var kind := "gunner" if i < gunners else _pick_kind(intensity + 0.15)
-        var enemy := spawn_one(kind)
-        if enemy != null:
-            enemy.hunting = true
+        _queue.append([kind, true, 0])
     if boss:
-        var leader := spawn_one("boss")
-        if leader != null:
-            leader.hunting = true
+        _queue.append(["boss", true, 0])
 
 func _pick_kind(intensity: float) -> String:
     var roll := _spawn_rng.randf()

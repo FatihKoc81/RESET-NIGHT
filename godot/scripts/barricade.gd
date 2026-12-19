@@ -17,7 +17,7 @@ func burn(amount: float) -> void:
     else:
         var saver := get_node_or_null("/root/SaveManager")
         if is_instance_valid(saver):
-            saver.save_game()
+            saver.request_save()
 
 static func _materials() -> void:
     if not _wood.is_empty():

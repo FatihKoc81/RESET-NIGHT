@@ -11,6 +11,11 @@ var enemies_eliminated := 0
 var total_score := 0
 var _autosave_timer := 0.0
 var _busy := false
+## Kayıt isteği: hemen yazılmaz, birkaç saniyede bir topluca yazılır.
+## Her vuruşta/ölümde/yanışta diske yazmak çatışma sırasında telefonu donduruyordu.
+const SAVE_GAP := 12.0
+var _dirty := false
+var _since_save := 0.0
 
 func _ready() -> void:
     process_mode = Node.PROCESS_MODE_ALWAYS
@@ -20,9 +25,16 @@ func _ready() -> void:
 func _process(delta: float) -> void:
     elapsed_time_seconds += delta
     _autosave_timer += delta
+    _since_save += delta
     if _autosave_timer >= 30.0:
         _autosave_timer = 0.0
+        _dirty = true
+    if _dirty and _since_save >= SAVE_GAP:
         save_game()
+
+## Oyun içi olaylar bunu çağırır; asıl yazma _process içinde, en sık SAVE_GAP saniyede bir.
+func request_save() -> void:
+    _dirty = true
 
 func _notification(what: int) -> void:
     if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST:
@@ -31,7 +43,7 @@ func _notification(what: int) -> void:
 func register_enemy_kill() -> void:
     enemies_eliminated += 1
     total_score += 100
-    save_game()
+    request_save()
 
 func save_game() -> bool:
     if _busy:
@@ -40,6 +52,8 @@ func save_game() -> bool:
     if not is_instance_valid(player):
         return false
     _busy = true
+    _dirty = false
+    _since_save = 0.0
     var pos: Vector3 = player.global_position
     var bag: Node = player.get_node_or_null("InventoryManager")
     var items: Array[Dictionary] = []

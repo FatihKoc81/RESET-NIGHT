@@ -52,6 +52,11 @@ var _planar := Vector2.ZERO
 var _target_yaw := 0.0
 var _los_timer := 0.0
 var _los_cached := false
+## Takılma denetimi: av peşindeki düşman 4 sn boyunca yerinden kıpırdamazsa görünmeyen
+## başka bir noktaya taşınır. Duvar arkasında kalan tek düşman dalgayı sonsuza dek bekletiyordu.
+var _stuck_check := 0.0
+var _stuck_from := Vector3.ZERO
+var _relocations := 0
 
 func _enter_tree() -> void:
 	# Görsel kendi _ready'sinde kurulur; türe göre modeli, silahı ve maskeyi önceden ayarla.
@@ -181,9 +186,41 @@ func _physics_process(delta: float) -> void:
 	else:
 		velocity.y = 0.0
 	move_and_slide()
+	_check_stuck(delta, distance, player_dead)
 	var visual := _visual()
 	if visual != null and visual.has_method("locomotion"):
 		visual.locomotion(_planar.length(), shooting)
+
+func _check_stuck(delta: float, distance: float, player_dead: bool) -> void:
+	var should_close := distance > (GUNNER_MAX + 1.5 if kind == "gunner" else 2.2)
+	if not hunting or player_dead or stun_time > 0.0 or not should_close:
+		_stuck_check = 0.0
+		_stuck_from = global_position
+		return
+	_stuck_check += delta
+	if _stuck_check < 4.0:
+		return
+	_stuck_check = 0.0
+	var moved := global_position.distance_to(_stuck_from)
+	_stuck_from = global_position
+	if moved >= 0.8:
+		return
+	var scene := get_tree().current_scene
+	var spawner := scene.get_node_or_null("EnemySpawner") if scene != null else null
+	var spot := Vector3.INF
+	if spawner != null and spawner.has_method("_find_spawn_position") and _relocations < 3:
+		spot = spawner._find_spawn_position()
+	if spot == Vector3.INF:
+		# Yer bulunamazsa sessizce çekilir; dalga bitebilsin.
+		remove_from_group("enemies")
+		hunting = false
+		queue_free()
+		return
+	_relocations += 1
+	global_position = spot
+	velocity = Vector3.ZERO
+	_planar = Vector2.ZERO
+	_stuck_from = spot
 
 ## Mermi izi ve kan damlası tüm düşmanlarda aynı ağ ve malzemeyi paylaşır;
 ## her atışta yeni malzeme oluşturmak telefonda takılma yapıyordu.
@@ -217,6 +254,13 @@ func _neighbours() -> Array[Node]:
 		_crowd_frame = frame
 		_crowd = get_tree().get_nodes_in_group("enemies")
 	return _crowd
+
+func _hunters_left() -> int:
+	var count := 0
+	for other in _neighbours():
+		if is_instance_valid(other) and bool(other.get("hunting")) and not bool(other.get("dead")):
+			count += 1
+	return count
 
 func _face(direction: Vector3) -> void:
 	_target_yaw = atan2(-direction.x, -direction.z)
@@ -262,7 +306,11 @@ func _gunner_behaviour(delta: float, offset: Vector3, distance: float) -> bool:
 	var side := Vector3(-direction.z, 0.0, direction.x) * strafe_sign
 	var move := Vector3.ZERO
 	var sees := _has_line_of_sight()
-	if distance > GUNNER_MAX or not sees:
+	# Dalganın son kalanları uzakta oyalanmaz, oyuncunun üstüne gelir.
+	var max_range := GUNNER_MAX
+	if hunting and _hunters_left() <= 2:
+		max_range = GUNNER_MIN + 1.5
+	if distance > max_range or not sees:
 		move = _steer_around_obstacles(direction)
 	elif distance < GUNNER_MIN:
 		move = (-direction * 0.8 + side * 0.4).normalized()

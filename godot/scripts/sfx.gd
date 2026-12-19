@@ -1,26 +1,60 @@
 extends Node
 ## Prosedürel ses efektleri (dış dosya yok): pompalı, tabanca, sopa, darbe, yaralanma,
 ## toplama, şarjör, Arınma sireni, gece rüzgârı, dalga borusu, kalp atışı, molotof.
-## Sesler ilk kullanımda üretilip önbelleğe alınır.
+## Sesler oyun açılırken arka planda üretilir; ilk kez çalan ses (ilk atış, ilk darbe)
+## telefonda kısa bir donma yapıyordu.
 
 const RATE := 22050
 var _cache := {}
 var _rng := RandomNumberGenerator.new()
 var _pool: Array[AudioStreamPlayer] = []
+## Sentez için ayrı rastgele sayı üreteci: arka plan iş parçacığı yalnız bunu kullanır.
+var _noise := RandomNumberGenerator.new()
+var _cache_lock := Mutex.new()
+var _synth_lock := Mutex.new()
+var _bake_task := -1
+const ALL_SOUNDS := ["eas", "siren", "radio", "wind", "objective", "pickup", "swing", "hit", "punch", "hurt", "shotgun", "reload", "pistol", "death", "horn", "glass", "heartbeat"]
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_rng.seed = 7331
+	_noise.seed = 7331
+	_bake_task = WorkerThreadPool.add_task(_bake_all, false, "Sfx sentez")
 	for i in range(8):
 		var p := AudioStreamPlayer.new()
 		p.bus = "Master"
 		add_child(p)
 		_pool.append(p)
 
+func _exit_tree() -> void:
+	if _bake_task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_bake_task)
+		_bake_task = -1
+
+func _bake_all() -> void:
+	for sound in ALL_SOUNDS:
+		_ensure(sound)
+
+func _ensure(sound: String) -> AudioStreamWAV:
+	_cache_lock.lock()
+	var ready: AudioStreamWAV = _cache.get(sound)
+	_cache_lock.unlock()
+	if ready != null:
+		return ready
+	_synth_lock.lock()
+	_cache_lock.lock()
+	ready = _cache.get(sound)
+	_cache_lock.unlock()
+	if ready == null:
+		ready = _make(sound)
+		_cache_lock.lock()
+		_cache[sound] = ready
+		_cache_lock.unlock()
+	_synth_lock.unlock()
+	return ready
+
 func stream(sound: String) -> AudioStreamWAV:
-	if not _cache.has(sound):
-		_cache[sound] = _make(sound)
-	return _cache[sound]
+	return _ensure(sound)
 
 ## 2D (arayüz/oyuncu) sesi.
 func play(sound: String, volume_db := 0.0, pitch_jitter := 0.06) -> void:
@@ -135,7 +169,7 @@ func _blast(seconds: float, body_hz: float, crack: float, gain: float) -> Packed
 	var lp := 0.0
 	for i in range(a.size()):
 		var t := float(i) / RATE
-		var n := _rng.randf_range(-1.0, 1.0)
+		var n := _noise.randf_range(-1.0, 1.0)
 		lp += (n - lp) * (0.6 if t < crack else 0.18)
 		var env := exp(-t * 9.0)
 		var punch := sin(TAU * body_hz * t * (1.0 - t * 0.8)) * exp(-t * 14.0)
@@ -147,7 +181,7 @@ func _whoosh(seconds: float) -> PackedFloat32Array:
 	var lp := 0.0
 	for i in range(a.size()):
 		var t := float(i) / seconds / RATE
-		lp += (_rng.randf_range(-1.0, 1.0) - lp) * (0.05 + t * 0.25)
+		lp += (_noise.randf_range(-1.0, 1.0) - lp) * (0.05 + t * 0.25)
 		a[i] = lp * sin(PI * t) * 1.4
 	return a
 
@@ -155,7 +189,7 @@ func _thud(seconds: float, hz: float) -> PackedFloat32Array:
 	var a := _buffer(seconds)
 	for i in range(a.size()):
 		var t := float(i) / RATE
-		a[i] = sin(TAU * hz * t * (1.0 - t)) * exp(-t * 22.0) * 0.9 + _rng.randf_range(-1.0, 1.0) * exp(-t * 120.0) * 0.5
+		a[i] = sin(TAU * hz * t * (1.0 - t)) * exp(-t * 22.0) * 0.9 + _noise.randf_range(-1.0, 1.0) * exp(-t * 120.0) * 0.5
 	return a
 
 func _hurt(seconds: float) -> PackedFloat32Array:
@@ -163,7 +197,7 @@ func _hurt(seconds: float) -> PackedFloat32Array:
 	var lp := 0.0
 	for i in range(a.size()):
 		var t := float(i) / RATE
-		lp += (_rng.randf_range(-1.0, 1.0) - lp) * 0.08
+		lp += (_noise.randf_range(-1.0, 1.0) - lp) * 0.08
 		var f := 210.0 - t * 260.0
 		a[i] = (sin(TAU * f * t) * 0.45 + lp * 0.8) * exp(-t * 7.0)
 	return a
@@ -184,7 +218,7 @@ func _clicks() -> PackedFloat32Array:
 		var start := int(start_s * RATE)
 		for i in range(start, mini(a.size(), start + 2400)):
 			var t := float(i - start) / RATE
-			a[i] += (_rng.randf_range(-1.0, 1.0) * exp(-t * 160.0) + sin(TAU * 900.0 * t) * exp(-t * 80.0) * 0.5) * 0.8
+			a[i] += (_noise.randf_range(-1.0, 1.0) * exp(-t * 160.0) + sin(TAU * 900.0 * t) * exp(-t * 80.0) * 0.5) * 0.8
 	return a
 
 ## Acil durum yayın uyarısı: üç kısa veri cızırtısı, ardından 853+960 Hz çift ton.
@@ -222,7 +256,7 @@ func _wind(seconds: float) -> PackedFloat32Array:
 	var lp2 := 0.0
 	for i in range(a.size()):
 		var t := float(i) / RATE
-		lp += (_rng.randf_range(-1.0, 1.0) - lp) * 0.02
+		lp += (_noise.randf_range(-1.0, 1.0) - lp) * 0.02
 		lp2 += (lp - lp2) * 0.05
 		var gust := 0.6 + 0.4 * sin(TAU * t / seconds * 2.0)
 		a[i] = lp2 * 6.0 * gust
@@ -257,11 +291,11 @@ func _glass(seconds: float) -> PackedFloat32Array:
 	var prev := 0.0
 	for i in range(a.size()):
 		var t := float(i) / RATE
-		var n := _rng.randf_range(-1.0, 1.0)
+		var n := _noise.randf_range(-1.0, 1.0)
 		hp = 0.7 * (hp + n - prev)
 		prev = n
 		var tinkle := sin(TAU * (2400.0 + 900.0 * sin(t * 40.0)) * t) * exp(-t * 10.0) * 0.25
-		a[i] = hp * exp(-t * 12.0) * 0.8 + tinkle + _rng.randf_range(-1.0, 1.0) * 0.15 * exp(-t * 2.0) * minf(1.0, t * 4.0)
+		a[i] = hp * exp(-t * 12.0) * 0.8 + tinkle + _noise.randf_range(-1.0, 1.0) * 0.15 * exp(-t * 2.0) * minf(1.0, t * 4.0)
 	return a
 
 func _radio(seconds: float) -> PackedFloat32Array:
@@ -270,7 +304,7 @@ func _radio(seconds: float) -> PackedFloat32Array:
 	var prev := 0.0
 	for i in range(a.size()):
 		var t := float(i) / RATE
-		var n := _rng.randf_range(-1.0, 1.0)
+		var n := _noise.randf_range(-1.0, 1.0)
 		hp = 0.9 * (hp + n - prev)
 		prev = n
 		a[i] = hp * 0.35 * exp(-t * 4.0) + sin(TAU * 1200.0 * t) * 0.15 * (1.0 if t < 0.08 else 0.0)

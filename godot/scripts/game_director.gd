@@ -2,6 +2,7 @@ extends Node
 
 const PerformanceTuning := preload("res://scripts/performance_tuning.gd")
 const HUMAN_MODEL_SCRIPT := preload("res://scripts/human_model.gd")
+const ENEMY_SCRIPT := preload("res://scripts/enemy.gd")
 const FONTS := preload("res://scripts/ui_fonts.gd")
 ## RESET NIGHT oyun yöneticisi: gece sayacı, dalgalar, skor, ölüm ve şafak (zafer) ekranı.
 
@@ -178,27 +179,30 @@ func _warm_up_shaders() -> void:
     spot.spot_range = 8.0
     holder.add_child(spot)
     spot.position = Vector3(0.0, 1.4, 1.5)
+    # Mermi izi ve kan damlası düşmanların kullandığı ortak ağ ve malzemeyle ısıtılır.
+    ENEMY_SCRIPT._ensure_fx()
     var tracer := MeshInstance3D.new()
-    var box := BoxMesh.new()
-    box.size = Vector3(0.025, 0.025, 1.0)
-    tracer.mesh = box
-    var tracer_mat := StandardMaterial3D.new()
-    tracer_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-    tracer_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-    tracer_mat.albedo_color = Color(1.0, 0.85, 0.45, 0.5)
-    tracer.material_override = tracer_mat
+    tracer.mesh = ENEMY_SCRIPT._tracer_mesh
     holder.add_child(tracer)
     tracer.position = Vector3(0.0, 1.0, 0.5)
     var drop := MeshInstance3D.new()
-    var sphere := SphereMesh.new()
-    sphere.radius = 0.035
-    sphere.height = 0.07
-    drop.mesh = sphere
-    var blood := StandardMaterial3D.new()
-    blood.albedo_color = Color(0.42, 0.02, 0.03)
-    drop.material_override = blood
+    drop.mesh = ENEMY_SCRIPT._blood_mesh
     holder.add_child(drop)
     drop.position = Vector3(0.3, 1.0, 0.5)
+    # Oyun ortasında ilk kez çıkan büyük başlık harfleri de şimdi çizilir; yoksa
+    # "DALGA 1/3" gibi yazılar ilk göründüğünde telefon harfleri çizerken takılıyordu.
+    var glyphs := CanvasLayer.new()
+    holder.add_child(glyphs)
+    var alphabet := "ABCÇDEFGĞHIİJKLMNOÖPRSŞTUÜVYZQWX abcçdefgğhıijklmnoöprsştuüvyzqwx 0123456789:/•—!?.,%…-+()"
+    var sizes := [[FONTS.title(), 40], [FONTS.title(), 44], [FONTS.title(), 48], [FONTS.body(), 14], [FONTS.body(), 16], [FONTS.body(), 17], [FONTS.body(), 19], [FONTS.body(), 20], [FONTS.body(), 24]]
+    for i in range(sizes.size()):
+        var label := Label.new()
+        label.text = alphabet
+        label.add_theme_font_override("font", sizes[i][0])
+        label.add_theme_font_size_override("font_size", sizes[i][1])
+        label.modulate = Color(1, 1, 1, 0.01)
+        label.position = Vector2(0, 40 * i)
+        glyphs.add_child(label)
     # Düğüm erken silinirse Godot bu bağlantıyı kendisi koparır.
     get_tree().create_timer(1.5).timeout.connect(holder.queue_free)
 
@@ -529,6 +533,9 @@ func tick(delta: float) -> void:
 
 func _wave_alive() -> int:
     var alive := 0
+    var spawner := get_tree().current_scene.get_node_or_null("EnemySpawner") if get_tree().current_scene != null else null
+    if spawner != null and spawner.has_method("pending"):
+        alive += int(spawner.pending())
     for enemy in get_tree().get_nodes_in_group("enemies"):
         if is_instance_valid(enemy) and bool(enemy.get("hunting")):
             alive += 1
@@ -726,6 +733,7 @@ func _end(victory: bool) -> void:
     var saver := get_node_or_null("/root/SaveManager")
     if is_instance_valid(saver):
         saver.set("_busy", true)
+        saver.set("_dirty", false)
     if FileAccess.file_exists(SAVE_PATH):
         DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH))
     get_tree().paused = true
