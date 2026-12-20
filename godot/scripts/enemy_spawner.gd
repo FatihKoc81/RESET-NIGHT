@@ -78,8 +78,8 @@ func spawn_one(kind: String) -> Node:
     var enemy := ENEMY_SCENE.instantiate()
     enemy.kind = kind
     var session_manager := get_node_or_null("/root/NetworkManager")
-    var player_side := str(session_manager.player_side) if is_instance_valid(session_manager) else "defense"
-    enemy.faction = "attack" if player_side == "defense" else "defense"
+    # Oyuncunun karşısına daima diğer insan fraksiyonu çıkar.
+    enemy.faction = session_manager.get_opposing_side() if is_instance_valid(session_manager) else "attack"
     var scene_root := get_tree().current_scene
     if scene_root == null:
         scene_root = get_parent()
