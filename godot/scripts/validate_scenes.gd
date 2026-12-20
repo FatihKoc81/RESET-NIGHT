@@ -103,8 +103,13 @@ func _validate() -> void:
                 if not is_instance_valid(faction_manager):
                     failures.append("Main3D: fraksiyon yöneticisi bulunamadı")
                 else:
+                    # Fraksiyon yöneticisi iki geçerli tarafı ve geçersiz girdiyi korumalı.
+                    if not faction_manager.set_player_side("attack") or faction_manager.get_opposing_side() != "defense":
+                        failures.append("Fraksiyon: TAARRUZ seçimi SAVUNMA karşı tarafına çevrilmedi")
+                    if faction_manager.set_player_side("zombie") or faction_manager.get_player_side() != "attack":
+                        failures.append("Fraksiyon: geçersiz taraf mevcut seçimi bozdu")
                     # SAVUNMA oyuncusuna SALDIRI tarafında insan düşman üretilmeli.
-                    faction_manager.player_side = "defense"
+                    faction_manager.set_player_side("defense")
                     spawner.spawn_one("walker")
                     await physics_frame
                     var spawned := get_nodes_in_group("enemies")
@@ -134,7 +139,7 @@ func _validate() -> void:
                     await physics_frame
 
                     # SALDIRI oyuncusuna SAVUNMA tarafında insan düşman üretilmeli.
-                    faction_manager.player_side = "attack"
+                    faction_manager.set_player_side("attack")
                     spawner.spawn_one("walker")
                     await physics_frame
                     spawned = get_nodes_in_group("enemies")
@@ -246,7 +251,7 @@ func _validate_chapter(failures: Array[String], director: Node, player: Node3D) 
     var before := failures.size()
     var manager := root.get_node_or_null("NetworkManager")
     if is_instance_valid(manager):
-        manager.player_side = "defense"
+        manager.set_player_side("defense")
     _kill_all()
     await physics_frame
     if int(director.stage) != 0:
