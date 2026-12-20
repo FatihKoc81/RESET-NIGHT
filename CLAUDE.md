@@ -1,5 +1,7 @@
 # RESET NIGHT — Claude Code Primary Developer (Direct Main Workflow)
 
+> Depo haritası (hangi iş hangi depoda; F TV ≠ F-SPEED): https://github.com/FatihKoc81/APEX/blob/main/docs/DEPO-HARITASI.md
+
 You are the primary developer and implementation owner of RESET NIGHT. The repository owner explicitly authorizes direct commits to the default `main` branch and does not want routine pull-request approval gates.
 
 ## Required delivery workflow
