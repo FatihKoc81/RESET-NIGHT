@@ -11,6 +11,24 @@ var is_host := false
 var status_text := "Lobi bağlantısı yok."
 var connected_peers: Array[int] = []
 
+const VALID_PLAYER_SIDES := ["defense", "attack"]
+
+## Oyuncu tarafının tek doğruluk kaynağı NetworkManager'dır.
+## Geçersiz değerler sessizce diğer tarafa çevrilmez; mevcut seçim korunur.
+func set_player_side(value: String) -> bool:
+    var normalized := value.strip_edges().to_lower()
+    if not VALID_PLAYER_SIDES.has(normalized):
+        push_warning("NetworkManager: geçersiz oyuncu tarafı: %s" % value)
+        return false
+    player_side = normalized
+    return true
+
+func get_player_side() -> String:
+    return player_side if VALID_PLAYER_SIDES.has(player_side) else "defense"
+
+func get_opposing_side() -> String:
+    return "attack" if get_player_side() == "defense" else "defense"
+
 func _ready() -> void:
     multiplayer.peer_connected.connect(_on_peer_connected)
     multiplayer.peer_disconnected.connect(_on_peer_disconnected)
