@@ -58,6 +58,15 @@ func _ready() -> void:
     _settings.load("user://settings.cfg")
     _selected_character = str(_settings.get_value("player", "character", "leader"))
     _selected_side = str(_settings.get_value("player", "side", "defense"))
+    # Kaydedilmiş tarafı ilk sahne kurulmadan uygula. Aksi hâlde TAARRUZ menüde
+    # görünürken NetworkManager varsayılan SAVUNMA değerinde kalabiliyordu.
+    var faction_manager := get_node_or_null("/root/NetworkManager")
+    if is_instance_valid(faction_manager):
+        if not faction_manager.set_player_side(_selected_side):
+            _selected_side = "defense"
+            faction_manager.set_player_side(_selected_side)
+    else:
+        _selected_side = "defense"
     _build_shell()
     _update_request = HTTPRequest.new()
     _update_request.timeout = 30.0
@@ -384,8 +393,10 @@ func _set_side(value: String) -> void:
     _settings.set_value("player", "side", value)
     _settings.save("user://settings.cfg")
     var manager := get_node_or_null("/root/NetworkManager")
-    if is_instance_valid(manager):
-        manager.player_side = value
+    if is_instance_valid(manager) and not manager.set_player_side(value):
+        _selected_side = "defense"
+        _settings.set_value("player", "side", _selected_side)
+        _settings.save("user://settings.cfg")
 
 func _start_solo() -> void:
     _show_chapters("solo")
