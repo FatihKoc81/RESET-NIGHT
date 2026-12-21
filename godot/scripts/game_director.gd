@@ -25,6 +25,7 @@ const ACILIS_ANONSU_PATH := "res://assets/audio/acilis_anonsu.wav"
 const BROADCAST_TEXT := "BU BİR TATBİKAT DEĞİLDİR.\n\nYıllık Arınma Gecesi birazdan başlıyor.\nSiren çaldığı andan şafağa kadar hiçbir kural geçerli değildir.\nPolis, itfaiye ve ambulans hizmetleri gece boyunca askıya alınmıştır.\n\nKapılarınızı kilitleyin. Sevdiklerinizi koruyun.\nTanrı hepimizi korusun."
 const WAVE_BREAK := 7.0
 const EXTRACT_POS := Vector3(-12.0, 0.0, -7.5)
+const BUILD_SYSTEM := preload("res://scripts/build_system.gd")
 const EXTRACT_RADIUS := 4.0
 const EXTRACT_HOLD := 25.0
 const FINAL_RUSH := 6
@@ -99,6 +100,11 @@ func _ready() -> void:
     if is_instance_valid(manager):
         player_side = str(manager.player_side)
     _build_ui()
+    if _defense():
+        var builder := Node.new()
+        builder.name = "BuildSystem"
+        builder.set_script(BUILD_SYSTEM)
+        add_child(builder)
     var world := get_tree().root.find_child("WorldEnvironment", true, false)
     if world is WorldEnvironment:
         _fog_env = (world as WorldEnvironment).environment
@@ -518,7 +524,7 @@ func tick(delta: float) -> void:
                         _show_extract_beacon()
                         _show_phase("DALGALAR PÜSKÜRTÜLDÜ — " + ("KOMUTA NOKTASINA GEÇ!" if _defense() else "KOMUTA NOKTASINI ELE GEÇİR!"), 4.5)
                     else:
-                        wave_break = WAVE_BREAK
+                        wave_break = WAVE_BREAK + (8.0 if _defense() else 0.0)
                         _show_phase("DALGA %d TEMİZLENDİ — NEFES AL, MALZEME TOPLA" % wave, 3.5)
             else:
                 wave_break -= delta
