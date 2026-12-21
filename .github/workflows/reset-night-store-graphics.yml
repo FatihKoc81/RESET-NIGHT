@@ -48,6 +48,7 @@ jobs:
           EOF
           godot --headless --editor --path godot --import
           godot --headless --path godot --export-release 'Store Capture' "$RUNNER_TEMP/menu.x86_64"
+          test -x "$RUNNER_TEMP/menu.x86_64"
           export LIBGL_ALWAYS_SOFTWARE=1
           export STORE_CAPTURE_OUTPUT="$GITHUB_WORKSPACE/store-output"
           xvfb-run -a -s "-screen 0 1280x720x24" "$RUNNER_TEMP/menu.x86_64" --resolution 1280x720 --rendering-method gl_compatibility --script res://store_capture.gd
