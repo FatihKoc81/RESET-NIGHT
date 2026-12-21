@@ -4,6 +4,9 @@ on:
     branches: ["prepare/reset-night-store-graphics"]
 permissions:
   contents: read
+concurrency:
+  group: reset-night-store-graphics
+  cancel-in-progress: true
 jobs:
   capture:
     runs-on: ubuntu-24.04
@@ -46,12 +49,12 @@ jobs:
           binary_format/architecture="x86_64"
           binary_format/embed_pck=false
           EOF
+          sed -i 's|^run/main_scene=.*|run/main_scene="res://store_capture.tscn"|' godot/project.godot
           godot --headless --editor --path godot --import
           godot --headless --path godot --export-release 'Store Capture' "$RUNNER_TEMP/menu.x86_64"
-          test -x "$RUNNER_TEMP/menu.x86_64"
           export LIBGL_ALWAYS_SOFTWARE=1
           export STORE_CAPTURE_OUTPUT="$GITHUB_WORKSPACE/store-output"
-          xvfb-run -a -s "-screen 0 1280x720x24" "$RUNNER_TEMP/menu.x86_64" --resolution 1280x720 --rendering-method gl_compatibility --script res://store_capture.gd
+          timeout 45s xvfb-run -a -s "-screen 0 1280x720x24" "$RUNNER_TEMP/menu.x86_64" --resolution 1280x720 --rendering-method gl_compatibility
       - name: Lay out title-only store graphic and icon
         run: |
           python3 - <<'PY'
