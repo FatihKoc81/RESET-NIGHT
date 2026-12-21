@@ -699,6 +699,7 @@ func _show_settings() -> void:
     _add_button("KAYITLI OYUNA DEVAM ET", _continue_game, 54)
     if OS.has_feature("play_store"):
         _body.add_child(_label("Güncellemeler Google Play üzerinden gelir.", 16, "#c4b9b4"))
+        _add_button("GİZLİLİK POLİTİKASI", _open_play_privacy_policy, 54)
     else:
         _update_button = _add_button("⬇  GÜNCELLEMEYİ KONTROL ET", _check_for_updates, 60)
     _add_page_title("EMEĞİ GEÇENLER")
@@ -706,6 +707,14 @@ func _show_settings() -> void:
     _add_button("OYUNDAN ÇIK", _exit_game, 50)
     _add_button("←  ANA MENÜ", _show_home, 64)
     _back_action = _show_home
+
+
+func _open_play_privacy_policy() -> void:
+    if not OS.has_feature("play_store"):
+        return
+    var result := OS.shell_open("https://fk-game-gizlilik.bluechipmunk4.chatgpt.site/reset-night/")
+    if result != OK and is_instance_valid(_notice):
+        _notice.text = "Gizlilik politikası açılamadı. Cihazında bir tarayıcı olduğundan emin ol."
 
 func _set_master_volume(value: float) -> void:
     var bus := AudioServer.get_bus_index("Master")
