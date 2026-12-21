@@ -2,7 +2,7 @@ name: RESET NIGHT Play - unsigned verification
 
 on:
   push:
-    branches: ["prepare/google-play-reset-night"]
+    branches: ["prepare/google-play-reset-night-no-blood"]
   workflow_dispatch:
 
 permissions:
@@ -39,6 +39,20 @@ jobs:
           unzip -p "$RUNNER_TEMP/templates.tpz" templates/android_source.zip > "$version_dir/android_source.zip"
           test -s "$version_dir/android_source.zip"
           curl -fsSL --retry 2 https://github.com/google/bundletool/releases/download/1.18.2/bundletool-all-1.18.2.jar -o "$RUNNER_TEMP/bundletool.jar"
+      - name: Check scoped Play visual gates without running gameplay
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          folder = Path('godot/scripts')
+          enemy = (folder / 'enemy.gd').read_text()
+          director = (folder / 'game_director.gd').read_text()
+          environment = (folder / 'map_environment.gd').read_text()
+          assert re.search(r'func _hit_fx\(\) -> void:\n\tif OS.has_feature\("play_store"\):\n\t\treturn\n', enemy)
+          assert re.search(r'\tif not OS.has_feature\("play_store"\):\n\t\t_blood_mesh = SphereMesh.new\(\)', enemy)
+          assert re.search(r'    if not OS.has_feature\("play_store"\):\n        var drop := MeshInstance3D.new\(\)\n        drop.mesh = ENEMY_SCRIPT._blood_mesh', director)
+          assert 'Color(0.055, 0.055, 0.060, 0.85) if OS.has_feature("play_store") else' in environment
+          PY
       - name: Export unsigned Android App Bundle
         shell: bash
         run: |
@@ -80,7 +94,8 @@ jobs:
           manifest = ElementTree.parse(manifest_path).getroot()
           android = '{http://schemas.android.com/apk/res/android}'
           assert manifest.attrib['package'] == 'com.fatihkoc.resetnight.godot3d'
-          assert int(manifest.attrib[android + 'versionCode']) > 0
+          assert manifest.attrib[android + 'versionCode'] == '46'
+          assert manifest.attrib[android + 'versionName'] == '1.19.1'
           assert manifest.find('uses-sdk').attrib[android + 'targetSdkVersion'] == '36'
           assert all(node.attrib[android + 'name'] != 'android.permission.REQUEST_INSTALL_PACKAGES'
                      for node in manifest.findall('uses-permission'))

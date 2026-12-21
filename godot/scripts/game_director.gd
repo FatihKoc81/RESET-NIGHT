@@ -201,10 +201,11 @@ func _warm_up_shaders() -> void:
     tracer.mesh = ENEMY_SCRIPT._tracer_mesh
     holder.add_child(tracer)
     tracer.position = Vector3(0.0, 1.0, 0.5)
-    var drop := MeshInstance3D.new()
-    drop.mesh = ENEMY_SCRIPT._blood_mesh
-    holder.add_child(drop)
-    drop.position = Vector3(0.3, 1.0, 0.5)
+    if not OS.has_feature("play_store"):
+        var drop := MeshInstance3D.new()
+        drop.mesh = ENEMY_SCRIPT._blood_mesh
+        holder.add_child(drop)
+        drop.position = Vector3(0.3, 1.0, 0.5)
     # Oyun ortasında ilk kez çıkan büyük başlık harfleri de şimdi çizilir; yoksa
     # "DALGA 1/3" gibi yazılar ilk göründüğünde telefon harfleri çizerken takılıyordu.
     var glyphs := CanvasLayer.new()

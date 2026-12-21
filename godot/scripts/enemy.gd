@@ -308,14 +308,15 @@ static func _ensure_fx() -> void:
 	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	glow.albedo_color = Color(1.0, 0.85, 0.45)
 	_tracer_mesh.material = glow
-	_blood_mesh = SphereMesh.new()
-	_blood_mesh.radius = 0.035
-	_blood_mesh.height = 0.07
-	_blood_mesh.radial_segments = 6
-	_blood_mesh.rings = 3
-	var blood := StandardMaterial3D.new()
-	blood.albedo_color = Color(0.42, 0.02, 0.03)
-	_blood_mesh.material = blood
+	if not OS.has_feature("play_store"):
+		_blood_mesh = SphereMesh.new()
+		_blood_mesh.radius = 0.035
+		_blood_mesh.height = 0.07
+		_blood_mesh.radial_segments = 6
+		_blood_mesh.rings = 3
+		var blood := StandardMaterial3D.new()
+		blood.albedo_color = Color(0.42, 0.02, 0.03)
+		_blood_mesh.material = blood
 
 ## Kalabalık listesi karede bir kez alınır; her düşmanın ayrı ayrı istemesi gereksizdi.
 func _neighbours() -> Array[Node]:
@@ -576,6 +577,8 @@ func _sfx_at(sound: String, volume_db: float) -> void:
 		sfx.play_at(sound, global_position + Vector3.UP, volume_db)
 
 func _hit_fx() -> void:
+	if OS.has_feature("play_store"):
+		return
 	var scene := get_tree().current_scene
 	if scene == null:
 		return

@@ -207,8 +207,9 @@ func _build_ground() -> void:
 				if m != null:
 					m.albedo_color = Color(0.36, 0.36, 0.38)
 					m.roughness = 0.55
-	# Çatlaklar/kan lekeleri: koyu düz yamalar.
-	var stain := _mat(Color(0.12, 0.015, 0.02, 0.85), 0.25)
+	# Mağaza sürümünde zemin işaretleri nötr asfalt tonunda kalır.
+	var stain_color := Color(0.055, 0.055, 0.060, 0.85) if OS.has_feature("play_store") else Color(0.12, 0.015, 0.02, 0.85)
+	var stain := _mat(stain_color, 0.25)
 	stain.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	for pos in [Vector3(3, 0, -6), Vector3(-9, 0, 8), Vector3(18, 0, 18), Vector3(-24, 0, 20)]:
 		var patch := MeshInstance3D.new()
