@@ -1,0 +1,93 @@
+name: RESET NIGHT Play - unsigned verification
+
+on:
+  push:
+    branches: ["prepare/google-play-reset-night"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: 11076708
+          accept-android-sdk-licenses: true
+          packages: "platforms;android-36 build-tools;36.1.0 ndk;29.0.14206865"
+      - name: Install Godot 4.6.3 and matching Android template
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=https://github.com/godotengine/godot/releases/download/4.6.3-stable
+          curl -fsSL --retry 2 "$base/Godot_v4.6.3-stable_linux.x86_64.zip" -o "$RUNNER_TEMP/godot.zip"
+          unzip -oq "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
+          mv "$RUNNER_TEMP/godot/Godot_v4.6.3-stable_linux.x86_64" "$RUNNER_TEMP/godot/godot"
+          chmod +x "$RUNNER_TEMP/godot/godot"
+          echo "$RUNNER_TEMP/godot" >> "$GITHUB_PATH"
+          curl -fsSL --retry 2 "$base/Godot_v4.6.3-stable_export_templates.tpz" -o "$RUNNER_TEMP/templates.tpz"
+          version_dir="$HOME/.local/share/godot/export_templates/4.6.3.stable"
+          mkdir -p "$version_dir"
+          unzip -p "$RUNNER_TEMP/templates.tpz" templates/android_source.zip > "$version_dir/android_source.zip"
+          test -s "$version_dir/android_source.zip"
+          curl -fsSL --retry 2 https://github.com/google/bundletool/releases/download/1.18.2/bundletool-all-1.18.2.jar -o "$RUNNER_TEMP/bundletool.jar"
+      - name: Export unsigned Android App Bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.config/godot"
+          printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\n' "$ANDROID_HOME" "$JAVA_HOME" > "$HOME/.config/godot/editor_settings-4.6.tres"
+          cp "$HOME/.config/godot/editor_settings-4.6.tres" "$HOME/.config/godot/editor_settings-4.tres"
+          # Change only the disposable checkout, and fail if the expected preset changes.
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('godot/export_presets.cfg')
+          text = p.read_text()
+          prefix, marker, play = text.partition('[preset.1]\n')
+          assert marker and 'name="Android Play"' in play and play.count('package/signed=true') == 1
+          p.write_text(prefix + marker + play.replace('package/signed=true', 'package/signed=false'))
+          PY
+          godot --headless --editor --path godot --import
+          godot --headless --editor --path godot --install-android-build-template --quit
+          godot --headless --path godot --export-release "Android Play" "$GITHUB_WORKSPACE/RESET-NIGHT-Play-UNSIGNED.aab"
+      - name: Verify bundle structure, targeting, unsigned state and 16 KB packaging
+        shell: bash
+        run: |
+          set -euo pipefail
+          bundle=RESET-NIGHT-Play-UNSIGNED.aab
+          tool="$RUNNER_TEMP/bundletool.jar"
+          test -s "$bundle"
+          java -jar "$tool" validate --bundle="$bundle"
+          java -jar "$tool" dump manifest --bundle="$bundle" --module=base > "$RUNNER_TEMP/manifest.xml"
+          java -jar "$tool" dump config --bundle="$bundle" > "$RUNNER_TEMP/bundle-config.json"
+          grep -q PAGE_ALIGNMENT_16K "$RUNNER_TEMP/bundle-config.json"
+          python3 - "$bundle" "$RUNNER_TEMP/manifest.xml" <<'PY'
+          import re, sys, zipfile
+          from xml.etree import ElementTree
+          bundle, manifest_path = sys.argv[1:]
+          manifest = ElementTree.parse(manifest_path).getroot()
+          android = '{http://schemas.android.com/apk/res/android}'
+          assert manifest.attrib['package'] == 'com.fatihkoc.resetnight.godot3d'
+          assert int(manifest.attrib[android + 'versionCode']) > 0
+          assert manifest.find('uses-sdk').attrib[android + 'targetSdkVersion'] == '36'
+          assert all(node.attrib[android + 'name'] != 'android.permission.REQUEST_INSTALL_PACKAGES'
+                     for node in manifest.findall('uses-permission'))
+          with zipfile.ZipFile(bundle) as z:
+              assert not any(re.match(r'META-INF/[^/]+\.(SF|RSA|DSA|EC)$', n, re.I) for n in z.namelist())
+              assert any(n.startswith('base/lib/arm64-v8a/') and n.endswith('.so') for n in z.namelist())
+          print('Verified unsigned AAB package, API 36, arm64, and no APK install permission.')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RESET-NIGHT-Play-UNSIGNED-not-for-upload
+          path: RESET-NIGHT-Play-UNSIGNED.aab
+          if-no-files-found: error
+          retention-days: 14
