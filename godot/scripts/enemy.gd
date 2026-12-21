@@ -415,7 +415,10 @@ func _fire_at_target(distance: float) -> void:
 	if visual != null and visual.has_method("trigger_shoot"):
 		visual.trigger_shoot()
 	var muzzle := global_position + Vector3.UP * 1.35 - global_transform.basis.z * 0.55
-	var aim := target.global_position + Vector3.UP * 1.1
+	var victim := _shot_victim(distance, muzzle)
+	if victim != target:
+		distance = global_position.distance_to(victim.global_position)
+	var aim := victim.global_position + Vector3.UP * 1.1
 	var player_speed := 0.0
 	if target is CharacterBody3D:
 		player_speed = Vector2((target as CharacterBody3D).velocity.x, (target as CharacterBody3D).velocity.z).length()
@@ -427,7 +430,31 @@ func _fire_at_target(distance: float) -> void:
 	_tracer(muzzle, end_point)
 	_sfx_at("pistol", -2.0)
 	if hit:
-		target.take_damage(attack_damage)
+		victim.take_damage(attack_damage)
+
+## Oyuncudan belirgin biçimde daha yakında, görüş hattında ve ayakta bir müttefik varsa
+## atışların yarısı ona gider.
+func _shot_victim(player_distance: float, muzzle: Vector3) -> Node3D:
+	if randf() > 0.5:
+		return target
+	var best: Node3D = null
+	var best_d := player_distance - 2.0
+	for a in get_tree().get_nodes_in_group("allies"):
+		var ally := a as Node3D
+		if ally == null or not is_instance_valid(ally) or bool(ally.get("downed")):
+			continue
+		var d := global_position.distance_to(ally.global_position)
+		if d < best_d:
+			best = ally
+			best_d = d
+	if best == null:
+		return target
+	var q := PhysicsRayQueryParameters3D.create(muzzle, best.global_position + Vector3.UP * 1.1)
+	q.exclude = [get_rid(), (best as CollisionObject3D).get_rid()]
+	q.collision_mask = 1
+	if not get_world_3d().direct_space_state.intersect_ray(q).is_empty():
+		return target
+	return best
 
 func _tracer(from: Vector3, to: Vector3) -> void:
 	var scene := get_tree().current_scene

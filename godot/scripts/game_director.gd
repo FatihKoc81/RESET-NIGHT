@@ -93,6 +93,10 @@ var _caches_announced := 0
 var boss_spawned := false
 var boss_down := false
 var _arrived_said := false
+var _hold_root: Control
+var _hold_bar: ColorRect
+var _hold_label: Label
+var _contested := false
 
 func _ready() -> void:
     add_to_group("director")
@@ -554,11 +558,13 @@ func tick(delta: float) -> void:
                         rush_sent = true
                         _show_phase("ŞAFAĞA KADAR DAYAN! SON SALDIRI!", 3.5)
                         _spawn_wave(FINAL_RUSH)
-                    hold_left = maxf(0.0, hold_left - delta)
+                    _contested = _enemy_in_zone()
+                    hold_left = maxf(0.0, hold_left - delta * (0.4 if _contested else 1.0))
                     if hold_left <= 0.0:
                         stage = Stage.DONE
                         _end(true)
                         return
+                _update_hold_bar(flat.length() <= EXTRACT_RADIUS)
     var secs := int(ceil(hold_left)) if stage == Stage.EXTRACT else int(elapsed)
     if is_instance_valid(_timer_label):
         _timer_label.text = ("ŞAFAĞA  %02d" % secs) if stage == Stage.EXTRACT else ("GECE  %02d:%02d" % [floori(secs / 60.0), secs % 60])
@@ -746,6 +752,8 @@ func _show_phase(text: String, seconds: float) -> void:
     _phase_label.modulate.a = 1.0
 
 func _end(victory: bool) -> void:
+    if is_instance_valid(_hold_root):
+        _hold_root.visible = false
     if finished:
         return
     finished = true
@@ -889,6 +897,7 @@ func _build_ui() -> void:
     _boss_label = _make_label(_boss_root, 14, Color("#ffb0a0"))
     _boss_label.size = Vector2(360, 18)
     _boss_label.text = "KASAP"
+    _build_hold_bar(root)
 
     # Üst orta: büyük altın sarısı gece sayacı, altında öldürülen ve skor.
     _timer_label = _make_label(root, 30, Color("#f5c04a"))
@@ -1042,6 +1051,66 @@ func _build_broadcast(root: Control) -> void:
     _broadcast_count.anchor_top = 0.78
     _broadcast_count.anchor_bottom = 0.78
     _broadcast_count.offset_bottom = 60.0
+
+func _build_hold_bar(root: Control) -> void:
+    # Komuta noktası ilerleme çubuğu: oyuncu bölgedeyken dolar, düşman da bölgedeyse yavaşlar.
+    _hold_root = Control.new()
+    _hold_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    _hold_root.anchor_left = 0.5
+    _hold_root.anchor_right = 0.5
+    _hold_root.offset_left = -200.0
+    _hold_root.offset_right = 200.0
+    _hold_root.offset_top = 74.0
+    _hold_root.offset_bottom = 116.0
+    _hold_root.visible = false
+    root.add_child(_hold_root)
+    var back := ColorRect.new()
+    back.color = Color(0.02, 0.04, 0.03, 0.8)
+    back.position = Vector2(0, 22)
+    back.size = Vector2(400, 14)
+    back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    _hold_root.add_child(back)
+    _hold_bar = ColorRect.new()
+    _hold_bar.color = Color(0.4, 1.0, 0.55)
+    _hold_bar.position = Vector2(2, 24)
+    _hold_bar.size = Vector2(0, 10)
+    _hold_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    _hold_root.add_child(_hold_bar)
+    _hold_label = _make_label(_hold_root, 15, Color("#bfffd0"))
+    _hold_label.size = Vector2(400, 20)
+
+func _update_hold_bar(inside: bool) -> void:
+    if not is_instance_valid(_hold_root):
+        return
+    _hold_root.visible = stage == Stage.EXTRACT and not finished
+    if not _hold_root.visible:
+        return
+    var progress := clampf(1.0 - hold_left / EXTRACT_HOLD, 0.0, 1.0)
+    _hold_bar.size.x = 396.0 * progress
+    var pulse := 0.75 + 0.25 * sin(elapsed * 8.0)
+    if not inside:
+        _hold_bar.color = Color(0.95, 0.7, 0.2, pulse)
+        _hold_label.text = "BÖLGE BOŞ — KOMUTA NOKTASINA DÖN  %d%%" % int(progress * 100.0)
+        _hold_label.add_theme_color_override("font_color", Color("#ffd27a"))
+    elif _contested:
+        _hold_bar.color = Color(1.0, 0.3, 0.25, pulse)
+        _hold_label.text = "ÇEKİŞMELİ — DÜŞMAN BÖLGEDE  %d%%" % int(progress * 100.0)
+        _hold_label.add_theme_color_override("font_color", Color("#ff9a8a"))
+    else:
+        _hold_bar.color = Color(0.4, 1.0, 0.55)
+        _hold_label.text = ("KOMUTA NOKTASI TUTULUYOR  %d%%" if _defense() else "KOMUTA NOKTASI ELE GEÇİRİLİYOR  %d%%") % int(progress * 100.0)
+        _hold_label.add_theme_color_override("font_color", Color("#bfffd0"))
+
+func _enemy_in_zone() -> bool:
+    for enemy in get_tree().get_nodes_in_group("enemies"):
+        var body := enemy as Node3D
+        if body == null or not is_instance_valid(body) or bool(body.get("dead")):
+            continue
+        var flat := body.global_position - EXTRACT_POS
+        flat.y = 0.0
+        if flat.length() <= EXTRACT_RADIUS + 1.0:
+            return true
+    return false
 
 func _make_label(parent: Control, font_size: int, color: Color) -> Label:
     var label := Label.new()

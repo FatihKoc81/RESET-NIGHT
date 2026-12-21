@@ -1,13 +1,16 @@
 extends CharacterBody3D
 ## Müttefik asker (Bölüm 1): oyuncunun tarafından. Oyuncuyu kendi yerinde (sağ arka, sol arka,
 ## arka) izler, duvarı kapı/gediklerden dolaşır; 20 m içinde görüş hattındaki en yakın düşmana
-## kısa seriler hâlinde ateş eder. Şimdilik düşmanlar müttefiklere saldırmaz (hasar almazlar).
+## kısa seriler hâlinde ateş eder. Düşman nişancılar yakındaki müttefike de ateş eder; canı biten
+## müttefik ölmez, yaralanıp yere çöker ve 15 sn sonra yarım canla yeniden kalkar.
 
 const HUMAN_RAIDER := preload("res://scenes/enemies/HumanRaider.tscn")
 ## Oyuncunun yanlarında (kamerayı kapatmasınlar diye arkasında değil).
 const SLOTS := [Vector3(2.8, 0, 0.6), Vector3(-2.8, 0, 0.6), Vector3(4.8, 0, 1.6)]
 const RANGE := 20.0
 const DAMAGE := 13.0
+const MAX_HEALTH := 100.0
+const RECOVER_TIME := 15.0
 
 var slot := 0
 var side := "defense"
@@ -24,6 +27,10 @@ var _enemy: Node3D
 var _shot_flash := 0.0
 var _tracer_mesh: BoxMesh
 var _tracer_mat: StandardMaterial3D
+var health := MAX_HEALTH
+var downed := false
+var _down_left := 0.0
+var _tag: Label3D
 
 func _ready() -> void:
 	collision_layer = 4
@@ -43,6 +50,7 @@ func _ready() -> void:
 	_visual.set("weapon", "shotgun")
 	add_child(_visual)
 	var tag := Label3D.new()
+	_tag = tag
 	tag.text = callsign
 	tag.font_size = 26
 	tag.pixel_size = 0.004
@@ -65,6 +73,15 @@ func _physics_process(delta: float) -> void:
 	if not is_instance_valid(_player):
 		_player = get_tree().get_first_node_in_group("player") as Node3D
 		_map = get_tree().get_first_node_in_group("karakol_map")
+		return
+	if downed:
+		_down_left -= delta
+		velocity = Vector3(0, 0.0 if is_on_floor() else velocity.y - 20.0 * delta, 0)
+		move_and_slide()
+		if _visual != null and _visual.has_method("locomotion"):
+			_visual.locomotion(0.0, false)
+		if _down_left <= 0.0:
+			_recover()
 		return
 	_cooldown -= delta
 	_scan -= delta
@@ -166,3 +183,41 @@ func _tracer(from: Vector3, to: Vector3) -> void:
 	line.look_at_from_position(line.global_position, to, Vector3.UP)
 	line.scale = Vector3(1, 1, length)
 	get_tree().create_timer(0.06).timeout.connect(line.queue_free)
+
+func take_damage(amount: float) -> void:
+	if downed:
+		return
+	health -= amount
+	if _visual != null and _visual.has_method("trigger_hit"):
+		_visual.trigger_hit()
+	if health <= 0.0:
+		_go_down()
+
+func _go_down() -> void:
+	downed = true
+	health = 0.0
+	_enemy = null
+	_planar = Vector2.ZERO
+	_down_left = RECOVER_TIME
+	if _visual != null:
+		var tween := create_tween()
+		tween.tween_property(_visual, "rotation:x", -1.35, 0.35).set_trans(Tween.TRANS_QUAD)
+		tween.parallel().tween_property(_visual, "position:y", 0.18, 0.35)
+	if _tag != null:
+		_tag.text = callsign + " • YARALI"
+		_tag.modulate = Color("#ff4a42")
+	var director := get_tree().get_first_node_in_group("director")
+	if director != null and director.has_method("say"):
+		director.say(callsign + " (telsiz)", "Vuruldum! Biraz toparlanayım, siz devam edin!", 3.5)
+
+func _recover() -> void:
+	downed = false
+	health = MAX_HEALTH * 0.5
+	_cooldown = 1.0
+	if _visual != null:
+		var tween := create_tween()
+		tween.tween_property(_visual, "rotation:x", 0.0, 0.45).set_trans(Tween.TRANS_QUAD)
+		tween.parallel().tween_property(_visual, "position:y", 0.0, 0.45)
+	if _tag != null:
+		_tag.text = callsign
+		_tag.modulate = Color("#6fb4ff") if side == "defense" else Color("#ff6a5c")
