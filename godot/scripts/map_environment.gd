@@ -6,7 +6,7 @@ extends Node3D
 
 const LOOT_SCENE := preload("res://scenes/interactables/LootContainer3D.tscn")
 const DIRECTOR_SCRIPT := preload("res://scripts/game_director.gd")
-const EXTRACT_POS := Vector3(-29.0, 0.0, -3.0)
+const EXTRACT_POS := Vector3(-12.0, 0.0, -7.5)
 const GROUND_Y := -0.05
 const VEHICLE_SCALE := 1.6
 const LAMP_SCALE := 5.6
@@ -35,15 +35,14 @@ var _fire_lights: Array[OmniLight3D] = []
 var _time := 0.0
 
 func _ready() -> void:
+	add_to_group("karakol_map")
 	_make_materials()
 	_build_ground()
-	_build_buildings()
-	_build_street_props()
-	_build_walls_and_fences()
-	_build_checkpoint()
+	_build_karakol()
 	_build_loot_containers()
 	_build_boundary()
 	_apply_mobile_visibility_ranges()
+	call_deferred("_place_player")
 	_start_director()
 
 func _process(delta: float) -> void:
@@ -54,6 +53,9 @@ func _process(delta: float) -> void:
 		if is_instance_valid(light):
 			var phase := fmod(_time * 2.6 + float(i) * 0.5, 1.0)
 			light.light_energy = 3.2 if phase < 0.5 else 0.15
+	for s in _searchlights:
+		var pivot: Node3D = s["pivot"]
+		pivot.rotation.y = float(s["base"]) + sin(_time * 0.32 + float(s["phase"])) * 1.1
 	for i in range(_fire_lights.size()):
 		var fire := _fire_lights[i]
 		if is_instance_valid(fire):
@@ -144,20 +146,37 @@ func _build_ground() -> void:
 	floor_shape.shape = box
 	floor_body.add_child(floor_shape)
 	tiles.add_child(floor_body)
-	# Ana cadde: 4 şerit + iki kaldırım (parça 6 m boy, 18 m en), x boyunca.
+	# Karakolun önündeki ana yol (güney) ve kapı önü kaldırımı.
 	var avenue: Array = []
 	for i in range(12):
-		avenue.append(CityKit.xform(Vector3(-33.0 + float(i) * 6.0, 0.0, -7.0)))
+		avenue.append(CityKit.xform(Vector3(-33.0 + float(i) * 6.0, 0.0, 25.0)))
 	CityKit.tile(tiles, "Street_4Lane", avenue)
-	# Güney meydanı ve kuzey bina önü: 3 m kaldırım karoları.
 	var plaza: Array = []
 	for ix in range(24):
-		for iz in range(6):
-			plaza.append(CityKit.xform(Vector3(-34.5 + float(ix) * 3.0, 0.0, 3.5 + float(iz) * 3.0)))
-	for ix in range(24):
-		plaza.append(CityKit.xform(Vector3(-34.5 + float(ix) * 3.0, 0.0, -17.5)))
-		plaza.append(CityKit.xform(Vector3(-34.5 + float(ix) * 3.0, 0.0, -20.5)))
+		plaza.append(CityKit.xform(Vector3(-34.5 + float(ix) * 3.0, 0.0, 14.5)))
 	CityKit.tile(tiles, "Sidewalk_Straight_3m", plaza)
+	# Avlu: ıslak beton döşeme; dış çevre: çakıl/toprak.
+	var yard := MeshInstance3D.new()
+	var yard_plane := PlaneMesh.new()
+	yard_plane.size = Vector2(44, 32)
+	yard.mesh = yard_plane
+	var yard_mat := _mat(Color(0.27, 0.27, 0.28), 0.42, 0.05)
+	_texture_material(yard_mat, 0.12, 0.03)
+	yard_mat.normal_scale = 0.25
+	yard.material_override = yard_mat
+	yard.position = Vector3(0, GROUND_Y + 0.02, -4)
+	yard.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	tiles.add_child(yard)
+	var dirt := MeshInstance3D.new()
+	var dirt_plane := PlaneMesh.new()
+	dirt_plane.size = Vector2(72, 72)
+	dirt.mesh = dirt_plane
+	var dirt_mat := _mat(Color(0.16, 0.15, 0.13), 0.75)
+	_texture_material(dirt_mat, 0.3, 0.12)
+	dirt.material_override = dirt_mat
+	dirt.position = Vector3(0, GROUND_Y - 0.01, 0)
+	dirt.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	tiles.add_child(dirt)
 	# Islak asfalt etkisi: cadde malzemesinin pürüzlülüğünü düşür.
 	var street_mesh := CityKit.mesh("Street_4Lane")
 	if street_mesh != null:
@@ -174,21 +193,16 @@ func _build_ground() -> void:
 				if m != null:
 					m.albedo_color = Color(0.36, 0.36, 0.38)
 					m.roughness = 0.55
-	# Kapak, mazgal, yaya geçidi.
-	for pos in [Vector3(-14, 0, -7.5), Vector3(8, 0, -4.5), Vector3(22, 0, -9.5)]:
-		CityKit.place(_props(), "Prop_ManholeCover", pos + Vector3(0, -0.14, 0), randf() * 90.0)
-	for pos in [Vector3(-20, 0, -1.4), Vector3(4, 0, -1.4), Vector3(16, 0, -12.6)]:
-		CityKit.place(_props(), "Prop_Drain", pos + Vector3(0, -0.14, 0), 0.0 if pos.z > -7.0 else 180.0)
 	# Çatlaklar/kan lekeleri: koyu düz yamalar.
 	var stain := _mat(Color(0.12, 0.015, 0.02, 0.85), 0.25)
 	stain.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	for pos in [Vector3(3, 0, -6), Vector3(-9, 0, 8), Vector3(18, 0, -3), Vector3(-24, 0, -10)]:
+	for pos in [Vector3(3, 0, -6), Vector3(-9, 0, 8), Vector3(18, 0, 18), Vector3(-24, 0, 20)]:
 		var patch := MeshInstance3D.new()
 		var plane := PlaneMesh.new()
 		plane.size = Vector2(randf_range(0.8, 1.6), randf_range(0.6, 1.2))
 		patch.mesh = plane
 		patch.material_override = stain
-		patch.position = pos + Vector3(0, -0.13 if pos.z < -1.0 else 0.012, 0)
+		patch.position = pos + Vector3(0, 0.03, 0)
 		patch.rotation.y = randf() * TAU
 		patch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_props().add_child(patch)
@@ -711,9 +725,9 @@ func _abandoned_house(pos: Vector3) -> void:
 	root.add_child(interior_light)
 
 func _build_loot_containers() -> void:
-	_spawn_loot(Vector3(27.5, 0.06, -22.0), "Terk edilmiş evdeki erzak")
-	_spawn_loot(Vector3(14.0, 0.0, 2.0), "Araç bagajı")
-	_spawn_loot(Vector3(-17.0, 0.0, 10.0), "Malzeme dolabı")
+	_spawn_loot(Vector3(15.0, 0.0, -6.8), "Cephanelik sandığı")
+	_spawn_loot(Vector3(10.0, 0.0, -10.6), "Koğuş erzak dolabı")
+	_spawn_loot(Vector3(5.0, 0.0, 5.2), "Askerî kamyon ikmali")
 
 func _spawn_loot(pos: Vector3, label: String) -> void:
 	var container := LOOT_SCENE.instantiate()
@@ -747,3 +761,483 @@ func _start_director() -> void:
 	director.name = "GameDirector"
 	director.set_script(DIRECTOR_SCRIPT)
 	add_child(director)
+
+# ------------------------------------------------------------------ BÖLÜM 1: KARAKOL
+
+## Avlu duvarları x -22..22, z -20..12. Güneyde 8 m kapı, doğu ve batıda yıkık gedikler.
+const WALL_H := 4.2
+const KARAKOL_ENTRIES := {
+	# Saldıran taraf (dışarıdan gelir): kapı önü, yol, gedik dışları.
+	"attack": [Vector3(0, 0, 20), Vector3(-12, 0, 21), Vector3(12, 0, 21), Vector3(28, 0, -4), Vector3(-28, 0, 4), Vector3(28, 0, 17), Vector3(-28, 0, 17)],
+	# Savunan taraf (içeriden çıkar): avlu, koğuş önü, komuta önü, siperler.
+	"defense": [Vector3(-12, 0, -5), Vector3(10, 0, -8), Vector3(0, 0, -12), Vector3(-16, 0, 1), Vector3(16, 0, 2), Vector3(0, 0, 5), Vector3(-6, 0, -14)],
+}
+var _searchlights: Array = []
+var _razor: Array[Transform3D] = []
+var _bags: Array[Transform3D] = []
+
+func entry_points(faction: String) -> Array:
+	return KARAKOL_ENTRIES.get(faction, [])
+
+func _build_karakol() -> void:
+	var props := _props()
+	var wall_mat := concrete.duplicate() as StandardMaterial3D
+	wall_mat.albedo_color = Color(0.42, 0.41, 0.39)
+	# Güney duvar (kapı açıklığı x -4..4).
+	_wall_run(Vector3(-22, 0, 12), Vector3(-4.6, 0, 12), wall_mat)
+	_wall_run(Vector3(4.6, 0, 12), Vector3(22, 0, 12), wall_mat)
+	# Doğu duvarı (gedik z -7..-1), batı duvarı (gedik z 1..7), kuzey duvarı tam.
+	_wall_run(Vector3(22, 0, -20), Vector3(22, 0, -7), wall_mat)
+	_wall_run(Vector3(22, 0, -1), Vector3(22, 0, 12), wall_mat)
+	_wall_run(Vector3(-22, 0, -20), Vector3(-22, 0, 1), wall_mat)
+	_wall_run(Vector3(-22, 0, 7), Vector3(-22, 0, 12), wall_mat)
+	_wall_run(Vector3(-22, 0, -20), Vector3(22, 0, -20), wall_mat)
+	_rubble(Vector3(22, 0, -4))
+	_rubble(Vector3(-22, 0, 4))
+	_gate()
+	_tower(Vector3(-19.5, 0, 9.5), true, 0.0)
+	_tower(Vector3(19.5, 0, 9.5), true, 2.2)
+	_tower(Vector3(19.5, 0, -17.5), false, 0.0)
+	_command_post(Vector3(-12, 0, -15))
+	_barracks(Vector3(11, 0, -15.5))
+	# Kapı arkası ve gediklerde kum torbası mevzileri.
+	_sandbag_nest(Vector3(-7, 0, 7.5), 0.0)
+	_sandbag_nest(Vector3(7, 0, 7.5), 0.0)
+	_sandbag_nest(Vector3(18.2, 0, -4), -90.0)
+	_sandbag_nest(Vector3(-18.2, 0, 4), 90.0)
+	_sandbag_nest(Vector3(-4, 0, -9.5), 0.0)
+	# Konteynerler (siper) ve yakıt tankları.
+	_container(Vector3(17.5, 0, -10.5), 90.0, Color(0.22, 0.27, 0.18))
+	_container(Vector3(17.5, 2.6, -10.5), 90.0, Color(0.32, 0.14, 0.1))
+	_container(Vector3(-5.5, 0, -3.5), 0.0, Color(0.16, 0.22, 0.3))
+	for z in [-3.0, -0.6]:
+		var tank := _cylinder(props, Vector3(-17.0, 1.15, z), 1.05, 5.0, _mat(Color(0.55, 0.56, 0.5), 0.5, 0.4), true)
+		tank.rotation_degrees.x = 90.0
+	# Araçlar: zırhlı kamyon (içeride), polis aracı ve yanmış araç (dışarıda).
+	var truck := _vehicle(props, "k-car-truck", Vector3(6.5, 0, 3.0), deg_to_rad(-75.0), false)
+	_olive(truck)
+	_head_lights(truck)
+	var van := _vehicle(props, "k-car-van", Vector3(-9.5, 0, 2.5), deg_to_rad(15.0), false)
+	_olive(van)
+	var police := _vehicle(props, "k-car-police", Vector3(-11.0, 0, 19.0), deg_to_rad(10.0), false)
+	for item in [[Vector3(0.0, 2.3, -0.4), Color(0.2, 0.35, 1.0)], [Vector3(0.0, 2.3, 0.4), Color(1.0, 0.1, 0.1)]]:
+		var light := OmniLight3D.new()
+		light.position = item[0]
+		light.light_color = item[1]
+		light.omni_range = 10.0
+		light.light_energy = 3.0
+		police.add_child(light)
+		_police_lights.append(light)
+	_car(Vector3(25.0, 0, 25.5), 0.3, 0, true)
+	_car(Vector3(-26.0, 0, 27.0), -0.2, 3, false)
+	# Kapı önü zikzak beton bariyerler.
+	for item in [[Vector3(-2.8, 0, 16.0), 0.0], [Vector3(3.2, 0, 18.6), 0.0], [Vector3(-2.6, 0, 21.4), 0.0], [Vector3(-9, 0, 14.6), 12.0], [Vector3(9.5, 0, 14.6), -12.0]]:
+		_jersey_barrier(props, item[0], item[1])
+	# Projektör direkleri ve yanan variller.
+	_flood_pole(Vector3(-8, 0, 10.8), Vector3(-50, 200, 0))
+	_flood_pole(Vector3(8, 0, 10.8), Vector3(-50, 160, 0))
+	_flood_pole(Vector3(-2, 0, -12.5), Vector3(-55, 10, 0))
+	_burning_barrel(Vector3(14.0, 0, 18.0))
+	_burning_barrel(Vector3(-15.5, 0, -8.5))
+	_flag_pole(Vector3(-5.5, 0, -14.0))
+	_finish_multimeshes()
+	_backdrop_city()
+
+func _wall_run(a: Vector3, b: Vector3, mat: Material) -> void:
+	var dir := b - a
+	var length := dir.length()
+	var mid := (a + b) * 0.5
+	var along_x := absf(dir.x) > absf(dir.z)
+	var size := Vector3(length, WALL_H, 0.8) if along_x else Vector3(0.8, WALL_H, length)
+	_box(_props(), mid + Vector3(0, WALL_H * 0.5, 0), size, mat, true)
+	# Panel derzleri (2 m arayla koyu şerit), üst başlık ve kırmızı uyarı lambaları.
+	var cap := Vector3(length + 0.1, 0.25, 1.0) if along_x else Vector3(1.0, 0.25, length + 0.1)
+	_box(_props(), mid + Vector3(0, WALL_H + 0.12, 0), cap, metal, false)
+	var seam := _mat(Color(0.12, 0.12, 0.12), 0.9)
+	var count := int(length / 2.0)
+	for i in range(1, count):
+		var p := a + dir.normalized() * (float(i) * 2.0)
+		var sz := Vector3(0.05, WALL_H, 0.84) if along_x else Vector3(0.84, WALL_H, 0.05)
+		_add_box_mesh(_props(), p + Vector3(0, WALL_H * 0.5, 0), sz, seam, false)
+	# Dikenli tel halkaları (tek çizim çağrısı için MultiMesh'e toplanır).
+	var step := 0.55
+	var n := int(length / step)
+	for i in range(n):
+		var p := a + dir.normalized() * (float(i) * step + 0.2)
+		var basis := Basis(Vector3.UP, 0.0 if along_x else PI * 0.5) * Basis(Vector3.FORWARD, PI * 0.5)
+		_razor.append(Transform3D(basis, p + Vector3(0, WALL_H + 0.5, 0)))
+	for i in range(int(length / 6.0)):
+		var p := a + dir.normalized() * (float(i) * 6.0 + 3.0)
+		var off := Vector3(0, 0, 0.45) if along_x else Vector3(0.45, 0, 0)
+		_add_box_mesh(_props(), p + Vector3(0, WALL_H - 0.4, 0) + off * signf(-p.z if along_x else -p.x), Vector3(0.18, 0.18, 0.18), police_red, false)
+
+func _rubble(pos: Vector3) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(pos.x * 13.0 + pos.z * 7.0)
+	for i in range(7):
+		var side := -1.0 if i % 2 == 0 else 1.0
+		var p := pos + Vector3(rng.randf_range(-1.2, 1.2), 0, side * rng.randf_range(2.6, 3.4))
+		var chunk := _box(_props(), p + Vector3(0, 0.3, 0), Vector3(rng.randf_range(0.6, 1.3), rng.randf_range(0.3, 0.8), rng.randf_range(0.5, 1.1)), concrete, i < 4)
+		chunk.rotation = Vector3(rng.randf_range(-0.3, 0.3), rng.randf(), rng.randf_range(-0.3, 0.3))
+	# Kırık uçtan sarkan demir çubuklar.
+	for i in range(4):
+		var bar := _cylinder(_props(), pos + Vector3(0, 1.6 + i * 0.5, -3.1 + (6.2 if i % 2 == 0 else 0.0)), 0.025, 1.4, metal, false)
+		bar.rotation = Vector3(0.6, 0, 0.4)
+
+func _gate() -> void:
+	var props := _props()
+	_box(props, Vector3(-4.6, 3.1, 12), Vector3(1.2, 6.2, 1.4), concrete, true)
+	_box(props, Vector3(4.6, 3.1, 12), Vector3(1.2, 6.2, 1.4), concrete, true)
+	_box(props, Vector3(0, 5.9, 12), Vector3(10.4, 0.8, 1.4), metal, false)
+	var sign_mat := _glow(Color(0.95, 0.92, 0.85), 1.4)
+	_box(props, Vector3(0, 5.9, 12.75), Vector3(4.6, 0.55, 0.06), sign_mat, false)
+	var label := Label3D.new()
+	label.text = "KARAKOL  •  GİRİŞ YASAK"
+	label.font_size = 64
+	label.pixel_size = 0.006
+	label.modulate = Color(0.08, 0.08, 0.1)
+	label.position = Vector3(0, 5.9, 12.8)
+	label.outline_size = 0
+	props.add_child(label)
+	# Kayar kapı: içeride sola çekilmiş, demir parmaklık.
+	var gate := Node3D.new()
+	gate.position = Vector3(-8.4, 0, 11.0)
+	props.add_child(gate)
+	for i in range(14):
+		_cylinder(gate, Vector3(-3.3 + i * 0.5, 1.6, 0), 0.04, 3.2, metal, false)
+	_box(gate, Vector3(0, 0.25, 0), Vector3(7.0, 0.12, 0.12), metal, false)
+	_box(gate, Vector3(0, 3.1, 0), Vector3(7.0, 0.12, 0.12), metal, false)
+	# Kalkık bariyer kolu ve kulübe.
+	_box(props, Vector3(5.6, 0.6, 13.4), Vector3(0.4, 1.2, 0.4), _mat(Color(0.8, 0.7, 0.1), 0.6), true)
+	var arm := _box(props, Vector3(4.2, 2.0, 13.4), Vector3(0.12, 3.2, 0.12), _mat(Color(0.85, 0.12, 0.1), 0.5), false)
+	arm.rotation_degrees.z = 25.0
+	var booth := StaticBody3D.new()
+	booth.position = Vector3(7.6, 0, 14.2)
+	props.add_child(booth)
+	_add_box_mesh(booth, Vector3(0, 1.3, 0), Vector3(2.0, 2.6, 2.0), _mat(Color(0.5, 0.48, 0.44), 0.8), true)
+	_add_box_mesh(booth, Vector3(0, 1.7, 1.01), Vector3(1.4, 0.8, 0.02), _glow(Color(1.0, 0.85, 0.55), 1.2), false)
+	_add_box_mesh(booth, Vector3(0, 2.7, 0), Vector3(2.3, 0.15, 2.3), metal, false)
+
+## Gözetleme kulesi: dört ayak, merdiven, ışıklı kabin; döner projektör (isteğe bağlı).
+func _tower(pos: Vector3, searchlight: bool, phase: float) -> void:
+	var root := StaticBody3D.new()
+	root.position = pos
+	_props().add_child(root)
+	for dx in [-1.3, 1.3]:
+		for dz in [-1.3, 1.3]:
+			_add_box_mesh(root, Vector3(dx, 3.0, dz), Vector3(0.24, 6.0, 0.24), metal, true)
+	for y in [1.8, 3.8]:
+		_add_box_mesh(root, Vector3(0, y, -1.3), Vector3(2.6, 0.1, 0.1), metal, false)
+		_add_box_mesh(root, Vector3(0, y, 1.3), Vector3(2.6, 0.1, 0.1), metal, false)
+	_add_box_mesh(root, Vector3(0, 6.05, 0), Vector3(3.4, 0.2, 3.4), concrete, false)
+	_add_box_mesh(root, Vector3(0, 6.7, 1.6), Vector3(3.3, 1.1, 0.12), metal, false)
+	_add_box_mesh(root, Vector3(0, 6.7, -1.6), Vector3(3.3, 1.1, 0.12), metal, false)
+	_add_box_mesh(root, Vector3(1.6, 6.7, 0), Vector3(0.12, 1.1, 3.3), metal, false)
+	_add_box_mesh(root, Vector3(-1.6, 6.7, 0), Vector3(0.12, 1.1, 3.3), metal, false)
+	_add_box_mesh(root, Vector3(0, 7.7, 0), Vector3(3.0, 0.9, 3.0), _glow(Color(1.0, 0.8, 0.5), 0.9), false)
+	_add_box_mesh(root, Vector3(0, 8.3, 0), Vector3(3.8, 0.25, 3.8), metal, false)
+	for i in range(9):
+		_add_box_mesh(root, Vector3(1.45, 0.4 + i * 0.65, 1.45), Vector3(0.5, 0.06, 0.06), metal, false)
+	var beacon := OmniLight3D.new()
+	beacon.light_color = Color(1, 0.12, 0.1)
+	beacon.omni_range = 0.1
+	beacon.light_energy = 0.0
+	if not searchlight:
+		return
+	var pivot := Node3D.new()
+	pivot.position = Vector3(0, 8.7, 0)
+	root.add_child(pivot)
+	_add_box_mesh(pivot, Vector3(0, 0, 0.3), Vector3(0.6, 0.45, 0.7), _glow(Color(0.95, 0.97, 1.0), 4.0), false)
+	var spot := SpotLight3D.new()
+	spot.light_color = Color(0.9, 0.94, 1.0)
+	spot.light_energy = 7.0
+	spot.spot_range = 40.0
+	spot.spot_angle = 10.0
+	spot.rotation_degrees = Vector3(-22, 0, 0)
+	pivot.add_child(spot)
+	var cone := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.25
+	cm.bottom_radius = 3.6
+	cm.height = 26.0
+	cm.cap_top = false
+	cm.cap_bottom = false
+	cm.radial_segments = 16
+	cone.mesh = cm
+	var beam := StandardMaterial3D.new()
+	beam.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	beam.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	beam.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	beam.cull_mode = BaseMaterial3D.CULL_DISABLED
+	beam.albedo_color = Color(0.55, 0.65, 0.85, 0.06)
+	beam.disable_receive_shadows = true
+	cone.material_override = beam
+	cone.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var cone_pivot := Node3D.new()
+	cone_pivot.rotation_degrees = Vector3(68, 0, 0)
+	cone_pivot.add_child(cone)
+	cone.position = Vector3(0, -13.0, 0)
+	spot.add_child(cone_pivot)
+	_searchlights.append({"pivot": pivot, "phase": phase, "base": PI if pos.z > 0.0 else 0.0})
+
+func _command_post(pos: Vector3) -> void:
+	var root := StaticBody3D.new()
+	root.position = pos
+	_props().add_child(root)
+	var wall := _mat(Color(0.46, 0.45, 0.42), 0.85)
+	_texture_material(wall, 0.3, 0.07)
+	_add_box_mesh(root, Vector3(0, 2.0, -3.4), Vector3(12, 4.0, 0.4), wall, true)
+	_add_box_mesh(root, Vector3(-5.8, 2.0, 0), Vector3(0.4, 4.0, 7.0), wall, true)
+	_add_box_mesh(root, Vector3(5.8, 2.0, 0), Vector3(0.4, 4.0, 7.0), wall, true)
+	_add_box_mesh(root, Vector3(-3.7, 2.0, 3.4), Vector3(4.6, 4.0, 0.4), wall, true)
+	_add_box_mesh(root, Vector3(3.7, 2.0, 3.4), Vector3(4.6, 4.0, 0.4), wall, true)
+	_add_box_mesh(root, Vector3(0, 3.4, 3.4), Vector3(2.8, 1.2, 0.4), wall, true)
+	_add_box_mesh(root, Vector3(0, 4.15, 0), Vector3(12.4, 0.3, 7.4), concrete, true)
+	for x in [-4.0, 3.8]:
+		_add_box_mesh(root, Vector3(x, 2.4, 3.62), Vector3(1.6, 0.9, 0.04), _glow(Color(0.55, 0.85, 1.0), 1.0), false)
+	_add_box_mesh(root, Vector3(0, 2.95, 3.64), Vector3(2.6, 0.06, 0.06), _glow(Color(0.2, 1.0, 0.4), 2.0), false)
+	var label := Label3D.new()
+	label.text = "KOMUTA"
+	label.font_size = 72
+	label.pixel_size = 0.008
+	label.modulate = Color(0.95, 0.95, 0.9)
+	label.position = Vector3(0, 3.55, 3.62)
+	root.add_child(label)
+	# İçeride masa, telsiz rafları ve ekran ışığı.
+	_add_box_mesh(root, Vector3(0, 0.45, -1.5), Vector3(3.0, 0.9, 1.0), wood, true)
+	_add_box_mesh(root, Vector3(0, 1.15, -1.7), Vector3(1.6, 0.5, 0.06), _glow(Color(0.3, 0.9, 0.6), 1.6), false)
+	_add_box_mesh(root, Vector3(-4.6, 1.0, -2.6), Vector3(1.4, 2.0, 0.6), metal, true)
+	var lamp := OmniLight3D.new()
+	lamp.position = Vector3(0, 3.2, 0)
+	lamp.light_color = Color(0.7, 0.9, 1.0)
+	lamp.light_energy = 1.0
+	lamp.omni_range = 7.0
+	root.add_child(lamp)
+	# Anten direği ve uydu çanağı.
+	_cylinder(root, Vector3(4.6, 6.6, -2.4), 0.06, 5.0, metal, false)
+	var dish := _cylinder(root, Vector3(-4.0, 4.8, -2.2), 0.7, 0.12, _mat(Color(0.8, 0.8, 0.78), 0.4, 0.3), false)
+	dish.rotation_degrees = Vector3(55, 30, 0)
+
+func _barracks(pos: Vector3) -> void:
+	var root := StaticBody3D.new()
+	root.position = pos
+	_props().add_child(root)
+	var wall := _mat(Color(0.34, 0.37, 0.3), 0.85)
+	_texture_material(wall, 0.3, 0.07)
+	_add_box_mesh(root, Vector3(0, 1.8, 0), Vector3(12, 3.6, 6.4), wall, true)
+	_add_box_mesh(root, Vector3(0, 3.75, 0), Vector3(12.6, 0.3, 7.0), metal, false)
+	for i in range(5):
+		_add_box_mesh(root, Vector3(-4.8 + i * 2.4, 2.1, 3.22), Vector3(1.1, 0.8, 0.04), _glow(Color(1.0, 0.75, 0.42), 0.9), false)
+	_add_box_mesh(root, Vector3(-1.2, 1.1, 3.22), Vector3(1.2, 2.2, 0.05), _mat(Color(0.15, 0.13, 0.1), 0.8), false)
+	var label := Label3D.new()
+	label.text = "KOĞUŞ"
+	label.font_size = 64
+	label.pixel_size = 0.008
+	label.position = Vector3(2.5, 3.2, 3.25)
+	root.add_child(label)
+
+## Yarım daire kum torbası mevzisi; torbalar tek MultiMesh'te, çarpışma basit kutularda.
+func _sandbag_nest(center: Vector3, yaw_deg: float) -> void:
+	var yaw := deg_to_rad(yaw_deg)
+	for i in range(9):
+		var a := lerpf(-1.15, 1.15, float(i) / 8.0)
+		var local := Vector3(sin(a) * 2.2, 0, cos(a) * 2.2)
+		var world := center + local.rotated(Vector3.UP, yaw)
+		var face := yaw + a
+		for row in range(3):
+			var jitter := 0.08 * float((i + row) % 3 - 1)
+			var t := Transform3D(Basis(Vector3.UP, face + jitter), world + Vector3(0, 0.17 + row * 0.3, 0))
+			_bags.append(t)
+		var col := StaticBody3D.new()
+		col.position = world + Vector3(0, 0.45, 0)
+		col.rotation.y = face
+		var shape := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = Vector3(0.82, 0.9, 0.5)
+		shape.shape = bs
+		col.add_child(shape)
+		_props().add_child(col)
+
+func _container(pos: Vector3, yaw_deg: float, color: Color) -> void:
+	var root := StaticBody3D.new()
+	root.position = pos
+	root.rotation_degrees.y = yaw_deg
+	_props().add_child(root)
+	var paint := _mat(color, 0.55, 0.45)
+	_add_box_mesh(root, Vector3(0, 1.3, 0), Vector3(6.0, 2.6, 2.44), paint, true)
+	var rib := _mat(color.darkened(0.35), 0.6, 0.45)
+	for i in range(12):
+		_add_box_mesh(root, Vector3(-2.75 + i * 0.5, 1.3, 1.23), Vector3(0.08, 2.4, 0.03), rib, false)
+		_add_box_mesh(root, Vector3(-2.75 + i * 0.5, 1.3, -1.23), Vector3(0.08, 2.4, 0.03), rib, false)
+
+func _olive(vehicle: Node3D) -> void:
+	for node in vehicle.find_children("*", "MeshInstance3D", true, false):
+		var mesh := node as MeshInstance3D
+		for i in range(mesh.get_surface_override_material_count()):
+			var m := mesh.get_surface_override_material(i) as StandardMaterial3D
+			if m == null:
+				continue
+			var n := m.resource_name.to_lower()
+			if n.contains("glass") or n.contains("window") or n.contains("light") or n.contains("tire") or n.contains("wheel"):
+				continue
+			m.albedo_color = Color(0.4, 0.44, 0.3)
+			m.metallic = 0.15
+			m.roughness = 0.7
+
+func _head_lights(vehicle: Node3D) -> void:
+	var head := SpotLight3D.new()
+	head.light_color = Color(1.0, 0.92, 0.75)
+	head.light_energy = 3.0
+	head.spot_range = 14.0
+	head.spot_angle = 32.0
+	head.position = Vector3(2.4, 1.0, 0)
+	head.rotation_degrees = Vector3(-6, -90, 0)
+	vehicle.add_child(head)
+	for z in [-0.75, 0.75]:
+		_add_box_mesh(vehicle, Vector3(2.35, 1.0, z), Vector3(0.05, 0.18, 0.3), head_glow, false)
+
+func _flood_pole(pos: Vector3, rot: Vector3) -> void:
+	var root := StaticBody3D.new()
+	root.position = pos
+	_props().add_child(root)
+	_add_box_mesh(root, Vector3(0, 3.5, 0), Vector3(0.22, 7.0, 0.22), metal, true)
+	_add_box_mesh(root, Vector3(0, 7.0, 0), Vector3(1.4, 0.4, 0.35), lamp_glow, false)
+	var light := SpotLight3D.new()
+	light.position = Vector3(0, 6.9, 0)
+	light.rotation_degrees = rot
+	light.light_color = Color(1.0, 0.86, 0.66)
+	light.light_energy = 4.5
+	light.spot_range = 22.0
+	light.spot_angle = 48.0
+	light.spot_attenuation = 1.2
+	root.add_child(light)
+
+func _flag_pole(pos: Vector3) -> void:
+	_cylinder(_props(), pos + Vector3(0, 4.5, 0), 0.06, 9.0, metal, true)
+	var mi := MeshInstance3D.new()
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(2.4, 1.5)
+	plane.subdivide_width = 12
+	plane.subdivide_depth = 6
+	plane.orientation = PlaneMesh.FACE_Z
+	mi.mesh = plane
+	var sh := Shader.new()
+	sh.code = """
+shader_type spatial;
+render_mode cull_disabled;
+uniform vec3 base_color : source_color;
+void vertex() {
+	float k = (VERTEX.x + 1.2) / 2.4;
+	VERTEX.z += sin(TIME * 3.0 + VERTEX.x * 2.4) * 0.14 * k;
+	VERTEX.y += sin(TIME * 2.1 + VERTEX.x * 1.7) * 0.04 * k;
+}
+void fragment() {
+	vec2 p = UV * vec2(2.4, 1.5) - vec2(1.2, 0.75);
+	float shield = step(abs(p.x), 0.34 - max(0.0, p.y) * 0.4) * step(-0.42, p.y) * step(p.y, 0.45);
+	float inner = step(abs(p.x), 0.27 - max(0.0, p.y) * 0.36) * step(-0.35, p.y) * step(p.y, 0.38);
+	vec3 col = mix(base_color, vec3(0.92), shield - inner);
+	ALBEDO = col;
+	ROUGHNESS = 0.85;
+	EMISSION = col * 0.1;
+}
+"""
+	var mat := ShaderMaterial.new()
+	mat.shader = sh
+	mat.set_shader_parameter("base_color", Color("#173a9a"))
+	mi.material_override = mat
+	mi.position = pos + Vector3(1.22, 8.1, 0)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_props().add_child(mi)
+
+func _finish_multimeshes() -> void:
+	var torus := TorusMesh.new()
+	torus.inner_radius = 0.2
+	torus.outer_radius = 0.26
+	torus.rings = 10
+	torus.ring_segments = 4
+	_multimesh(torus, _mat(Color(0.55, 0.57, 0.6), 0.35, 0.8), _razor)
+	var bag := BoxMesh.new()
+	bag.size = Vector3(0.78, 0.3, 0.44)
+	var cloth := _mat(Color(0.47, 0.42, 0.3), 0.95)
+	_texture_material(cloth, 1.2, 0.4)
+	_multimesh(bag, cloth, _bags)
+
+func _multimesh(mesh: Mesh, material: Material, transforms: Array[Transform3D]) -> void:
+	if transforms.is_empty():
+		return
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = mesh
+	mm.instance_count = transforms.size()
+	for i in range(transforms.size()):
+		mm.set_instance_transform(i, transforms[i])
+	var node := MultiMeshInstance3D.new()
+	node.multimesh = mm
+	node.material_override = material
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_props().add_child(node)
+
+## Sınır duvarlarının ötesinde şehir silueti (çarpışmasız, yalnızca görüntü).
+func _backdrop_city() -> void:
+	var props := _props()
+	for item in [["Building_Large_2", Vector3(-24, 0, -44), 0.0], ["Building_Medium_2_001", Vector3(-4, 0, -42), 0.0], ["Building_Large_2", Vector3(16, 0, -45), 0.0], ["Building_Small_1", Vector3(32, 0, -42), 0.0],
+			["Building_Medium_2_001", Vector3(-22, 0, 42), 180.0], ["Building_Large_2", Vector3(2, 0, 43), 180.0], ["Building_Medium_2_001", Vector3(24, 0, 42), 180.0]]:
+		var node := CityKit.place(props, item[0], item[1], item[2], 140.0)
+		node.name = "Building_Backdrop_%d" % props.get_child_count()
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for piece in ["Building_Medium_2_001", "Building_Large_2", "Building_Small_1"]:
+		var m := CityKit.mesh(piece)
+		if m == null:
+			continue
+		for s in range(m.get_surface_count()):
+			var mat := m.surface_get_material(s) as StandardMaterial3D
+			if mat != null and mat.albedo_texture != null and mat.albedo_texture.resource_path.contains("lit_interior"):
+				mat.emission_enabled = true
+				mat.emission_texture = mat.albedo_texture
+				mat.emission = Color(1.0, 0.72, 0.42)
+				mat.emission_energy_multiplier = 0.7
+
+## Oyuncu tarafına göre doğar: SAVUNMA avluda kapıya bakarak, TAARRUZ dışarıda yolda karakola bakarak.
+func _place_player() -> void:
+	var player := get_tree().get_first_node_in_group("player") as Node3D
+	if player == null:
+		return
+	var side := "defense"
+	var session := get_node_or_null("/root/NetworkManager")
+	if is_instance_valid(session):
+		side = str(session.player_side)
+	var pos := Vector3(0, 0.2, 1.5) if side == "defense" else Vector3(0, 0.2, 27.0)
+	var facing := 0.0 if side == "defense" else 0.0
+	player.global_position = pos
+	if side == "defense":
+		facing = PI
+	player.rotation.y = facing
+	if "yaw" in player:
+		player.set("yaw", facing)
+
+## Duvarın iki yanı arasında yürüyen insanlar için ara nokta: kapı ya da en yakın gedik.
+## Doğrudan gidilebiliyorsa Vector3.INF döner.
+const OPENINGS := [[Vector3(0, 0, 15.5), Vector3(0, 0, 8.5)], [Vector3(25.5, 0, -4), Vector3(18.5, 0, -4)], [Vector3(-25.5, 0, 4), Vector3(-18.5, 0, 4)]]
+
+func is_inside(p: Vector3) -> bool:
+	return absf(p.x) < 22.4 and p.z > -20.4 and p.z < 12.4
+
+func route(from: Vector3, to: Vector3) -> Vector3:
+	var a := is_inside(from)
+	if a == is_inside(to):
+		return Vector3.INF
+	var best := INF
+	var near := Vector3.INF
+	var far := Vector3.INF
+	for o in OPENINGS:
+		var n: Vector3 = o[1] if a else o[0]
+		var f: Vector3 = o[0] if a else o[1]
+		var cost := from.distance_to(n) + f.distance_to(to)
+		if cost < best:
+			best = cost
+			near = n
+			far = f
+	# Açıklığın ortasına 3,8 m'den yakınsa karşı tarafa geç; değilse önce açıklığın önüne gel.
+	var mid := (near + far) * 0.5
+	var flat := Vector2(from.x - mid.x, from.z - mid.z).length()
+	return near if flat > 3.8 else far

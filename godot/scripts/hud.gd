@@ -52,7 +52,7 @@ func _ready() -> void:
     broadcast_label.modulate.a = 0.85
     # Oyun içinde gerçek saate bağlı "NORMAL HAYAT • ARINMAYA 04:29" yazısı, gecenin
     # başladığı hikâyeyle çelişiyordu; bölüm boyunca sabit durum yazısı gösterilir.
-    broadcast_label.text = "ARINMA AKTİF  •  KESTANE SOKAĞI"
+    broadcast_label.text = "ARINMA AKTİF  •  KARAKOL"
     broadcast_label.add_theme_color_override("font_color", Color("#ff6a5f"))
     message_label = _label(_root, "", 17, Color(1.0, 0.94, 0.84))
     message_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

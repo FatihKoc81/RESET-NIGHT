@@ -158,7 +158,10 @@ func _physics_process(delta: float) -> void:
 		if target.get("flashlight_on"):
 			detection_range *= 1.7
 		var aware := hunting or (distance <= detection_range and _has_line_of_sight()) or distance <= hearing_range
-		if aware and distance > 0.01:
+		var waypoint := _route_waypoint() if aware else Vector3.INF
+		if aware and waypoint != Vector3.INF:
+			_go_to(waypoint)
+		elif aware and distance > 0.01:
 			if kind == "gunner":
 				shooting = _gunner_behaviour(delta, offset, distance)
 			else:
@@ -192,6 +195,30 @@ func _physics_process(delta: float) -> void:
 	if visual != null and visual.has_method("locomotion"):
 		visual.locomotion(_planar.length(), shooting)
 
+## Karakol duvarı: oyuncu duvarın öbür yanındaysa önce kapıya ya da gediğe yürür.
+var _map: Node = null
+var _map_checked := false
+
+func _route_waypoint() -> Vector3:
+	if not _map_checked:
+		_map_checked = true
+		_map = get_tree().get_first_node_in_group("karakol_map")
+	if _map == null or not is_instance_valid(target):
+		return Vector3.INF
+	return _map.route(global_position, target.global_position)
+
+func _go_to(point: Vector3) -> void:
+	var offset := point - global_position
+	offset.y = 0.0
+	var dist := offset.length()
+	if dist < 0.05:
+		return
+	var direction := _steer_around_obstacles(offset / dist)
+	_face(direction)
+	var speed := walk_speed * (1.15 if kind == "runner" else 1.0)
+	velocity.x = direction.x * speed
+	velocity.z = direction.z * speed
+
 ## Yakındaki düşmanın ayak sesi: arkadan yaklaşanı duyabilmek için. Uzaktakiler ses çıkarmaz.
 var _stride := 0.0
 
@@ -224,7 +251,10 @@ func _check_stuck(delta: float, distance: float, player_dead: bool) -> void:
 	var spawner := scene.get_node_or_null("EnemySpawner") if scene != null else null
 	var spot := Vector3.INF
 	if spawner != null and spawner.has_method("_find_spawn_position") and _relocations < 3:
-		spot = spawner._find_spawn_position()
+		if spawner.has_method("_entry_spawn_position"):
+			spot = spawner._entry_spawn_position(faction)
+		if spot == Vector3.INF:
+			spot = spawner._find_spawn_position()
 	if spot == Vector3.INF:
 		# Yer bulunamazsa sessizce çekilir; dalga bitebilsin.
 		remove_from_group("enemies")

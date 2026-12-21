@@ -18,11 +18,11 @@ const CHARACTERS := [
     {"id": "scout", "name": "İZCİ", "model": "raider_punk_f", "slot": Rect2(157, 133, 92, 63)},
 ]
 const LOCKED_SLOTS := [Rect2(51, 205, 92, 63), Rect2(157, 205, 92, 63)]
-const VERSION_NAME := "1.10.1"
+const VERSION_NAME := "1.11.0"
 const FONTS := preload("res://scripts/ui_fonts.gd")
 const PORT := 2456
 const UPDATE_RELEASE_API := "https://api.github.com/repos/FatihKoc81/RESET-NIGHT/releases/tags/godot-android-latest"
-const CURRENT_VERSION_CODE := 36
+const CURRENT_VERSION_CODE := 37
 const UPDATE_FILE := "user://reset-night-update.apk"
 
 var _body: VBoxContainer
@@ -430,7 +430,7 @@ func _show_briefing(mode: String, back: Callable = Callable()) -> void:
     _body.add_child(_label("BÖLÜM 1  •  KARAKOL OPERASYONU", 18, "#f5c04a"))
     var story := "Görev: Karakol bölgesini koru, saldırı dalgalarını durdur ve şafağa kadar dayan." if defense else "Görev: Savunma hatlarını aş, ikmal sandıklarını ele geçir ve kontrol noktasını tut."
     _body.add_child(_label(story, 18, "#eee8e0"))
-    var goals := ["Erzak sandıklarını bul (3)", "3 saldırı dalgasını püskürt", "Tahliye noktasında şafağa kadar dayan"] if defense else ["Savunmanın sandıklarını yağmala (3)", "Karşı saldırıyı kır (3 dalga)", "Kontrol noktasını ele geçir ve tut"]
+    var goals := ["Karakolun ikmal sandıklarını topla (3)", "3 saldırı dalgasını püskürt", "Komuta noktasını şafağa kadar tut"] if defense else ["Kapıdan gir, ikmal sandıklarını ele geçir (3)", "Karşı saldırıyı kır (3 dalga)", "Komuta noktasını ele geçir ve tut"]
     for goal in goals:
         _body.add_child(_label("☐  " + goal, 18, "#dcd6ce"))
     _add_button("GÖREVE BAŞLA  ›", func(): _start_map(mode), 64)

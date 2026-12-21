@@ -12,7 +12,7 @@ const SUPPLY_CACHE_REWARD := 750
 const SAVE_PATH := "user://save_game.dat"
 const RECORD_PATH := "user://records.cfg"
 const MENU_SCENE := "res://scenes/ui/MainMenu3D.tscn"
-## BÖLÜM 1 — İLK GECE: sandıklar → 3 insan saldırgan dalgası → tahliye noktasında dayan.
+## BÖLÜM 1 — KARAKOL OPERASYONU: ikmal sandıkları → 3 insan dalgası → komuta noktasını şafağa kadar tut.
 const CHAPTER_TITLE := "BÖLÜM 1 — KARAKOL OPERASYONU"
 const WAVE_COUNTS := [5, 7, 9]
 const WAVE_GUNNERS := [0, 2, 3]
@@ -24,7 +24,7 @@ const BROADCAST_LENGTH := 9.0
 const ACILIS_ANONSU_PATH := "res://assets/audio/acilis_anonsu.wav"
 const BROADCAST_TEXT := "BU BİR TATBİKAT DEĞİLDİR.\n\nYıllık Arınma Gecesi birazdan başlıyor.\nSiren çaldığı andan şafağa kadar hiçbir kural geçerli değildir.\nPolis, itfaiye ve ambulans hizmetleri gece boyunca askıya alınmıştır.\n\nKapılarınızı kilitleyin. Sevdiklerinizi koruyun.\nTanrı hepimizi korusun."
 const WAVE_BREAK := 7.0
-const EXTRACT_POS := Vector3(-29.0, 0.0, -3.0)
+const EXTRACT_POS := Vector3(-12.0, 0.0, -7.5)
 const EXTRACT_RADIUS := 4.0
 const EXTRACT_HOLD := 25.0
 const FINAL_RUSH := 6
@@ -106,7 +106,7 @@ func _ready() -> void:
     call_deferred("_place_beacons")
     call_deferred("_setup_atmosphere")
     call_deferred("_start_intro")
-    var intro := CHAPTER_TITLE + "\n" + ("Erzak sandıklarını bul, dalgaları püskürt, tahliye noktasına ulaş." if _defense() else "Savunmanın sandıklarını yağmala, karşı saldırıyı kır, kontrol noktasını tut.")
+    var intro := CHAPTER_TITLE + "\n" + ("Karakolun erzak ve cephanesini topla, saldırı dalgalarını püskürt, komuta noktasını şafağa kadar tut." if _defense() else "Kapıdan gir, karakolun cephane ve erzağını ele geçir, karşı saldırıyı kır, komuta noktasını tut.")
     var mobile_input := get_node_or_null("/root/MobileInputManager")
     if is_instance_valid(mobile_input) and mobile_input.has_method("has_gamepad") and mobile_input.has_gamepad():
         intro += "\nKOL: Sol çubuk yürü (L3 koş) • Sağ çubuk bak • X/LT vur • RT ateş • B doldur • RB molotof • A ara • ▼ ilk yardım • ▲ fener • Y çanta • START durdur"
@@ -290,7 +290,7 @@ func _end_broadcast() -> void:
     if not _anons_playing():
         _sfx("horn", -6.0)
     _show_phase("RESET NIGHT\n" + CHAPTER_TITLE, 5.0)
-    say("SELİM (telsiz)" if _defense() else "REİS (telsiz)", "Kardeşim, siren çaldı. Kestane Sokağı'na üç erzak sandığı sakladım. Kasap'ın çetesi gelmeden topla!" if _defense() else "Savunmacılar sandıklarını bu sokağa saklamış. Hepsini al, milisleri dağıt.", 6.0)
+    say("SELİM (telsiz)" if _defense() else "REİS (telsiz)", "Siren çaldı! Karakolda üç ikmal sandığı var: cephanelik, koğuş ve kamyon. Kasap'ın çetesi kapıya dayanmadan topla!" if _defense() else "Karakolun kapısı açık kaldı. İçerideki üç ikmal sandığını al, nöbetçileri dağıt.", 6.0)
 
 func skip_intro() -> void:
     if not intro_active:
@@ -516,7 +516,7 @@ func tick(delta: float) -> void:
                     if wave >= WAVE_COUNTS.size():
                         stage = Stage.EXTRACT
                         _show_extract_beacon()
-                        _show_phase("DALGALAR PÜSKÜRTÜLDÜ — " + ("TAHLİYE NOKTASINA KOŞ!" if _defense() else "KONTROL NOKTASINI ELE GEÇİR!"), 4.5)
+                        _show_phase("DALGALAR PÜSKÜRTÜLDÜ — " + ("KOMUTA NOKTASINA GEÇ!" if _defense() else "KOMUTA NOKTASINI ELE GEÇİR!"), 4.5)
                     else:
                         wave_break = WAVE_BREAK
                         _show_phase("DALGA %d TEMİZLENDİ — NEFES AL, MALZEME TOPLA" % wave, 3.5)
@@ -532,7 +532,7 @@ func tick(delta: float) -> void:
                     if wave == 2:
                         say("SELİM (telsiz)" if _defense() else "REİS (telsiz)", "Dikkat, silahlı olanlar var! Açıkta durma, hareket et!" if _defense() else "Milislerin tüfekçileri var, açıkta durma!", 4.0)
                     elif last:
-                        say("KASAP (megafon)" if _defense() else "YÜZBAŞI DEMİR (megafon)", "Kestane Sokağı! Bu gece kapılarınız size yetmeyecek!" if _defense() else "Bu mahalleye kimse giremez! Geri çekilin!", 5.0)
+                        say("KASAP (megafon)" if _defense() else "YÜZBAŞI DEMİR (megafon)", "Karakol! Bu gece duvarlarınız size yetmeyecek!" if _defense() else "Bu karakola kimse giremez! Geri çekilin!", 5.0)
                     _spawn_wave(int(WAVE_COUNTS[wave - 1]), int(WAVE_GUNNERS[wave - 1]), last)
                     boss_spawned = boss_spawned or last
         Stage.EXTRACT:
@@ -611,7 +611,7 @@ func _update_objective() -> void:
     match stage:
         Stage.CACHES:
             title = "GÖREV 1/3"
-            text = "%s (%d/%d)" % ["Erzak sandıklarını ara" if _defense() else "Sandıkları yağmala", found, mini(SUPPLY_CACHE_GOAL, total)]
+            text = "%s (%d/%d)" % ["İkmal sandıklarını topla" if _defense() else "İkmal sandıklarını ele geçir", found, mini(SUPPLY_CACHE_GOAL, total)]
         Stage.WAVES:
             title = "GÖREV 2/3  •  DALGA %d/%d" % [mini(wave + (0 if wave_active else 1), WAVE_COUNTS.size()), WAVE_COUNTS.size()]
             text = "Saldırganları püskürt" if _defense() else "Karşı saldırıyı kır"
@@ -628,9 +628,9 @@ func _update_objective() -> void:
                 flat.y = 0.0
                 inside = flat.length() <= EXTRACT_RADIUS
             if inside:
-                text = "Tahliye noktasında dayan" if _defense() else "Kontrol noktasını tut"
+                text = "Komuta noktasını şafağa kadar tut" if _defense() else "Komuta noktasını tut"
             else:
-                text = "Tahliye noktasına ulaş" if _defense() else "Kontrol noktasını ele geçir"
+                text = "Komuta noktasına geç" if _defense() else "Komuta noktasını ele geçir"
         _:
             title = CHAPTER_TITLE
             text = "Tamamlandı"

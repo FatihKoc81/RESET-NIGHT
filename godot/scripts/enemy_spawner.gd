@@ -72,14 +72,17 @@ func spawn_one(kind: String) -> Node:
     if not is_instance_valid(player):
         player = get_tree().get_first_node_in_group("player")
         return null
-    var spawn_position := _find_spawn_position()
+    var session_manager := get_node_or_null("/root/NetworkManager")
+    # Oyuncunun karşısına daima diğer insan fraksiyonu çıkar.
+    var faction: String = session_manager.get_opposing_side() if is_instance_valid(session_manager) else "attack"
+    var spawn_position := _entry_spawn_position(faction)
+    if spawn_position == Vector3.INF:
+        spawn_position = _find_spawn_position()
     if spawn_position == Vector3.INF:
         return null
     var enemy := ENEMY_SCENE.instantiate()
     enemy.kind = kind
-    var session_manager := get_node_or_null("/root/NetworkManager")
-    # Oyuncunun karşısına daima diğer insan fraksiyonu çıkar.
-    enemy.faction = session_manager.get_opposing_side() if is_instance_valid(session_manager) else "attack"
+    enemy.faction = faction
     var scene_root := get_tree().current_scene
     if scene_root == null:
         scene_root = get_parent()
@@ -92,6 +95,33 @@ func spawn_one(kind: String) -> Node:
     scene_root.add_child(enemy)
     enemy.global_position = spawn_position
     return enemy
+
+## Karakol haritası: saldıranlar dış giriş noktalarından (kapı önü, yol, gedikler), savunanlar
+## avludaki noktalardan doğar; oyuncuya 12-48 m uzaklıktaki ve tercihen görünmeyen nokta seçilir.
+func _entry_spawn_position(faction: String) -> Vector3:
+    var map := get_tree().get_first_node_in_group("karakol_map")
+    if map == null or not map.has_method("entry_points") or not is_instance_valid(player):
+        return Vector3.INF
+    var points: Array = map.entry_points(faction)
+    if points.is_empty():
+        return Vector3.INF
+    var space := get_world_3d().direct_space_state
+    var best := Vector3.INF
+    var order := range(points.size())
+    order.shuffle()
+    for i in order:
+        var p: Vector3 = points[i]
+        var d := Vector2(p.x - player.global_position.x, p.z - player.global_position.z).length()
+        if d < 12.0 or d > 48.0:
+            continue
+        var candidate := p + Vector3(_spawn_rng.randf_range(-1.5, 1.5), 0.06, _spawn_rng.randf_range(-1.5, 1.5))
+        var sight := PhysicsRayQueryParameters3D.create(player.global_position + Vector3.UP * 1.2, candidate + Vector3.UP * 1.0)
+        sight.exclude = [player.get_rid()]
+        if not space.intersect_ray(sight).is_empty():
+            return candidate
+        if best == Vector3.INF:
+            best = candidate
+    return best
 
 func _find_spawn_position() -> Vector3:
     if not is_instance_valid(player):
