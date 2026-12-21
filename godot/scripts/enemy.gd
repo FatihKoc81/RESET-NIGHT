@@ -195,6 +195,31 @@ func _physics_process(delta: float) -> void:
 	if visual != null and visual.has_method("locomotion"):
 		visual.locomotion(_planar.length(), shooting)
 
+const MAG := 6
+var _mag := MAG
+var _reload_left := 0.0
+var _cover := Vector3.INF
+
+## Siper noktası: 9 m içindeki engelin oyuncuya göre arka yanı; yoksa INF.
+func _pick_cover() -> Vector3:
+	if not _map_checked:
+		_map_checked = true
+		_map = get_tree().get_first_node_in_group("karakol_map")
+	if _map == null or not ("cover_points" in _map) or not is_instance_valid(target):
+		return Vector3.INF
+	var best := Vector3.INF
+	var best_d := 9.0
+	for c in _map.cover_points:
+		var d := global_position.distance_to(c)
+		if d < best_d:
+			var away: Vector3 = (c - target.global_position)
+			away.y = 0.0
+			if away.length() < 3.0:
+				continue
+			best = c + away.normalized() * 1.5
+			best_d = d
+	return best
+
 ## Karakol duvarı: oyuncu duvarın öbür yanındaysa önce kapıya ya da gediğe yürür.
 var _map: Node = null
 var _map_checked := false
@@ -343,6 +368,16 @@ func _melee_behaviour(delta: float, offset: Vector3, distance: float) -> void:
 ## Tabancalı: 6.5–14 m arası kalır, yana kayar, görüş varsa ateş eder. Ateş ediyorsa true.
 func _gunner_behaviour(delta: float, offset: Vector3, distance: float) -> bool:
 	var direction := offset / distance
+	# Şarjör bitince siper alıp doldurur: en yakın engelin oyuncuya göre arka yanına koşar.
+	if _reload_left > 0.0:
+		_reload_left -= delta
+		if _cover != Vector3.INF and Vector2(global_position.x - _cover.x, global_position.z - _cover.z).length() > 0.7:
+			_go_to(_cover)
+		else:
+			_face(direction)
+			velocity.x = 0.0
+			velocity.z = 0.0
+		return false
 	_face(direction)
 	strafe_timer -= delta
 	if strafe_timer <= 0.0:
@@ -366,6 +401,12 @@ func _gunner_behaviour(delta: float, offset: Vector3, distance: float) -> bool:
 	if sees and distance <= GUNNER_MAX + 4.0 and shot_cooldown <= 0.0:
 		shot_cooldown = SHOT_COOLDOWN + randf_range(-0.3, 0.5)
 		_fire_at_target(distance)
+		_mag -= 1
+		if _mag <= 0:
+			_mag = MAG
+			_reload_left = randf_range(1.8, 2.4)
+			_cover = _pick_cover()
+			_sfx_at("reload", -9.0)
 		return true
 	return distance <= GUNNER_MAX and sees
 

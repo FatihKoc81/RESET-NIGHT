@@ -125,6 +125,9 @@ func build(id: String) -> void:
 		_:
 			node = _turret(pos, yaw)
 	_built.append(node)
+	var map := get_tree().get_first_node_in_group("karakol_map")
+	if map != null and "cover_points" in map:
+		map.cover_points.append(pos)
 	var sfx := get_node_or_null("/root/Sfx")
 	if sfx != null:
 		sfx.play("pickup", -6.0)

@@ -32,6 +32,8 @@ var bat_damage_mult := 1.0
 ## Sinematik sırasında girdi kilitli.
 var controls_locked := false
 var _shake := 0.0
+## Atış geri tepmesi: kamera kısa bir an yukarı kalkar ve yumuşakça iner.
+var _recoil := 0.0
 var _pivot_base := Vector3.ZERO
 var _hurt_cd := 0.0
 ## Kamera kolu: duvara yaklaşınca anında içeri gelir (duvarın içini göstermesin),
@@ -158,6 +160,9 @@ func _update_camera_fx(delta: float) -> void:
     _shake = maxf(0.0, _shake - delta * 2.8)
     var s := _shake * _shake
     pivot.position = _pivot_base + Vector3(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0), 0.0) * s * 0.12
+    _recoil = maxf(0.0, _recoil - delta * 4.5)
+    if is_instance_valid(camera):
+        camera.rotation.x = deg_to_rad(3.2) * _recoil * _recoil
 
 func _process(delta: float) -> void:
     _smooth_camera_arm(delta)
@@ -420,6 +425,7 @@ func fire_shotgun() -> void:
         visual.trigger_shoot()
     _sfx("shotgun", 0.0)
     shake(0.75)
+    _recoil = 1.0
 
 func reload_shotgun() -> void:
     if dead or reload_timer > 0.0 or shotgun_ammo >= MAG_SIZE or shotgun_reserve <= 0:

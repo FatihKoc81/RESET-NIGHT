@@ -771,9 +771,11 @@ const KARAKOL_ENTRIES := {
 	# Saldıran taraf (dışarıdan gelir): kapı önü, yol, gedik dışları.
 	"attack": [Vector3(0, 0, 20), Vector3(-12, 0, 21), Vector3(12, 0, 21), Vector3(28, 0, -4), Vector3(-28, 0, 4), Vector3(28, 0, 17), Vector3(-28, 0, 17)],
 	# Savunan taraf (içeriden çıkar): avlu, koğuş önü, komuta önü, siperler.
-	"defense": [Vector3(-12, 0, -5), Vector3(10, 0, -8), Vector3(0, 0, -12), Vector3(-16, 0, 1), Vector3(16, 0, 2), Vector3(0, 0, 5), Vector3(-6, 0, -14)],
+	"defense": [Vector3(-12, 0, -5), Vector3(10, 0, -8), Vector3(0, 0, -12), Vector3(-16, 0, 1), Vector3(16, 0, 2), Vector3(0, 0, 5), Vector3(-2.5, 0, -15)],
 }
 var _searchlights: Array = []
+## Siper alınabilecek engellerin merkezleri (düşman nişancılar şarjör doldururken kullanır).
+var cover_points: Array[Vector3] = []
 var _razor: Array[Transform3D] = []
 var _bags: Array[Transform3D] = []
 
@@ -831,6 +833,8 @@ func _build_karakol() -> void:
 		_police_lights.append(light)
 	_car(Vector3(25.0, 0, 25.5), 0.3, 0, true)
 	_car(Vector3(-26.0, 0, 27.0), -0.2, 3, false)
+	for c in [Vector3(6.5, 0, 3.0), Vector3(-9.5, 0, 2.5), Vector3(-11.0, 0, 19.0), Vector3(-17.0, 0, -1.8), Vector3(25.0, 0, 25.5), Vector3(-2.8, 0, 16.0), Vector3(3.2, 0, 18.6), Vector3(-2.6, 0, 21.4)]:
+		cover_points.append(c)
 	# Kapı önü zikzak beton bariyerler.
 	for item in [[Vector3(-2.8, 0, 16.0), 0.0], [Vector3(3.2, 0, 18.6), 0.0], [Vector3(-2.6, 0, 21.4), 0.0], [Vector3(-9, 0, 14.6), 12.0], [Vector3(9.5, 0, 14.6), -12.0]]:
 		_jersey_barrier(props, item[0], item[1])
@@ -1040,6 +1044,7 @@ func _barracks(pos: Vector3) -> void:
 ## Yarım daire kum torbası mevzisi; torbalar tek MultiMesh'te, çarpışma basit kutularda.
 func _sandbag_nest(center: Vector3, yaw_deg: float) -> void:
 	var yaw := deg_to_rad(yaw_deg)
+	cover_points.append(center)
 	for i in range(9):
 		var a := lerpf(-1.15, 1.15, float(i) / 8.0)
 		var local := Vector3(sin(a) * 2.2, 0, cos(a) * 2.2)
@@ -1060,6 +1065,8 @@ func _sandbag_nest(center: Vector3, yaw_deg: float) -> void:
 		_props().add_child(col)
 
 func _container(pos: Vector3, yaw_deg: float, color: Color) -> void:
+	if pos.y < 1.0:
+		cover_points.append(pos)
 	var root := StaticBody3D.new()
 	root.position = pos
 	root.rotation_degrees.y = yaw_deg
