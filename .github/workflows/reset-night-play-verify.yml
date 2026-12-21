@@ -56,7 +56,11 @@ jobs:
           p.write_text(prefix + marker + play.replace('package/signed=true', 'package/signed=false'))
           PY
           godot --headless --editor --path godot --import
-          godot --headless --editor --path godot --install-android-build-template --quit
+          mkdir -p godot/android/build
+          unzip -oq "$HOME/.local/share/godot/export_templates/4.6.3.stable/android_source.zip" -d godot/android/build
+          printf "%s\n" 4.6.3.stable > godot/android/.build_version
+          touch godot/android/build/.gdignore
+          test -f godot/android/build/gradlew
           godot --headless --path godot --export-release "Android Play" "$GITHUB_WORKSPACE/RESET-NIGHT-Play-UNSIGNED.aab"
       - name: Verify bundle structure, targeting, unsigned state and 16 KB packaging
         shell: bash
