@@ -54,9 +54,15 @@ func _process(delta: float) -> void:
 		if is_instance_valid(light):
 			var phase := fmod(_time * 2.6 + float(i) * 0.5, 1.0)
 			light.light_energy = 3.2 if phase < 0.5 else 0.15
+	_alarm_k = move_toward(_alarm_k, 1.0 if _alarm else 0.0, delta * 0.8)
 	for s in _searchlights:
 		var pivot: Node3D = s["pivot"]
-		pivot.rotation.y = float(s["base"]) + sin(_time * 0.32 + float(s["phase"])) * 1.1
+		s["sweep"] = float(s["sweep"]) + delta * lerpf(0.32, 0.75, _alarm_k)
+		pivot.rotation.y = float(s["base"]) + sin(float(s["sweep"]) + float(s["phase"])) * 1.1
+		var spot: SpotLight3D = s["spot"]
+		spot.light_color = Color(0.9, 0.94, 1.0).lerp(Color(1.0, 0.22, 0.16), _alarm_k)
+		var beam: StandardMaterial3D = s["beam"]
+		beam.albedo_color = Color(0.55, 0.65, 0.85, 0.06).lerp(Color(1.0, 0.25, 0.18, 0.08), _alarm_k)
 	for i in range(_fire_lights.size()):
 		var fire := _fire_lights[i]
 		if is_instance_valid(fire):
@@ -848,6 +854,12 @@ const KARAKOL_ENTRIES := {
 	"defense": [Vector3(-12, 0, -5), Vector3(10, 0, -8), Vector3(0, 0, -12), Vector3(-16, 0, 1), Vector3(16, 0, 2), Vector3(0, 0, 5), Vector3(-2.5, 0, -15)],
 }
 var _searchlights: Array = []
+## Alarm: saldırı dalgası sürerken projektörler kızarır ve daha hızlı tarar.
+var _alarm := false
+var _alarm_k := 0.0
+
+func set_alarm(on: bool) -> void:
+	_alarm = on
 ## Siper alınabilecek engellerin merkezleri (düşman nişancılar şarjör doldururken kullanır).
 var cover_points: Array[Vector3] = []
 var _seam_mat: StandardMaterial3D
@@ -1127,7 +1139,7 @@ func _tower(pos: Vector3, searchlight: bool, phase: float) -> void:
 	cone_pivot.add_child(cone)
 	cone.position = Vector3(0, -13.0, 0)
 	spot.add_child(cone_pivot)
-	_searchlights.append({"pivot": pivot, "phase": phase, "base": PI if pos.z > 0.0 else 0.0})
+	_searchlights.append({"pivot": pivot, "phase": phase, "base": PI if pos.z > 0.0 else 0.0, "spot": spot, "beam": beam, "sweep": 0.0})
 
 func _command_post(pos: Vector3) -> void:
 	var root := StaticBody3D.new()

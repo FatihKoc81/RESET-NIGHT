@@ -97,6 +97,8 @@ var _hold_root: Control
 var _hold_bar: ColorRect
 var _hold_label: Label
 var _contested := false
+var _entered_said := false
+var _alarm_on := false
 
 func _ready() -> void:
     add_to_group("director")
@@ -503,6 +505,7 @@ func tick(delta: float) -> void:
     if _objective_refresh <= 0.0:
         _objective_refresh = 0.25
         _update_objective()
+        _update_alarm()
     match stage:
         Stage.CACHES:
             if caches_found > _caches_announced:
@@ -577,6 +580,24 @@ func tick(delta: float) -> void:
         _phase_label.modulate.a = clampf(_phase_timer, 0.0, 1.0)
     if _fog_env != null:
         _fog_env.fog_light_color = Color(0.13, 0.15, 0.20).lerp(Color(0.26, 0.07, 0.08), get_intensity())
+
+## Dalga sürerken projektörler kızarır; TAARRUZ'da kapıdan içeri ilk girişte telsiz ve alarm.
+func _update_alarm() -> void:
+    var map := get_tree().get_first_node_in_group("karakol_map")
+    if map == null:
+        return
+    var on := (stage == Stage.WAVES and wave_active) or (stage == Stage.EXTRACT and rush_sent)
+    if not _defense() and not _entered_said:
+        var player := get_tree().get_first_node_in_group("player") as Node3D
+        if player != null and map.has_method("is_inside") and map.is_inside(player.global_position):
+            _entered_said = true
+            _show_phase("KARAKOLA GİRİLDİ!", 2.5)
+            _sfx("horn", -8.0)
+            say("REİS (telsiz)", "İçerideyiz! Alarm çaldı, projektörler bizi arıyor. Sandıkları bulun!", 4.5)
+        on = on or (_entered_said and stage == Stage.CACHES and elapsed < 40.0)
+    if on != _alarm_on and map.has_method("set_alarm"):
+        _alarm_on = on
+        map.set_alarm(on)
 
 func _wave_alive() -> int:
     var alive := 0
