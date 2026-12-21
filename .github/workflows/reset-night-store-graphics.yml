@@ -74,6 +74,10 @@ jobs:
               with Image.open(root / name) as image:
                   assert image.size == (1280,720)
                   assert len(image.getcolors(10000) or [0]*10001) > 100
+                  assert image.getchannel('A').getextrema() == (255, 255)
+                  image.convert('RGB').save(root / name, optimize=True)
+              with Image.open(root / name) as image:
+                  assert image.mode == 'RGB'
           PY
       - uses: actions/upload-artifact@v4
         with:
