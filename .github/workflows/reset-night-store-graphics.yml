@@ -1,0 +1,79 @@
+name: RESET NIGHT genuine store graphics
+on:
+  push:
+    branches: ["prepare/reset-night-store-graphics"]
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Godot 4.6.3 and display
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb xauth libgl1-mesa-dri python3-pil
+          base=https://github.com/godotengine/godot/releases/download/4.6.3-stable
+          curl -fsSL "$base/Godot_v4.6.3-stable_linux.x86_64.zip" -o "$RUNNER_TEMP/godot.zip"
+          unzip -oq "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
+          mv "$RUNNER_TEMP/godot/Godot_v4.6.3-stable_linux.x86_64" "$RUNNER_TEMP/godot/godot"
+          chmod +x "$RUNNER_TEMP/godot/godot"
+          echo "$RUNNER_TEMP/godot" >> "$GITHUB_PATH"
+          curl -fsSL "$base/Godot_v4.6.3-stable_export_templates.tpz" -o "$RUNNER_TEMP/templates.tpz"
+          out="$HOME/.local/share/godot/export_templates/4.6.3.stable"
+          mkdir -p "$out"
+          unzip -j "$RUNNER_TEMP/templates.tpz" templates/linux_release.x86_64 -d "$out"
+          chmod +x "$out/linux_release.x86_64"
+      - name: Capture unedited runtime UI frames
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/store-output"
+          cat >> godot/export_presets.cfg <<'EOF'
+          
+          [preset.2]
+          name="Store Capture"
+          platform="Linux"
+          runnable=false
+          dedicated_server=false
+          custom_features="play_store"
+          export_filter="all_resources"
+          include_filter="*.b64"
+          exclude_filter=""
+          export_path=""
+          patches=PackedStringArray()
+          
+          [preset.2.options]
+          binary_format/architecture="x86_64"
+          binary_format/embed_pck=false
+          EOF
+          godot --headless --editor --path godot --import
+          godot --headless --path godot --export-release 'Store Capture' "$RUNNER_TEMP/menu.x86_64"
+          export LIBGL_ALWAYS_SOFTWARE=1
+          export STORE_CAPTURE_OUTPUT="$GITHUB_WORKSPACE/store-output"
+          xvfb-run -a -s "-screen 0 1280x720x24" "$RUNNER_TEMP/menu.x86_64" --resolution 1280x720 --rendering-method gl_compatibility --script res://store_capture.gd
+      - name: Lay out title-only store graphic and icon
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from PIL import Image
+          root = Path('store-output')
+          src = Image.open('godot/assets/ui/menu/home/logo.png').convert('RGBA')
+          for name, size, bg in [
+              ('RESET-NIGHT-Icon-512.png', (512, 512), (12,16,24,255)),
+              ('RESET-NIGHT-Feature-1024x500.png', (1024, 500), (12,16,24,255)),
+          ]:
+              canvas = Image.new('RGBA', size, bg)
+              canvas.alpha_composite(src, ((size[0]-src.width)//2, (size[1]-src.height)//2))
+              if size[0] == 1024: canvas = canvas.convert('RGB')
+              canvas.save(root / name, optimize=True)
+          for name in ('01-ayarlar.png', '02-gunluk-odul.png'):
+              with Image.open(root / name) as image:
+                  assert image.size == (1280,720)
+                  assert len(image.getcolors(10000) or [0]*10001) > 100
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RESET-NIGHT-Store-Graphics
+          path: store-output/*.png
+          if-no-files-found: error
+          retention-days: 10
