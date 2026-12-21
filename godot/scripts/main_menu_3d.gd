@@ -18,11 +18,11 @@ const CHARACTERS := [
     {"id": "scout", "name": "İZCİ", "model": "raider_punk_f", "slot": Rect2(157, 133, 92, 63)},
 ]
 const LOCKED_SLOTS := [Rect2(51, 205, 92, 63), Rect2(157, 205, 92, 63)]
-const VERSION_NAME := "1.17.0"
+const VERSION_NAME := "1.18.0"
 const FONTS := preload("res://scripts/ui_fonts.gd")
 const PORT := 2456
 const UPDATE_RELEASE_API := "https://api.github.com/repos/FatihKoc81/RESET-NIGHT/releases/tags/godot-android-latest"
-const CURRENT_VERSION_CODE := 43
+const CURRENT_VERSION_CODE := 44
 const UPDATE_FILE := "user://reset-night-update.apk"
 
 var _body: VBoxContainer

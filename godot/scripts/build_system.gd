@@ -22,7 +22,10 @@ var _concrete: StandardMaterial3D
 var _metal: StandardMaterial3D
 var _bag_mesh: BoxMesh
 
+const HP := {"sandbag": 140.0, "barrier": 240.0, "turret": 100.0}
+
 func _ready() -> void:
+	add_to_group("build_system")
 	_director = get_parent()
 	_layer = CanvasLayer.new()
 	_layer.layer = 4
@@ -125,6 +128,10 @@ func build(id: String) -> void:
 		_:
 			node = _turret(pos, yaw)
 	_built.append(node)
+	node.add_to_group("built_cover")
+	node.set_meta("build_id", id)
+	node.set_meta("hp", float(HP.get(id, 120.0)))
+	node.set_meta("max_hp", float(HP.get(id, 120.0)))
 	var map := get_tree().get_first_node_in_group("karakol_map")
 	if map != null and "cover_points" in map:
 		map.cover_points.append(pos)
@@ -254,6 +261,34 @@ func _turret_tick(t: Dictionary, delta: float) -> void:
 	if int(t["ammo"]) <= 0:
 		(t["lamp"] as StandardMaterial3D).emission = Color(1.0, 0.15, 0.1)
 		(t["lamp"] as StandardMaterial3D).albedo_color = Color(1.0, 0.15, 0.1)
+
+## Düşmanlar yollarındaki siperleri döverek yıkar. Yarı canın altında siper çöker gibi alçalır.
+func damage(node: Node3D, amount: float) -> void:
+	if not is_instance_valid(node) or not node.has_meta("hp"):
+		return
+	var hp := float(node.get_meta("hp")) - amount
+	node.set_meta("hp", hp)
+	var ratio := hp / maxf(1.0, float(node.get_meta("max_hp")))
+	for child in node.get_children():
+		if child is Node3D and not (child is CollisionShape3D):
+			(child as Node3D).scale.y = clampf(0.55 + ratio * 0.45, 0.55, 1.0)
+	var sfx := get_node_or_null("/root/Sfx")
+	if hp > 0.0:
+		if sfx != null and sfx.has_method("play_at"):
+			sfx.play_at("hit", node.global_position, -8.0, 30.0)
+		return
+	if sfx != null and sfx.has_method("play_at"):
+		sfx.play_at("explosion", node.global_position, -14.0, 40.0)
+	var map := get_tree().get_first_node_in_group("karakol_map")
+	if map != null and "cover_points" in map:
+		map.cover_points.erase(node.global_position)
+	for t in _turrets:
+		if t["body"] == node:
+			_turrets.erase(t)
+			break
+	_built.erase(node)
+	_notify("%s yıkıldı!" % NAMES.get(str(node.get_meta("build_id")), "Siper"))
+	node.queue_free()
 
 func _notify(text: String) -> void:
 	var player := get_tree().get_first_node_in_group("player")

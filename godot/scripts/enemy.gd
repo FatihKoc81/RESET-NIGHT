@@ -490,6 +490,14 @@ func _steer_around_obstacles(direction: Vector3) -> Vector3:
 	var forward_hit := state.intersect_ray(forward_query)
 	if forward_hit.is_empty() or forward_hit.collider == target:
 		return direction
+	if attack_cooldown <= 0.0 and forward_hit.collider is Node and (forward_hit.collider as Node).is_in_group("built_cover"):
+		var builder := get_tree().get_first_node_in_group("build_system")
+		if builder != null:
+			attack_cooldown = 1.1
+			var visual := _visual()
+			if visual != null and visual.has_method("trigger_swing"):
+				visual.trigger_swing()
+			builder.damage(forward_hit.collider, 45.0 if kind == "boss" else (28.0 if kind == "brute" else 16.0))
 	var left := Vector3(-direction.z, 0.0, direction.x).normalized()
 	var right := -left
 	var left_query := PhysicsRayQueryParameters3D.create(origin, origin + left * 1.8)
