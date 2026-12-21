@@ -161,9 +161,10 @@ func _build_ground() -> void:
 	# parçalara bölmek her parçanın yalnızca yakınındaki ışıklarla çizilmesini sağlar.
 	var yard_plane := PlaneMesh.new()
 	yard_plane.size = Vector2(11, 8)
-	var yard_mat := _mat(Color(0.27, 0.27, 0.28), 0.42, 0.05)
+	# Mat beton: düşük pürüzlülük ay ışığında zemini buz gibi parlatıyordu; parlaklığı su birikintileri verir.
+	var yard_mat := _mat(Color(0.25, 0.245, 0.235), 0.86, 0.0)
 	_texture_material(yard_mat, 0.12, 0.03)
-	yard_mat.normal_scale = 0.25
+	yard_mat.normal_scale = 0.12
 	for ix in range(4):
 		for iz in range(4):
 			var yard := MeshInstance3D.new()
@@ -862,6 +863,57 @@ func _batch(key: String, size: Vector3, material: Material, xform: Transform3D) 
 		_batches[key] = [mesh, material, [] as Array[Transform3D]]
 	(_batches[key][2] as Array[Transform3D]).append(xform)
 
+## Avlu çizgileri (tek MultiMesh) ve ışığı yansıtan ıslak birikintiler (tek MultiMesh).
+func _ground_details() -> void:
+	var paint := _mat(Color(0.78, 0.62, 0.12), 0.8)
+	var y := GROUND_Y + 0.035
+	for i in range(7):
+		_paint(Vector3(0.16, 0.012, 1.6), paint, Transform3D(Basis(), Vector3(0, y, 9.2 - i * 3.0)))
+	_paint(Vector3(7.6, 0.012, 0.3), paint, Transform3D(Basis(), Vector3(0, y, 10.6)))
+	# Komuta binası önünde park yasağı alanı: çerçeve ve çapraz taramalar.
+	var c := Vector3(-12.0, y, -10.6)
+	_paint(Vector3(6.0, 0.012, 0.16), paint, Transform3D(Basis(), c + Vector3(0, 0, -1.3)))
+	_paint(Vector3(6.0, 0.012, 0.16), paint, Transform3D(Basis(), c + Vector3(0, 0, 1.3)))
+	_paint(Vector3(0.16, 0.012, 2.76), paint, Transform3D(Basis(), c + Vector3(-3.0, 0, 0)))
+	_paint(Vector3(0.16, 0.012, 2.76), paint, Transform3D(Basis(), c + Vector3(3.0, 0, 0)))
+	for i in range(6):
+		_paint(Vector3(0.16, 0.012, 2.4), paint, Transform3D(Basis(Vector3.UP, 0.75), c + Vector3(-1.9 + i * 0.76, 0, 0)))
+	# Birikintiler: koyu, neredeyse ayna gibi düz elipsler; fener ve projektör ışığını parlatır.
+	var puddle_mat := _mat(Color(0.07, 0.08, 0.1), 0.12)
+	puddle_mat.specular = 0.9
+	var disc := CylinderMesh.new()
+	disc.top_radius = 1.0
+	disc.bottom_radius = 1.0
+	disc.height = 0.01
+	disc.radial_segments = 20
+	disc.rings = 1
+	var spots := [
+		[Vector3(3.2, 0, 4.0), Vector2(1.6, 0.9), 0.3], [Vector3(-7.0, 0, 6.2), Vector2(1.1, 0.7), 1.2],
+		[Vector3(6.5, 0, -3.0), Vector2(2.0, 1.0), 2.0], [Vector3(-9.0, 0, -8.8), Vector2(1.3, 0.8), 0.6],
+		[Vector3(14.0, 0, 0.5), Vector2(1.7, 1.1), 2.6], [Vector3(-2.8, 0, -12.5), Vector2(1.2, 0.6), 0.1],
+		[Vector3(1.5, 0, 16.5), Vector2(2.2, 1.0), 1.5], [Vector3(-10.0, 0, 21.5), Vector2(1.5, 0.8), 0.9],
+		[Vector3(9.0, 0, 20.0), Vector2(1.9, 1.2), 2.2], [Vector3(-16.0, 0, -2.0), Vector2(1.0, 0.7), 0.4],
+	]
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = disc
+	mm.instance_count = spots.size()
+	for i in range(spots.size()):
+		var spot: Array = spots[i]
+		var r: Vector2 = spot[1]
+		var basis := Basis(Vector3.UP, float(spot[2])).scaled(Vector3(r.x, 1.0, r.y))
+		var pos: Vector3 = spot[0]
+		mm.set_instance_transform(i, Transform3D(basis, Vector3(pos.x, y + 0.004, pos.z)))
+	var puddles := MultiMeshInstance3D.new()
+	puddles.name = "Puddles"
+	puddles.multimesh = mm
+	puddles.material_override = puddle_mat
+	puddles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_props().add_child(puddles)
+
+func _paint(size: Vector3, material: Material, xform: Transform3D) -> void:
+	_batch("ground_paint", Vector3.ONE, material, Transform3D(xform.basis * Basis.from_scale(size), xform.origin))
+
 func entry_points(faction: String) -> Array:
 	return KARAKOL_ENTRIES.get(faction, [])
 
@@ -929,6 +981,7 @@ func _build_karakol() -> void:
 	_burning_barrel(Vector3(14.0, 0, 18.0))
 	_burning_barrel(Vector3(-15.5, 0, -8.5))
 	_flag_pole(Vector3(-5.5, 0, -14.0))
+	_ground_details()
 	_finish_multimeshes()
 	_flush_merge()
 	_backdrop_city()
