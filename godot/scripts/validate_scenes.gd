@@ -273,7 +273,8 @@ func _validate_chapter(failures: Array[String], director: Node, player: Node3D) 
     player.global_position = Vector3(0, 0.3, 0)
     await physics_frame
     for w in range(3):
-        for i in range(12):
+        # SAVUNMA'da dalga arası kurma için 15 sn.
+        for i in range(24):
             director.tick(1.0)
             if bool(director.wave_active):
                 break
