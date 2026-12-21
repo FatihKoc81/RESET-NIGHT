@@ -6,6 +6,7 @@ extends Node3D
 
 const LOOT_SCENE := preload("res://scenes/interactables/LootContainer3D.tscn")
 const DIRECTOR_SCRIPT := preload("res://scripts/game_director.gd")
+const ALLY_SCRIPT := preload("res://scripts/ally.gd")
 const EXTRACT_POS := Vector3(-12.0, 0.0, -7.5)
 const GROUND_Y := -0.05
 const VEHICLE_SCALE := 1.6
@@ -1214,6 +1215,21 @@ func _place_player() -> void:
 	player.rotation.y = facing
 	if "yaw" in player:
 		player.set("yaw", facing)
+	_spawn_allies(side, pos, facing)
+
+## Oyuncunun tarafından müttefik timi: SAVUNMA 2 nöbetçi, TAARRUZ 3 kişilik hücum timi.
+func _spawn_allies(side: String, pos: Vector3, facing: float) -> void:
+	var names := ["NÖBETÇİ ALİ", "ÇAVUŞ ZEYNEP"] if side == "defense" else ["REİS", "KARTAL", "DEMİRCİ"]
+	for i in range(names.size()):
+		var ally := CharacterBody3D.new()
+		ally.set_script(ALLY_SCRIPT)
+		ally.set("slot", i)
+		ally.set("side", side)
+		ally.set("callsign", names[i])
+		var offset := Basis(Vector3.UP, facing) * (ALLY_SCRIPT.SLOTS[i] as Vector3)
+		ally.position = pos + offset
+		ally.rotation.y = facing
+		get_parent().add_child(ally)
 
 ## Duvarın iki yanı arasında yürüyen insanlar için ara nokta: kapı ya da en yakın gedik.
 ## Doğrudan gidilebiliyorsa Vector3.INF döner.
