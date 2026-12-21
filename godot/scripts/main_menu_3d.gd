@@ -324,6 +324,8 @@ func _on_home_action(id: String) -> void:
             _show_rewards()
 
 func _check_for_updates() -> void:
+    if OS.has_feature("play_store"):
+        return
     if not is_instance_valid(_update_request) or _update_request.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED:
         _notice.text = "Güncelleme kontrolü zaten sürüyor."
         return
@@ -695,7 +697,10 @@ func _show_settings() -> void:
     _body.add_child(_label("Grafik profili: Mobil uyumlu GL Compatibility (Godot proje ayarı).", 16, "#c4b9b4"))
     _add_page_title("UYGULAMA")
     _add_button("KAYITLI OYUNA DEVAM ET", _continue_game, 54)
-    _update_button = _add_button("⬇  GÜNCELLEMEYİ KONTROL ET", _check_for_updates, 60)
+    if OS.has_feature("play_store"):
+        _body.add_child(_label("Güncellemeler Google Play üzerinden gelir.", 16, "#c4b9b4"))
+    else:
+        _update_button = _add_button("⬇  GÜNCELLEMEYİ KONTROL ET", _check_for_updates, 60)
     _add_page_title("EMEĞİ GEÇENLER")
     _body.add_child(_label("Yazı tipleri: Anton ve Barlow Condensed (SIL Open Font License).\nMenü görselleri oyun sahibinin tasarımından.\nHazır 3B asker/silah modeli eklendiğinde lisansı (CC0 / CC-BY) ve yazarı burada yazacak.", 15, "#c4b9b4"))
     _add_button("OYUNDAN ÇIK", _exit_game, 50)
