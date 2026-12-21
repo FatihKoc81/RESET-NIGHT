@@ -157,27 +157,33 @@ func _build_ground() -> void:
 		plaza.append(CityKit.xform(Vector3(-34.5 + float(ix) * 3.0, 0.0, 14.5)))
 	CityKit.tile(tiles, "Sidewalk_Straight_3m", plaza)
 	# Avlu: ıslak beton döşeme; dış çevre: çakıl/toprak.
-	var yard := MeshInstance3D.new()
+	# Telefonda (GL Compatibility) her ışık, etkilediği nesneyi bir kez daha çizer: büyük zemini
+	# parçalara bölmek her parçanın yalnızca yakınındaki ışıklarla çizilmesini sağlar.
 	var yard_plane := PlaneMesh.new()
-	yard_plane.size = Vector2(44, 32)
-	yard.mesh = yard_plane
+	yard_plane.size = Vector2(11, 8)
 	var yard_mat := _mat(Color(0.27, 0.27, 0.28), 0.42, 0.05)
 	_texture_material(yard_mat, 0.12, 0.03)
 	yard_mat.normal_scale = 0.25
-	yard.material_override = yard_mat
-	yard.position = Vector3(0, GROUND_Y + 0.02, -4)
-	yard.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	tiles.add_child(yard)
-	var dirt := MeshInstance3D.new()
+	for ix in range(4):
+		for iz in range(4):
+			var yard := MeshInstance3D.new()
+			yard.mesh = yard_plane
+			yard.material_override = yard_mat
+			yard.position = Vector3(-16.5 + ix * 11.0, GROUND_Y + 0.02, -16.0 + iz * 8.0)
+			yard.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			tiles.add_child(yard)
 	var dirt_plane := PlaneMesh.new()
-	dirt_plane.size = Vector2(72, 72)
-	dirt.mesh = dirt_plane
+	dirt_plane.size = Vector2(12, 12)
 	var dirt_mat := _mat(Color(0.16, 0.15, 0.13), 0.75)
 	_texture_material(dirt_mat, 0.3, 0.12)
-	dirt.material_override = dirt_mat
-	dirt.position = Vector3(0, GROUND_Y - 0.01, 0)
-	dirt.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	tiles.add_child(dirt)
+	for ix in range(6):
+		for iz in range(6):
+			var dirt := MeshInstance3D.new()
+			dirt.mesh = dirt_plane
+			dirt.material_override = dirt_mat
+			dirt.position = Vector3(-30.0 + ix * 12.0, GROUND_Y - 0.01, -30.0 + iz * 12.0)
+			dirt.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			tiles.add_child(dirt)
 	# Islak asfalt etkisi: cadde malzemesinin pürüzlülüğünü düşür.
 	var street_mesh := CityKit.mesh("Street_4Lane")
 	if street_mesh != null:
@@ -635,18 +641,22 @@ func _box(parent: Node, pos: Vector3, size: Vector3, material: Material, collisi
 	var body := StaticBody3D.new()
 	body.position = pos
 	(parent if parent != null else _props()).add_child(body)
-	var mesh_instance := MeshInstance3D.new()
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	mesh_instance.mesh = mesh
-	mesh_instance.material_override = material
-	body.add_child(mesh_instance)
 	if collision:
 		var shape_node := CollisionShape3D.new()
 		var shape := BoxShape3D.new()
 		shape.size = size
 		shape_node.shape = shape
 		body.add_child(shape_node)
+	if _merging:
+		# Görüntüsü birleştirilir; dönüş sonradan verilirse (rubble, kol) ayrı ağ kalır.
+		_pending_boxes.append([body, size, material])
+		return body
+	var mesh_instance := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	mesh_instance.mesh = mesh
+	mesh_instance.material_override = material
+	body.add_child(mesh_instance)
 	return body
 
 func _cylinder(parent: Node, pos: Vector3, radius: float, height: float, material: Material, collision: bool = false) -> StaticBody3D:
@@ -671,13 +681,6 @@ func _cylinder(parent: Node, pos: Vector3, radius: float, height: float, materia
 	return body
 
 func _add_box_mesh(parent: Node, pos: Vector3, size: Vector3, material: Material, collision: bool) -> void:
-	var mesh_instance := MeshInstance3D.new()
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	mesh_instance.mesh = mesh
-	mesh_instance.material_override = material
-	mesh_instance.position = pos
-	parent.add_child(mesh_instance)
 	if collision:
 		var shape_node := CollisionShape3D.new()
 		var shape := BoxShape3D.new()
@@ -685,6 +688,76 @@ func _add_box_mesh(parent: Node, pos: Vector3, size: Vector3, material: Material
 		shape_node.shape = shape
 		shape_node.position = pos
 		parent.add_child(shape_node)
+	if _merging and (parent is StaticBody3D or parent == _props()) and (parent as Node3D).is_inside_tree():
+		_merge_box((parent as Node3D).global_transform * Transform3D(Basis(), pos), size, material)
+		return
+	var mesh_instance := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	mesh_instance.mesh = mesh
+	mesh_instance.material_override = material
+	mesh_instance.position = pos
+	parent.add_child(mesh_instance)
+
+## Statik kutular malzeme ve 12 m'lik hücre başına tek ağda birleşir: telefonda çizim çağrısı
+## sayısı düşer, her hücre yalnızca yakınındaki ışıklarla çizilir.
+var _merging := false
+var _pending_boxes: Array = []
+var _merge := {}
+
+func _merge_box(xform: Transform3D, size: Vector3, material: Material) -> void:
+	var cell := Vector2i(floori(xform.origin.x / 12.0), floori(xform.origin.z / 12.0))
+	var key := "%d|%d|%d" % [material.get_instance_id(), cell.x, cell.y]
+	if not _merge.has(key):
+		_merge[key] = [material, PackedVector3Array(), PackedVector3Array(), PackedVector2Array(), PackedInt32Array()]
+	var entry: Array = _merge[key]
+	var box := BoxMesh.new()
+	box.size = size
+	var arrays := box.get_mesh_arrays()
+	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var uvs: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+	var idx: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var base: int = (entry[1] as PackedVector3Array).size()
+	var out_v: PackedVector3Array = entry[1]
+	var out_n: PackedVector3Array = entry[2]
+	var out_uv: PackedVector2Array = entry[3]
+	var out_i: PackedInt32Array = entry[4]
+	for i in range(verts.size()):
+		out_v.append(xform * verts[i])
+		out_n.append((xform.basis * normals[i]).normalized())
+		out_uv.append(uvs[i])
+	for i in idx:
+		out_i.append(base + i)
+	entry[1] = out_v
+	entry[2] = out_n
+	entry[3] = out_uv
+	entry[4] = out_i
+
+func _flush_merge() -> void:
+	for item in _pending_boxes:
+		var body: StaticBody3D = item[0]
+		if is_instance_valid(body) and body.is_inside_tree():
+			_merge_box(body.global_transform, item[1], item[2])
+	_pending_boxes.clear()
+	for key in _merge:
+		var entry: Array = _merge[key]
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = entry[1]
+		arrays[Mesh.ARRAY_NORMAL] = entry[2]
+		arrays[Mesh.ARRAY_TEX_UV] = entry[3]
+		arrays[Mesh.ARRAY_INDEX] = entry[4]
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		var mi := MeshInstance3D.new()
+		mi.mesh = mesh
+		mi.material_override = entry[0]
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.name = "Merged_%d" % _props().get_child_count()
+		_props().add_child(mi)
+	_merge.clear()
+	_merging = false
 
 func _abandoned_house(pos: Vector3) -> void:
 	var root := StaticBody3D.new()
@@ -776,13 +849,24 @@ const KARAKOL_ENTRIES := {
 var _searchlights: Array = []
 ## Siper alınabilecek engellerin merkezleri (düşman nişancılar şarjör doldururken kullanır).
 var cover_points: Array[Vector3] = []
+var _seam_mat: StandardMaterial3D
 var _razor: Array[Transform3D] = []
 var _bags: Array[Transform3D] = []
+## Aynı ağ+malzemeyle tekrar eden küçük parçalar tek çizim çağrısında toplanır: anahtar -> [ağ, malzeme, dönüşümler].
+var _batches := {}
+
+func _batch(key: String, size: Vector3, material: Material, xform: Transform3D) -> void:
+	if not _batches.has(key):
+		var mesh := BoxMesh.new()
+		mesh.size = size
+		_batches[key] = [mesh, material, [] as Array[Transform3D]]
+	(_batches[key][2] as Array[Transform3D]).append(xform)
 
 func entry_points(faction: String) -> Array:
 	return KARAKOL_ENTRIES.get(faction, [])
 
 func _build_karakol() -> void:
+	_merging = true
 	var props := _props()
 	var wall_mat := concrete.duplicate() as StandardMaterial3D
 	wall_mat.albedo_color = Color(0.42, 0.41, 0.39)
@@ -846,6 +930,7 @@ func _build_karakol() -> void:
 	_burning_barrel(Vector3(-15.5, 0, -8.5))
 	_flag_pole(Vector3(-5.5, 0, -14.0))
 	_finish_multimeshes()
+	_flush_merge()
 	_backdrop_city()
 
 func _wall_run(a: Vector3, b: Vector3, mat: Material) -> void:
@@ -853,17 +938,23 @@ func _wall_run(a: Vector3, b: Vector3, mat: Material) -> void:
 	var length := dir.length()
 	var mid := (a + b) * 0.5
 	var along_x := absf(dir.x) > absf(dir.z)
-	var size := Vector3(length, WALL_H, 0.8) if along_x else Vector3(0.8, WALL_H, length)
-	_box(_props(), mid + Vector3(0, WALL_H * 0.5, 0), size, mat, true)
+	# Duvar 6 m'lik bloklardan oluşur (ışık başına çizim maliyeti için, bkz. zemin).
+	var pieces := maxi(1, int(ceil(length / 6.0)))
+	for k in range(pieces):
+		var piece_len := length / float(pieces)
+		var c := a + dir.normalized() * (piece_len * (float(k) + 0.5))
+		var size := Vector3(piece_len, WALL_H, 0.8) if along_x else Vector3(0.8, WALL_H, piece_len)
+		_box(_props(), c + Vector3(0, WALL_H * 0.5, 0), size, mat, true)
 	# Panel derzleri (2 m arayla koyu şerit), üst başlık ve kırmızı uyarı lambaları.
 	var cap := Vector3(length + 0.1, 0.25, 1.0) if along_x else Vector3(1.0, 0.25, length + 0.1)
 	_box(_props(), mid + Vector3(0, WALL_H + 0.12, 0), cap, metal, false)
-	var seam := _mat(Color(0.12, 0.12, 0.12), 0.9)
+	if _seam_mat == null:
+		_seam_mat = _mat(Color(0.12, 0.12, 0.12), 0.9)
 	var count := int(length / 2.0)
 	for i in range(1, count):
 		var p := a + dir.normalized() * (float(i) * 2.0)
-		var sz := Vector3(0.05, WALL_H, 0.84) if along_x else Vector3(0.84, WALL_H, 0.05)
-		_add_box_mesh(_props(), p + Vector3(0, WALL_H * 0.5, 0), sz, seam, false)
+		var rot := Basis() if along_x else Basis(Vector3.UP, PI * 0.5)
+		_batch("seam", Vector3(0.05, WALL_H, 0.84), _seam_mat, Transform3D(rot, p + Vector3(0, WALL_H * 0.5, 0)))
 	# Dikenli tel halkaları (tek çizim çağrısı için MultiMesh'e toplanır).
 	var step := 0.55
 	var n := int(length / step)
@@ -874,7 +965,7 @@ func _wall_run(a: Vector3, b: Vector3, mat: Material) -> void:
 	for i in range(int(length / 6.0)):
 		var p := a + dir.normalized() * (float(i) * 6.0 + 3.0)
 		var off := Vector3(0, 0, 0.45) if along_x else Vector3(0.45, 0, 0)
-		_add_box_mesh(_props(), p + Vector3(0, WALL_H - 0.4, 0) + off * signf(-p.z if along_x else -p.x), Vector3(0.18, 0.18, 0.18), police_red, false)
+		_batch("wall_lamp", Vector3(0.18, 0.18, 0.18), police_red, Transform3D(Basis(), p + Vector3(0, WALL_H - 0.4, 0) + off * signf(-p.z if along_x else -p.x)))
 
 func _rubble(pos: Vector3) -> void:
 	var rng := RandomNumberGenerator.new()
@@ -942,7 +1033,7 @@ func _tower(pos: Vector3, searchlight: bool, phase: float) -> void:
 	_add_box_mesh(root, Vector3(0, 7.7, 0), Vector3(3.0, 0.9, 3.0), _glow(Color(1.0, 0.8, 0.5), 0.9), false)
 	_add_box_mesh(root, Vector3(0, 8.3, 0), Vector3(3.8, 0.25, 3.8), metal, false)
 	for i in range(9):
-		_add_box_mesh(root, Vector3(1.45, 0.4 + i * 0.65, 1.45), Vector3(0.5, 0.06, 0.06), metal, false)
+		_batch("rung", Vector3(0.5, 0.06, 0.06), metal, Transform3D(Basis(), pos + Vector3(1.45, 0.4 + i * 0.65, 1.45)))
 	var beacon := OmniLight3D.new()
 	beacon.light_color = Color(1, 0.12, 0.1)
 	beacon.omni_range = 0.1
@@ -956,7 +1047,7 @@ func _tower(pos: Vector3, searchlight: bool, phase: float) -> void:
 	var spot := SpotLight3D.new()
 	spot.light_color = Color(0.9, 0.94, 1.0)
 	spot.light_energy = 7.0
-	spot.spot_range = 40.0
+	spot.spot_range = 30.0
 	spot.spot_angle = 10.0
 	spot.rotation_degrees = Vector3(-22, 0, 0)
 	pivot.add_child(spot)
@@ -1074,9 +1165,11 @@ func _container(pos: Vector3, yaw_deg: float, color: Color) -> void:
 	var paint := _mat(color, 0.55, 0.45)
 	_add_box_mesh(root, Vector3(0, 1.3, 0), Vector3(6.0, 2.6, 2.44), paint, true)
 	var rib := _mat(color.darkened(0.35), 0.6, 0.45)
+	var key := "rib_%s" % color.to_html()
 	for i in range(12):
-		_add_box_mesh(root, Vector3(-2.75 + i * 0.5, 1.3, 1.23), Vector3(0.08, 2.4, 0.03), rib, false)
-		_add_box_mesh(root, Vector3(-2.75 + i * 0.5, 1.3, -1.23), Vector3(0.08, 2.4, 0.03), rib, false)
+		for side in [1.23, -1.23]:
+			var local := Transform3D(Basis(), Vector3(-2.75 + i * 0.5, 1.3, side))
+			_batch(key, Vector3(0.08, 2.4, 0.03), rib, root.transform * local)
 
 func _olive(vehicle: Node3D) -> void:
 	for node in vehicle.find_children("*", "MeshInstance3D", true, false):
@@ -1115,7 +1208,7 @@ func _flood_pole(pos: Vector3, rot: Vector3) -> void:
 	light.rotation_degrees = rot
 	light.light_color = Color(1.0, 0.86, 0.66)
 	light.light_energy = 4.5
-	light.spot_range = 22.0
+	light.spot_range = 18.0
 	light.spot_angle = 48.0
 	light.spot_attenuation = 1.2
 	root.add_child(light)
@@ -1158,6 +1251,9 @@ void fragment() {
 	_props().add_child(mi)
 
 func _finish_multimeshes() -> void:
+	for key in _batches:
+		var entry: Array = _batches[key]
+		_multimesh(entry[0], entry[1], entry[2])
 	var torus := TorusMesh.new()
 	torus.inner_radius = 0.2
 	torus.outer_radius = 0.26

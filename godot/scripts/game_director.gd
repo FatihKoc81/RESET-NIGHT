@@ -764,6 +764,16 @@ func _end(victory: bool) -> void:
     var survived := int(elapsed)
     var final_score := score + (1500 if victory else 0)
     var best := _save_record(final_score, victory)
+    # Yıldızlar: 1 = bölümü bitir, 2 = canın yarısından fazlasıyla bitir, 3 = ayrıca 30+ düşman.
+    var stars := 0
+    var player_node := get_tree().get_first_node_in_group("player")
+    if victory:
+        stars = 1
+        if player_node != null and float(player_node.get("health")) >= float(player_node.get("max_health")) * 0.5:
+            stars += 1
+        if kills >= 30:
+            stars += 1
+    var star_line := "★".repeat(stars) + "☆".repeat(3 - stars)
     var reward_line := ""
     var profile := get_node_or_null("/root/PlayerProfile")
     if is_instance_valid(profile):
@@ -775,7 +785,7 @@ func _end(victory: bool) -> void:
         reward_line = "\n+%s KREDİ   •   +%d XP%s" % [profile.format_number(int(gained["credits"])), int(gained["xp"]), "   •   SEVİYE %d!" % int(profile.level) if int(gained["levels"]) > 0 else ""]
     _end_title.text = (CHAPTER_TITLE + " TAMAMLANDI\nŞAFAK DOĞDU") if victory else "ARINMA SENİ ALDI"
     _end_title.add_theme_color_override("font_color", Color("#7fd18b") if victory else Color("#ff5b55"))
-    _end_text.text = "Süre: %02d:%02d\nÖldürülen: %d\nSandıklar: %d/%d  •  Dalga: %d/%d\nSkor: %d\nREKOR: %d%s%s" % [floori(survived / 60.0), survived % 60, kills, caches_found, SUPPLY_CACHE_GOAL, wave, WAVE_COUNTS.size(), final_score, best, reward_line, "\n\nŞafak söktü. Karakol ayakta.\nBölüm 2: LİMAN — yakında." if victory else ""]
+    _end_text.text = star_line + "\n\nSüre: %02d:%02d\nÖldürülen: %d\nSandıklar: %d/%d  •  Dalga: %d/%d\nSkor: %d\nREKOR: %d%s%s" % [floori(survived / 60.0), survived % 60, kills, caches_found, SUPPLY_CACHE_GOAL, wave, WAVE_COUNTS.size(), final_score, best, reward_line, "\n\nŞafak söktü. Karakol ayakta.\nBölüm 2: LİMAN — yakında." if victory else ""]
     _end_root.visible = true
     if is_instance_valid(_restart_button):
         _restart_button.text = "TEKRAR OYNA" if victory else "TEKRAR DENE"
