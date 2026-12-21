@@ -102,8 +102,8 @@ jobs:
       - name: Publish direct Godot APK release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: godot-android-latest
-          name: RESET NIGHT Godot 3D Android
+          tag_name: ${{ github.ref_name == 'main' && 'godot-android-latest' || format('{0}-latest', github.ref_name) }}
+          name: ${{ github.ref_name == 'main' && 'RESET NIGHT Godot 3D Android' || format('RESET NIGHT ({0} dalı, deneme)', github.ref_name) }}
           body: "Godot 4.3 native 3D Android APK. Package: com.fatihkoc.resetnight.godot3d. Version 1.9.1 (29)."
           files: RESET-NIGHT-GODOT-Android.apk
           make_latest: false
