@@ -16,9 +16,24 @@ test -d "$ANDROID_HOME/platforms/android-36"
 test -d "$ANDROID_HOME/build-tools/36.1.0"
 test -d "$ANDROID_HOME/ndk/29.0.14206865"
 "$GODOT_BIN" --version | grep -q '^4\.6\.3\.stable'
+version="4.6.3.stable"
+template="${XDG_DATA_HOME:-$HOME/.local/share}/godot/export_templates/$version/android_source.zip"
+build_dir="$ROOT/godot/android/build"
+marker="$ROOT/godot/android/.build_version"
+if [[ ! -d "$build_dir" ]]; then
+    test -s "$template"
+    mkdir -p "$build_dir"
+    unzip -oq "$template" -d "$build_dir"
+    printf '%s\n' "$version" > "$marker"
+    touch "$build_dir/.gdignore"
+fi
+test -f "$build_dir/gradlew"
+if [[ ! -r "$marker" || "$(cat "$marker")" != "$version" ]]; then
+    echo 'Existing Android build template is not the required version; use a fresh checkout.' >&2
+    exit 1
+fi
 rm -f "$output"
 "$GODOT_BIN" --headless --editor --path "$ROOT/godot" --import
-"$GODOT_BIN" --headless --editor --path "$ROOT/godot" --install-android-build-template --quit
 "$GODOT_BIN" --headless --path "$ROOT/godot" --export-release 'Android Play' "$output"
 test -s "$output"
 java -jar "$BUNDLETOOL_JAR" validate --bundle="$output"
