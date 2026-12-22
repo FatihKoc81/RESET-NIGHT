@@ -131,9 +131,10 @@ func _setup_atmosphere() -> void:
     if _fog_env != null:
         var sky := Sky.new()
         var sky_mat := ProceduralSkyMaterial.new()
-        sky_mat.sky_top_color = Color(0.015, 0.02, 0.05)
-        sky_mat.sky_horizon_color = Color(0.16, 0.09, 0.1)
-        sky_mat.ground_horizon_color = Color(0.1, 0.07, 0.08)
+        # Arınma gecesi: kentin yangınları ufku kızıla boyar, binalar bu ışığa karşı siluet verir.
+        sky_mat.sky_top_color = Color(0.018, 0.024, 0.06)
+        sky_mat.sky_horizon_color = Color(0.34, 0.12, 0.11)
+        sky_mat.ground_horizon_color = Color(0.16, 0.08, 0.09)
         sky_mat.ground_bottom_color = Color(0.02, 0.02, 0.03)
         sky_mat.sun_angle_max = 5.0
         sky.sky_material = sky_mat

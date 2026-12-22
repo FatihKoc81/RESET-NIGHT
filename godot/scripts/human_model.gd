@@ -63,10 +63,13 @@ static func shared_material(kind: String) -> StandardMaterial3D:
 			# Hafif kenar ışığı gece sokakta insan siluetini belirginleştirir.
 			m.roughness = 0.72
 			m.rim_enabled = true
-			m.rim = 0.3
-			m.rim_tint = 0.55
+			m.rim = 0.6
+			m.rim_tint = 0.35
 		"part":
 			m.roughness = 0.55
+			m.rim_enabled = true
+			m.rim = 0.4
+			m.rim_tint = 0.4
 		"glow":
 			# LED ışıklı maske şeritleri: ışıktan bağımsız, karanlıkta kendi renginde parlar.
 			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED

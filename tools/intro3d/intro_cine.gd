@@ -67,9 +67,10 @@ func _sky() -> void:
 	var env := env_node.environment
 	var sky := Sky.new()
 	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color(0.012, 0.016, 0.04)
-	sky_mat.sky_horizon_color = Color(0.2, 0.09, 0.09)
-	sky_mat.ground_horizon_color = Color(0.12, 0.07, 0.08)
+	# Oyundaki gökyüzüyle aynı (game_director.gd _setup_atmosphere).
+	sky_mat.sky_top_color = Color(0.018, 0.024, 0.06)
+	sky_mat.sky_horizon_color = Color(0.34, 0.12, 0.11)
+	sky_mat.ground_horizon_color = Color(0.16, 0.08, 0.09)
 	sky_mat.ground_bottom_color = Color(0.02, 0.02, 0.03)
 	sky_mat.sun_angle_max = 5.0
 	sky.sky_material = sky_mat
@@ -79,8 +80,6 @@ func _sky() -> void:
 	env.glow_intensity = 0.8
 	env.glow_bloom = 0.08
 	env.fog_density = 0.028
-	env.tonemap_exposure = 1.25
-	env.ambient_light_energy = 0.85
 	var moon := map.get_node_or_null("Moonlight") as DirectionalLight3D
 	if moon != null:
 		moon.directional_shadow_max_distance = 80.0
@@ -204,11 +203,11 @@ func _shot(t: float) -> void:
 	var fov := 48.0
 	var shake := 0.03
 	if t < 3.0:
-		# Kentin üstünden karakola alçalan kuş bakışı.
+		# Yanan arabanın arkasından caddeye ve karakol kapısına alçalan vinç çekimi.
 		var u := sm(t / 3.0)
-		pos = Vector3(72, 38, -10).lerp(Vector3(44, 19, 6), u)
-		look = Vector3(0, 0, -2).lerp(Vector3(-2, 2, 4), u)
-		fov = 42.0
+		pos = Vector3(36, 15, 37).lerp(Vector3(28, 6.5, 31), u)
+		look = Vector3(4, 2, 10).lerp(Vector3(6, 2.5, 14), u)
+		fov = 46.0
 		shake = 0.0
 	elif t < 5.72:
 		# Cadde: yanan araba ve kapıya doğru süzülen alçak kamera.

@@ -340,7 +340,8 @@ func _vehicle(parent: Node3D, model: String, pos: Vector3, angle: float, burning
 	var car := (load("res://assets/vehicles/%s.glb" % model) as PackedScene).instantiate() as Node3D
 	car.rotation.y = PI * 0.5
 	car.scale = Vector3.ONE * VEHICLE_SCALE
-	car.position.y = 0.3 * VEHICLE_SCALE
+	# Modelin alt yüzü yerel y = -0.3; 2 cm gömülür ki tekerlekler yola otursun.
+	car.position.y = 0.3 * VEHICLE_SCALE - 0.02
 	root.add_child(car)
 	var box := AABB()
 	for node in car.find_children("*", "MeshInstance3D", true, false):
@@ -374,7 +375,43 @@ func _vehicle(parent: Node3D, model: String, pos: Vector3, angle: float, burning
 	if not burning:
 		for z in [-0.55, 0.55]:
 			_add_box_mesh(root, Vector3(-size.x * 0.5 + 0.02, 0.85, z * size.z * 0.9), Vector3(0.05, 0.1, 0.26), tail_glow, false)
+	_contact_shadow(root, Vector2(size.x * 1.12, size.z * 1.3))
 	return root
+
+var _blob_mat: StandardMaterial3D
+var _blob_mesh: PlaneMesh
+
+## Telefon renderında ortam gölgesi (AO) yok: araçların altına yumuşak koyu bir leke konur,
+## böylece havada duruyormuş gibi görünmezler.
+func _contact_shadow(parent: Node3D, footprint: Vector2) -> void:
+	if _blob_mat == null:
+		var grad := Gradient.new()
+		grad.set_color(0, Color(0, 0, 0, 0.82))
+		grad.add_point(0.55, Color(0, 0, 0, 0.55))
+		grad.set_color(grad.get_point_count() - 1, Color(0, 0, 0, 0.0))
+		var tex := GradientTexture2D.new()
+		tex.gradient = grad
+		tex.fill = GradientTexture2D.FILL_RADIAL
+		tex.fill_from = Vector2(0.5, 0.5)
+		tex.fill_to = Vector2(0.5, 0.0)
+		tex.width = 64
+		tex.height = 64
+		_blob_mat = StandardMaterial3D.new()
+		_blob_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_blob_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_blob_mat.albedo_texture = tex
+		_blob_mat.albedo_color = Color.WHITE
+		_blob_mat.render_priority = -1
+		_blob_mesh = PlaneMesh.new()
+		_blob_mesh.size = Vector2.ONE
+	var blob := MeshInstance3D.new()
+	blob.mesh = _blob_mesh
+	blob.material_override = _blob_mat
+	blob.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	blob.scale = Vector3(footprint.x, 1.0, footprint.y)
+	blob.position.y = 0.015
+	blob.visibility_range_end = 60.0
+	parent.add_child(blob)
 
 ## Quaternius Street Pack (CC0) fenerli sokak lambası; fener camı ışıldar, altına spot ışık.
 func _street_lamp(pos: Vector3, facing: float) -> void:
