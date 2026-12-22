@@ -1,6 +1,7 @@
 extends Control
-## Açılış videosu (RESET_NIGHT_INTRO_20x9): acil durum uyarısı, haber spikeri, yanan şehir,
-## sokak, karakol ve Bölüm 1 başlığı. Video sessizdir; sesi iki ayrı kanaldan çalar:
+## Açılış videosu (RESET_NIGHT_INTRO_3D_20x9, 22 sn): oyunun kendi 3B karakol haritasında ve kendi
+## karakterleriyle çekildi (kentin üstü, yanan cadde, LED maskeli çete, polis aracı, nöbetçiler,
+## kızaran projektörler, RESET NIGHT başlığı). Video sessizdir; sesi iki ayrı kanaldan çalar:
 ## sahibin sabit anonsu (acilis_anonsu.wav, işlemsiz, 0 dB) ve ortam/müzik yatağı.
 ## Sonunda video, arkasında açılan gerçek 3B karakol menüsüne kararmadan erir.
 ## ATLA ile ya da ekrana dokunarak her an geçilebilir.
@@ -11,7 +12,7 @@ const MENU_SCENE := "res://scenes/ui/MainMenu3D.tscn"
 const VIDEO := "res://assets/video/reset_night_intro.ogv"
 const BED := "res://assets/audio/intro_bed.ogg"
 const ACILIS_ANONSU_PATH := "res://assets/audio/acilis_anonsu.wav"
-const LENGTH := 35.5
+const LENGTH := 22.0
 ## Anonsun konuşması 16,4. saniyede biter; buraya kadar izlendiyse anons duyulmuş sayılır.
 const ANONS_END := 16.4
 const HANDOFF := 1.3
