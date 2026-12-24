@@ -649,7 +649,7 @@ func _outpost_tick(delta: float) -> void:
 				if wave_break <= 0.0:
 					wave += 1
 					wave_active = true
-					var last:= wave >= plan.waves.size()
+					var last: bool = wave >= plan.waves.size()
 					var leader:= "İKİ LİDER GELİYOR!" if plan.bosses > 1 else ("%s GELİYOR!" % plan.boss if _defense() else "YÜZBAŞI GELİYOR!")
 					_show_phase("DALGA %d / %d — %s" % [wave, plan.waves.size(), leader if last else ("MASKELİ ÇETE GELİYOR!" if _defense() else "MİLİSLER GELİYOR!")], 3.5)
 
