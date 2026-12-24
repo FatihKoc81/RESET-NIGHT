@@ -110,4 +110,8 @@ func _run() -> void:
 	paused = false
 	current_scene.queue_free()
 	await frames(8)
+	for kind in ["AudioStreamPlayer","AudioStreamPlayer3D"]:
+		for stream in root.find_children("*",kind,true,false):
+			stream.stop()
+	await create_timer(.6).timeout
 	quit(1 if errors>0 else 0)
