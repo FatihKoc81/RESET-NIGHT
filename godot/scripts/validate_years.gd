@@ -58,7 +58,7 @@ func clear_wave(expected: int) -> Dictionary:
 			check(enemy.is_in_group("human_raiders"), "İnsan olmayan düşman")
 			kinds[enemy.kind] = int(kinds.get(enemy.kind, 0)) + 1
 			seen += 1
-			enemy.take_damage(99999.0)
+			enemy.take_damage(99999.0, true)
 		if spawner.pending() == 0 and get_nodes_in_group("enemies").is_empty():
 			break
 	check(seen == expected, "%d kişi beklendi, %d geldi" % [expected, seen])
@@ -94,6 +94,7 @@ func _run() -> void:
 	for i in range(30):
 		d.tick(1.0)
 	check(d.won and d._next_button.visible and d._next_button.text.contains("20 TEMMUZ 2026"), "Sıradaki yıl düğmesi")
+	await frames(3)
 	check(YEARS.open_until() == 2 and YEARS.is_done(1) and YEARS.stars_of(1) == 3, "2026 açılmadı")
 	d._next_button.pressed.emit()
 	await _ready_scene()

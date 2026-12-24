@@ -171,7 +171,7 @@ static func plan(chapter: int) -> Dictionary:
 		"windup": float(source.get("windup", maxf(0.22, 0.36 - 0.011 * step))),
 		# Gecenin ritmi ve malzeme.
 		"breather": maxf(7.0, 16.0 - 0.7 * step),
-		"hold": 25.0 + minf(20.0, 1.5 * step),
+		"hold": 25.0 + minf(20.0, 1.6 * maxi(0, step - 1)),
 		"trickle": maxf(2.4, 3.9 - 0.12 * step),
 		"trickle_max": mini(6, 3 + step / 3),
 		"alive": mini(14, 11 + step / 3),

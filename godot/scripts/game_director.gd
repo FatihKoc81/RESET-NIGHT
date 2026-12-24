@@ -1138,8 +1138,9 @@ func _build_ui() -> void:
 	_subtitle.anchor_right = 0.72
 	_subtitle.anchor_top = 1.0
 	_subtitle.anchor_bottom = 1.0
-	_subtitle.offset_top = -170.0
-	_subtitle.offset_bottom = -100.0
+	# Kurma düğmelerinin üstünde kalsın, yazı onların içine girmesin.
+	_subtitle.offset_top = -236.0
+	_subtitle.offset_bottom = -158.0
 	_subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_subtitle.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	_subtitle.modulate.a = 0.0

@@ -56,32 +56,66 @@ func _night(chapter: int, card: bool) -> void:
 	var spots := [Vector3(-3.4, 0, 0), Vector3(3.6, 0, .6), Vector3(-5.6, 0, -2.6), Vector3(1.9, 0, 1.6), Vector3(5.9, 0, -2.2), Vector3(-1.7, 0, 1.2), Vector3(0.1, 0, -1.4), Vector3(2.6, 0, -2.4)]
 	# Karakol kapısı ya da feribotun önü.
 	var base := Vector3(0, .05, 10.5) if not d.harbor else Vector3(0, .05, -15.5)
-	var face := PI if d.harbor else 0.0
-	var eye := base + Vector3(-1.2, 1.9, 8.4)
-	var look := base + Vector3(.2, 1.5, -3)
+	var turn := 0.0
+	var eye := Vector3(-1.2, 1.9, 8.4)
+	var look := Vector3(.2, 1.5, -3)
+	var fov := 52.0
+	if card:
+		# [düşmanlar, yer, bakış dönüşü, göz, bakılan nokta]: her yılın kendi karesi.
+		var sets := {
+			1: [["boss", "walker", "gunner"], Vector3(0, .05, 11.5), 0.0, Vector3(-.5, 1.0, 5.2), Vector3(.1, 1.75, 0)],
+			2: [["boss", "gunner", "walker"], Vector3(0, .05, -19), 0.0, Vector3(.9, 1.0, 5.4), Vector3(-.1, 2.1, 0)],
+			3: [["shield", "shield", "walker"], Vector3(0, .05, -12.5), 0.0, Vector3(-.6, 1.1, 5.0), Vector3(.1, 1.45, 0)],
+			4: [["thrower", "runner", "thrower"], Vector3(-13, .05, -17), .5, Vector3(.5, .8, 4.8), Vector3(0, 2.0, 0)],
+			5: [["boss", "shield", "walker", "thrower", "runner", "brute", "walker"], Vector3(0, .05, 9), PI, Vector3(.4, 2.2, 7.4), Vector3(0, 1.3, 0)],
+			6: [["sniper", "gunner", "sniper"], Vector3(12, .05, -13), -.5, Vector3(-.5, .9, 5.0), Vector3(.1, 1.7, 0)],
+			7: [["runner", "runner", "boss", "runner", "walker"], Vector3(0, .05, 14), PI, Vector3(0, 1.0, 6.6), Vector3(0, 1.4, 0)],
+			8: [["shield", "walker", "brute"], Vector3(-4, .05, 7.5), .35, Vector3(.4, .9, 4.8), Vector3(0, 1.6, 0)],
+			9: [["boss", "boss", "shield"], Vector3(2, .05, -9.5), .1, Vector3(-.3, .9, 5.0), Vector3(.2, 1.8, 0)],
+			10: [["boss", "boss", "sniper", "thrower"], Vector3(0, .05, -18.5), 0.0, Vector3(.2, .8, 5.4), Vector3(0, 2.2, 0)],
+		}
+		kinds = sets[chapter][0]
+		base = sets[chapter][1]
+		turn = sets[chapter][2]
+		eye = sets[chapter][3]
+		look = sets[chapter][4]
+		fov = 46.0
+		spots = [Vector3(0, 0, 0), Vector3(1.75, 0, -.7), Vector3(-1.8, 0, -.9), Vector3(3.2, 0, -2.2), Vector3(-3.3, 0, -2.4), Vector3(.9, 0, -2.8), Vector3(-1.0, 0, -3.1)]
+	var frame := Transform3D(Basis(Vector3.UP, turn), base)
+	eye = frame * eye
+	look = frame * look
 	for i in range(kinds.size()):
 		var e: Node3D = spawner.spawn_one(kinds[i])
 		if e == null:
 			continue
 		e.set_physics_process(false)
-		e.global_position = base + spots[i % spots.size()]
-		e.rotation.y = PI + randf_range(-.25, .25)
+		e.global_position = frame * spots[i % spots.size()]
+		e.rotation.y = turn + PI + randf_range(-.22, .22)
 		if kinds[i] == "sniper":
-			e.laser_to(eye + Vector3(.8, -.5, 0), false)
+			e.laser_to(eye + frame.basis * Vector3(1.4 if i > 0 else -1.2, -.3, -.6), false)
+	if card:
+		for row in [[Vector3(-2.6, 2.6, 3.2), Color(1.0, .52, .28), 5.0], [Vector3(2.8, 3.0, -2.6), Color(.45, .65, 1.0), 6.0]]:
+			var lamp := OmniLight3D.new()
+			lamp.light_color = row[1]
+			lamp.light_energy = row[2]
+			lamp.omni_range = 8.0
+			current_scene.add_child(lamp)
+			lamp.global_position = frame * (row[0] as Vector3)
 	for ally in get_nodes_in_group("allies"):
 		ally.set_physics_process(false)
 		ally.visible = not card
+	for barrier in current_scene.get_node("Barricades").get_children():
+		barrier.visible = not card
 	var cam := Camera3D.new()
-	cam.fov = 52
+	cam.fov = fov
 	current_scene.add_child(cam)
 	cam.global_position = eye
 	cam.look_at(look)
 	if card:
 		cam.make_current()
 		p.visible = false
-		for layer in current_scene.find_children("*", "CanvasLayer", true, false):
-			layer.visible = false
-		current_scene.get_node("HUD3D").visible = false
+		for layer in root.find_children("*", "CanvasLayer", true, false):
+			layer.offset = Vector2(9000, 0)
 	else:
 		p.global_position = base + Vector3(1.2, 0.1, 7.5)
 		p.rotation.y = 0.0
