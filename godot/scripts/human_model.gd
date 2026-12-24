@@ -24,7 +24,7 @@ const DEFENDER_MODELS := ["defender_f", "swat", "raider_worker", "survivor"]
 @export var model := "survivor"
 ## -1: rastgele maske, 0..6: belirli maske (5 ve 6 filmdeki gibi LED ışıklı), -2: maskesiz.
 @export var mask_style := -2
-## none / bat / shotgun / pistol
+## none / bat / shotgun / pistol / bottle
 @export var weapon := "none"
 
 var anim: AnimationPlayer
@@ -77,6 +77,10 @@ static func shared_material(kind: String) -> StandardMaterial3D:
 	return m
 
 var outfit := "plain"
+## Çevik kuvvet kalkanı: gövdenin önünde durur, sopa darbesinde ve ölünce iner.
+var shield := false
+var _shield_node: Node3D
+var _guard_down := 0.0
 
 static func merged_mesh(path: String, parts: Array, uniform := "plain") -> ArrayMesh:
 	path += ":" + uniform
@@ -216,8 +220,10 @@ func build() -> void:
 			weapon_node = builtin_pistol
 	if weapon == "pistol" and weapon_node == null:
 		_borrow_pistol()
-	elif weapon == "bat" or weapon == "shotgun":
+	elif weapon == "bat" or weapon == "shotgun" or weapon == "bottle":
 		_attach_hand_weapon(weapon)
+	if shield:
+		_attach_shield()
 	if mask_style != -2:
 		_attach_mask(mask_style if mask_style >= 0 else randi() % MASK_COUNT)
 	_armed_idle = "Idle_Gun" if weapon == "pistol" or weapon == "shotgun" else ("Idle_Sword" if weapon == "bat" else "Idle")
@@ -250,6 +256,34 @@ func _merge_body() -> void:
 func _process(delta: float) -> void:
 	if _oneshot > 0.0:
 		_oneshot -= delta
+	if _shield_node != null:
+		_guard_down = maxf(0.0, _guard_down - delta)
+		var low := dead or _guard_down > 0.0
+		var ease_in := 1.0 - exp(-10.0 * delta)
+		_shield_node.position = _shield_node.position.lerp(Vector3(-0.42, 0.42, -0.34) if low else Vector3(-0.1, 0.98, -0.5), ease_in)
+		_shield_node.rotation.x = lerpf(_shield_node.rotation.x, -1.25 if low else 0.08, ease_in)
+
+func drop_guard(seconds: float) -> void:
+	_guard_down = maxf(_guard_down, seconds)
+
+func _attach_shield() -> void:
+	_shield_node = Node3D.new()
+	_shield_node.name = "RiotShield"
+	add_child(_shield_node)
+	_shield_node.position = Vector3(-0.1, 0.98, -0.5)
+	var steel := Color("#23282d")
+	var rim := Color("#4b5258")
+	var pieces := [
+		[_box(Vector3(0.4, 1.12, 0.03)), steel, _xf(Vector3.ZERO, Vector3.ZERO), false],
+		[_box(Vector3(0.17, 1.12, 0.03)), steel, _xf(Vector3(-0.27, 0, 0.04), Vector3(0, 28, 0)), false],
+		[_box(Vector3(0.17, 1.12, 0.03)), steel, _xf(Vector3(0.27, 0, 0.04), Vector3(0, -28, 0)), false],
+		[_box(Vector3(0.36, 0.13, 0.035)), Color("#9fb6c4"), _xf(Vector3(0, 0.36, -0.002), Vector3.ZERO), false],
+		[_box(Vector3(0.42, 0.03, 0.045)), rim, _xf(Vector3(0, 0.56, 0), Vector3.ZERO), false],
+		[_box(Vector3(0.42, 0.03, 0.045)), rim, _xf(Vector3(0, -0.56, 0), Vector3.ZERO), false],
+		[_box(Vector3(0.56, 0.055, 0.036)), Color("#b3221c"), _xf(Vector3(0, -0.12, -0.004), Vector3(0, 0, 47)), false],
+		[_box(Vector3(0.56, 0.055, 0.036)), Color("#b3221c"), _xf(Vector3(0, -0.12, -0.004), Vector3(0, 0, -47)), false],
+	]
+	_baked_node(_shield_node, "Shield", baked_parts("riot_shield", pieces)).visibility_range_end = 75.0
 
 ## Hareket hızına göre bekle/yürü/koş. Tek seferlik animasyon sürerken beklenir.
 func locomotion(speed: float, shooting := false) -> void:
@@ -373,6 +407,12 @@ func _attach_hand_weapon(kind: String) -> void:
 			var angle := float(i) * 1.37
 			pieces.append([_box(Vector3(0.012, 0.012, 0.11)), Color("#9a958d"), _xf(Vector3(cos(angle) * 0.04, 0.5 + float(i) * 0.03, sin(angle) * 0.04), Vector3(0, rad_to_deg(angle), 0)), false])
 		_baked_node(holder, "Bat", baked_parts("bat", pieces))
+	elif kind == "bottle":
+		_baked_node(holder, "Bottle", baked_parts("bottle", [
+			[_cyl(0.045, 0.045, 0.17), Color("#4a6b2c"), _xf(Vector3(0, 0.06, 0), Vector3.ZERO), false],
+			[_cyl(0.017, 0.04, 0.09), Color("#4a6b2c"), _xf(Vector3(0, 0.19, 0), Vector3.ZERO), false],
+			[_cyl(0.02, 0.012, 0.08), Color("#ff9a2e"), _xf(Vector3(0, 0.27, 0), Vector3.ZERO), true],
+		]))
 	else:
 		# Pompalı: Quaternius "Ultimate Guns" (CC0) modeli. Modelde namlu +X, üst +Y;
 		# kemikte namlu parmak yönüne (+Y), silahın üstü elin sırtına (-Z) bakar.

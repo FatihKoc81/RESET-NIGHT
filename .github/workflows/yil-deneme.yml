@@ -1,0 +1,117 @@
+name: RESET NIGHT yıl bölümleri denemesi
+# Yalnız bu geliştirme dalında çalışır. Commit iletisindeki etiketler işleri seçer:
+# [denetim] [sim] [resim] [apk]. Çıktı claude/yil-cikti dalına yazılır.
+on:
+  push:
+    branches: [claude/yil-bolumleri]
+permissions:
+  contents: write
+concurrency:
+  group: yil-deneme
+  cancel-in-progress: true
+env:
+  GODOT_ZIP: https://github.com/godotengine/godot-builds/releases/download/4.6.3-stable/Godot_v4.6.3-stable_linux.x86_64.zip
+jobs:
+  hazirla:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Godot 4.6.3
+        run: |
+          set -euo pipefail
+          mkdir -p gd out
+          curl -fsSL --retry 3 "$GODOT_ZIP" -o g.zip
+          unzip -oq g.zip -d gd && mv gd/Godot_v4.6.3* gd/godot
+          gd/godot --version
+      - name: İçe aktar
+        run: |
+          set -uo pipefail
+          timeout 600 gd/godot --headless --path godot --import > out/import.log 2>&1 || true
+          timeout 300 gd/godot --headless --path godot --import > out/import2.log 2>&1 || true
+          grep -E "SCRIPT ERROR|Parse Error|ERROR:" -A3 out/import2.log | head -80 > out/import-hata.txt || true
+          cat out/import-hata.txt
+          tar -cf proje.tar gd godot tools
+      - uses: actions/upload-artifact@v4
+        with: { name: proje, path: proje.tar, retention-days: 1, compression-level: 1 }
+      - uses: actions/upload-artifact@v4
+        with: { name: out-import, path: out, retention-days: 1 }
+  denetim:
+    needs: hazirla
+    if: contains(github.event.head_commit.message, '[denetim]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: proje }
+      - run: |
+          tar -xf proje.tar; mkdir -p out
+          export RN_TEST=1 XDG_DATA_HOME=$PWD/prof; mkdir -p prof/a prof/b prof/c
+          for t in years harbor scenes; do
+            XDG_DATA_HOME=$PWD/prof/$t; mkdir -p $XDG_DATA_HOME
+            code=0; timeout 400 gd/godot --headless --path godot --script res://scripts/validate_$t.gd > out/denetim-$t.log 2>&1 || code=$?
+            echo "== $t cikis $code" | tee -a out/denetim-ozet.txt
+            grep -E "ERROR|PASS|OK:|WARNING" -A2 out/denetim-$t.log | head -60 | tee -a out/denetim-ozet.txt
+          done
+          code=0; GODOT=$PWD/gd/godot bash tools/verify_liman.sh 2 3 4 > out/denetim-ekip.log 2>&1 || code=$?
+          echo "== ekip cikis $code" | tee -a out/denetim-ozet.txt
+          grep -E "ERROR|COOP PASS|TIMEOUT" -A2 out/denetim-ekip.log | head -40 | tee -a out/denetim-ozet.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: out-denetim, path: out, retention-days: 1 }
+  sim:
+    needs: hazirla
+    if: contains(github.event.head_commit.message, '[sim]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        ch: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 15, 20]
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: proje }
+      - run: |
+          tar -xf proje.tar; mkdir -p out
+          run() { XDG_DATA_HOME=$PWD/prof/$1 timeout 1200 gd/godot --headless --fixed-fps 60 --path godot --script res://scripts/validate_sim.gd -- ${{ matrix.ch }} $2 $3 $4 $5 > out/sim-${{ matrix.ch }}-$1.log 2>&1; }
+          mkdir -p prof/{olumsuz,yalin,gelismis,taarruz}
+          run olumsuz 6 1 0 defense & run yalin 8 0 0 defense & run gelismis 8 0 1 defense & run taarruz 5 0 1 attack & wait
+          grep -h "^SIM" out/*.log || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'out-sim-${{ matrix.ch }}', path: out, retention-days: 1 }
+  resim:
+    needs: hazirla
+    if: contains(github.event.head_commit.message, '[resim]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        is: ['kart 1,2,3', 'kart 4,5,6,7', 'kart 8,9,10', 'oyun 1,3,4', 'oyun 5,6,7', 'oyun 9,10', 'ekran 0']
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: proje }
+      - run: |
+          tar -xf proje.tar; mkdir -p out prof
+          sudo apt-get update -qq; sudo apt-get install -y -qq xvfb libgl1-mesa-dri libegl1 libxcursor1 libxinerama1 libxrandr2 libxi6 > /dev/null
+          set -- ${{ matrix.is }}
+          res=1600x720; [ "$1" = kart ] && res=640x416
+          XDG_DATA_HOME=$PWD/prof timeout 1800 xvfb-run -a -s "-screen 0 1700x900x24" gd/godot --path godot --audio-driver Dummy --rendering-driver opengl3 --resolution $res --windowed --script res://scripts/validate_shots.gd -- $PWD/out $1 $2 > "out/resim-$1-$2.log" 2>&1 || true
+          tail -5 out/resim-*.log; ls out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'out-resim-${{ strategy.job-index }}', path: out, retention-days: 1 }
+  topla:
+    needs: [hazirla, denetim, sim, resim]
+    if: always() && needs.hazirla.result == 'success'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: 'out-*', path: cikti, merge-multiple: true }
+      - run: |
+          mkdir y && cp -r cikti y/ && cd y && echo "$GITHUB_SHA" > cikti/SURUM
+          git init -q && git checkout -q -b c && git add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Deneme çıktısı $GITHUB_SHA"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" c:refs/heads/claude/yil-cikti

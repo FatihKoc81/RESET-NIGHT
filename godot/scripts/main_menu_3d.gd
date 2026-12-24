@@ -20,7 +20,9 @@ const CHARACTERS:= [
 	{"id": "scout", "name": "İZCİ", "model": "raider_punk_f", "slot": Rect2(157, 133, 92, 63)},
 ]
 const LOCKED_SLOTS:= [Rect2(51, 205, 92, 63), Rect2(157, 205, 92, 63)]
-const VERSION_NAME:= "1.26.1-test"
+const VERSION_NAME:= "1.27.0-test"
+const YEARS:= preload("res://scripts/purge_years.gd")
+const YEAR_SCREEN:= preload("res://scripts/year_screen.gd")
 const FONTS:= preload("res://scripts/ui_fonts.gd")
 const PORT:= 2456
 const TEST_RELEASES := "https://github.com/FatihKoc81/RESET-NIGHT/releases"
@@ -43,6 +45,8 @@ var _preview_model: Node3D
 var _world: SubViewportContainer
 var _dim: ColorRect
 var _home: Control
+var _years: Control
+var _year_mode:= "story"
 var _name_edit: LineEdit
 
 func _ready() -> void :
@@ -109,6 +113,14 @@ func _build_shell() -> void :
 	_home.name = "HomeLayer"
 	add_child(_home)
 	_home.action.connect(_on_home_action)
+	_years = Control.new()
+	_years.set_script(YEAR_SCREEN)
+	_years.name = "YearLayer"
+	add_child(_years)
+	_years.visible = false
+	_years.chosen.connect(func(chapter: int): _choose_chapter(chapter, _year_mode))
+	_years.back.connect(func(): _show_home())
+	_years.resume.connect(func(): _continue_game())
 
 
 	_panel_wrap = CenterContainer.new()
@@ -209,6 +221,7 @@ func _clear_page() -> void :
 	_notice.text = ""
 	_back_action = Callable()
 	_home.visible = false
+	_years.visible = false
 	_use_panel("home")
 
 	call_deferred("_focus_first")
@@ -216,6 +229,8 @@ func _clear_page() -> void :
 func _focus_first() -> void :
 	if _home.visible:
 		_home.start_button.grab_focus()
+		return
+	if _years.visible:
 		return
 	var root: Control = _body if _panel_wrap.visible else _art
 	for child in root.find_children("*", "Control", true, false):
@@ -260,7 +275,7 @@ func _add_page_title(value: String) -> void :
 	_body.add_child(label)
 
 func _show_home() -> void :
-	_chapter = 1
+	_chapter = YEARS.open_until()
 	if NetworkManager.game_mode == "coop":
 		NetworkManager.close_session(false)
 	_clear_page()
@@ -269,7 +284,7 @@ func _show_home() -> void :
 	_home.visible = true
 	_version.visible = true
 	_home.call("refresh")
-	_home.call("set_side", _selected_side)
+	_home.call("set_side", _selected_side, _chapter)
 
 
 func _on_home_action(id: String) -> void :
@@ -330,22 +345,21 @@ func _start_story() -> void :
 	_show_chapters("story")
 
 
+## Bölüm seçimi: her kart bir yılın 20 Temmuz gecesi (year_screen.gd).
 func _show_chapters(mode: String) -> void :
 	_clear_page()
-	_use_panel("modes", 0.53)
-	_add_page_title("HİKÂYE   /   YIL SEÇ")
-	var records := ConfigFile.new()
-	records.load("user://records.cfg")
-	for year in [1,2]:
-		var done := bool(records.get_value("records", "chapter%d_done" % year, false))
-		var title := "1. YIL    /    KARAKOL OPERASYONU" if year == 1 else "2. YIL    /    LİMAN · SON FERİBOT"
-		var info := "Üç dalgayı durdur ve komuta noktasını tut" if year == 1 else "Enerji hatlarını onar ve iskeleyi koru"
-		_add_button(title + ("    ✓" if done else "") + "\n" + info, _choose_chapter.bind(year,mode), 88)
-	if FileAccess.file_exists("user://save_game.dat"):
-		_add_button("KAYITTAN DEVAM ET", _continue_game, 52)
-	_add_button("‹  ANA MENÜ", _show_home, 46)
+	_panel_wrap.visible = false
+	_dim.color = Color(0, 0, 0, 0)
+	_year_mode = mode
+	_years.visible = true
+	_years.refresh(_saved_chapter())
 	_back_action = _show_home
 
+func _saved_chapter() -> int:
+	if not FileAccess.file_exists("user://save_game.dat"):
+		return 0
+	var data = JSON.parse_string(FileAccess.get_file_as_string("user://save_game.dat"))
+	return maxi(1, int(data.get("chapter", 1))) if data is Dictionary else 0
 
 func _choose_chapter(year: int, mode: String) -> void:
 	_chapter = year
@@ -359,29 +373,27 @@ func _show_briefing(mode: String, back: Callable = Callable()) -> void :
 	_scroll.custom_minimum_size.y = minf(452, get_viewport_rect().size.y - 100)
 	_body.add_theme_constant_override("separation", 12)
 	var defense:= _selected_side == "defense"
-	var title:= _label(("SAVUNMA" if defense else "TAARRUZ") + "  —  GÖREV BRİFİNGİ", 30, "#4aa8ff" if defense else "#ff4a42")
+	var plan := YEARS.plan(_chapter)
+	var accent := "#4aa8ff" if defense else "#ff4a42"
+	var title:= _label("%s   •   %s" % [plan.date, plan.name], 30, "#f3ebe4")
 	FONTS.make_title(title, 30)
-	title.add_theme_color_override("font_color", Color("#4aa8ff") if defense else Color("#ff4a42"))
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_body.add_child(title)
-	_body.add_child(_label("2. YIL  /  LİMAN · SON FERİBOT" if _chapter == 2 else "1. YIL  /  KARAKOL OPERASYONU", 20, "#e1d5c8"))
-	var story:= "Görev: Karakol bölgesini koru, saldırı dalgalarını durdur ve şafağa kadar dayan." if defense else "Görev: Savunma hatlarını aş, ikmal sandıklarını ele geçir ve kontrol noktasını tut."
-	if _chapter == 2:
-		story = "Saat 20.00. Limanın elektriği kesildi. Son feribotta mahalleden kaçan aileler var." if defense else "Saat 20.00. Rıhtım abluka altında. Depolardan geçip feribotun kalkış yolunu aç."
-	_body.add_child(_label(story, 18, "#eee8e0"))
-	var goals:= ["Karakolun ikmal sandıklarını topla (3)", "3 saldırı dalgasını püskürt", "Komuta noktasını şafağa kadar tut"] if defense else ["Kapıdan gir, ikmal sandıklarını ele geçir (3)", "Karşı saldırıyı kır (3 dalga)", "Komuta noktasını ele geçir ve tut"]
-	if _chapter == 2:
-		goals = ["Üç ikmal sandığını bul", "Batı ve doğu panolarını 6 saniyede çalıştır, iki saldırıyı durdur", "Feribot kalkana kadar iskeleyi 25 saniye tut"]
-	for i in range(goals.size()):
+	var kicker := _label("%d. BÖLÜM   •   %s   •   %s" % [_chapter, YEARS.map_name(_chapter), "SAVUNMA" if defense else "TAARRUZ"], 20, accent)
+	kicker.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_body.add_child(kicker)
+	_body.add_child(_label(str(plan.news), 19, "#eee8e0"))
+	for i in range(3):
 		var row:= HBoxContainer.new()
 		row.add_theme_constant_override("separation", 14)
 		_body.add_child(row)
 		var number:= _label("0%d" % (i + 1), 18, "#83caff" if defense else "#ff9587")
 		number.custom_minimum_size.x = 28
 		row.add_child(number)
-		var goal:= _label(goals[i], 19, "#e1ebf4")
+		var goal:= _label(_goals(plan, defense)[i], 19, "#e1ebf4")
 		goal.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(goal)
+	_body.add_child(_label(_enemy_line(plan), 17, "#f5b04a"))
 	_add_button("GÖREVE BAŞLA", func(): _start_map(mode), 78)
 	var other:= "attack" if defense else "defense"
 	var actions:= HBoxContainer.new()
@@ -391,6 +403,30 @@ func _show_briefing(mode: String, back: Callable = Callable()) -> void :
 	var swap:= _add_button_to(actions, "SAVUNMAYA GEÇ" if not defense else "TAARRUZA GEÇ", func(): _switch_side_brief(other, mode, back), 56)
 	swap.size_flags_stretch_ratio = 2.0
 	_back_action = back
+
+func _goals(plan: Dictionary, defense: bool) -> Array[String]:
+	var waves: int = plan.waves.size()
+	var hold := roundi(float(plan.hold))
+	if plan.harbor:
+		return ["Üç ikmal sandığını bul", "%d panoya güç ver, gelen %d saldırıyı durdur" % [waves, waves], "Feribot kalkana kadar iskeleyi %d saniye tut" % hold]
+	var jobs := ""
+	if "generator" in plan.tasks.values():
+		jobs += "Jeneratörü çalıştır, "
+	if "wounded" in plan.tasks.values():
+		jobs += "yaralı nöbetçiyi kaldır, " if jobs != "" else "Yaralı nöbetçiyi kaldır, "
+	var fight := "%d dalgayı püskürt" % waves if defense else "%d dalgalık karşı saldırıyı kır" % waves
+	return ["Karakolun üç ikmal sandığını topla" if defense else "Kapıdan gir, üç ikmal sandığını ele geçir",
+		jobs + fight,
+		"Komuta noktasını %d saniye, şafağa kadar tut" % hold]
+
+## Bu gece karşına kimler çıkacak.
+func _enemy_line(plan: Dictionary) -> String:
+	var who: Array[String] = ["sopalı", "tabancalı"]
+	for row in [["shields", "kalkanlı"], ["throwers", "molotofçu"], ["snipers", "keskin nişancı"]]:
+		if plan[row[0]].max() > 0:
+			who.append(row[1])
+	var leader := "2 lider" if plan.bosses > 1 else "1 lider"
+	return "GELENLER:  %s  ve  %s" % [", ".join(who), leader]
 
 func _switch_side_brief(side: String, mode: String, back: Callable) -> void :
 	_set_side(side)
@@ -416,7 +452,7 @@ func _show_coop() -> void :
 	_body.add_child(_label("YEREL AĞ: 2–4 telefon aynı Wi-Fi'de. Biri oda kurar, diğerleri IP adresiyle katılır.", 17, "#d4c9c4"))
 	_body.add_child(_label("Haritayı ve tarafı oda sahibi seçer. Ekip arkadaşlarınla aynı sürümü kullan.", 16, "#f5c04a"))
 	_chapter = 1
-	var select := _add_button("HARİTA    /    KARAKOL    ›", Callable(_toggle_lobby_chapter), 48)
+	var select := _add_button(_lobby_caption(), Callable(_toggle_lobby_chapter), 48)
 	select.name = "MapPicker"
 	_add_button("ODA OLUŞTUR", _host_game, 58)
 	_join_address = LineEdit.new()
@@ -437,8 +473,12 @@ func _show_coop() -> void :
 		_lobby_status.text = manager.status_text
 
 func _toggle_lobby_chapter() -> void:
-	_chapter = 2 if _chapter == 1 else 1
-	_body.get_node("MapPicker").text = "HARİTA    /    LİMAN    ›" if _chapter == 2 else "HARİTA    /    KARAKOL    ›"
+	# İki harita ekipte hep açıktı, öyle kalır; sonraki yıllar kazanıldıkça eklenir.
+	_chapter = _chapter % maxi(2, YEARS.open_until()) + 1
+	_body.get_node("MapPicker").text = _lobby_caption()
+
+func _lobby_caption() -> String:
+	return "GECE    /    %s   •   %s    ›" % [YEARS.date_of(_chapter), YEARS.map_name(_chapter)]
 
 func _host_game() -> void :
 	var manager:= get_node_or_null("/root/NetworkManager")
@@ -658,11 +698,18 @@ func _show_settings() -> void :
 	_add_page_title("UYGULAMA")
 	_add_button("KAYITLI OYUNA DEVAM ET", _continue_game, 54)
 	_add_button("GITHUB  •  TEST SÜRÜMLERİ", func(): OS.shell_open(TEST_RELEASES), 60)
+	# Yalnız test sürümünde: sahip ileri yılları kazanmadan da deneyebilsin.
+	if VERSION_NAME.ends_with("-test"):
+		_add_button("TEST   •   BÜTÜN YILLARI AÇ", _open_all_years, 54)
 	_add_page_title("EMEĞİ GEÇENLER")
 	_body.add_child(_label("Yazı tipleri: Anton ve Barlow Condensed (SIL Open Font License).\nMenü görselleri oyun sahibinin tasarımından.\nHazır 3B asker/silah modeli eklendiğinde lisansı (CC0 / CC-BY) ve yazarı burada yazacak.", 15, "#c4b9b4"))
 	_add_button("OYUNDAN ÇIK", _exit_game, 50)
 	_add_button("←  ANA MENÜ", _show_home, 64)
 	_back_action = _show_home
+
+func _open_all_years() -> void :
+	YEARS.open_all()
+	_show_chapters("story")
 
 func _set_master_volume(value: float) -> void :
 	var bus:= AudioServer.get_bus_index("Master")
@@ -683,12 +730,9 @@ func _show_leaderboard() -> void :
 	_add_page_title("LİDERLİK TABLOSU")
 	var records:= ConfigFile.new()
 	records.load("user://records.cfg")
-	var best:= int(records.get_value("records", "best_score", 0))
-	var done:= bool(records.get_value("records", "chapter1_done", false))
 	_body.add_child(_label("BU TELEFONDAKİ REKORUN", 19, "#f5c04a"))
-	var port_best := int(records.get_value("records","harbor_score",0))
-	var port_done := bool(records.get_value("records","chapter2_done",false))
-	_body.add_child(_label("1. Yıl  •  Karakol     %d    %s\n2. Yıl  •  Son Feribot     %d    %s" % [best, "✓" if done else "", port_best,"✓" if port_done else ""], 20, "#f0ece6"))
+	for chapter in range(1, YEARS.open_until(records) + 1):
+		_body.add_child(_label("%s  •  %s     %d    %s" % [YEARS.date_of(chapter), YEARS.plan(chapter).name, YEARS.best_of(chapter, records), "✓" if YEARS.is_done(chapter, records) else ""], 20, "#f0ece6"))
 	var p:= _profile()
 	if p != null:
 		_body.add_child(_label("%s  •  Seviye %d  •  %d düşman  •  %d zafer" % [p.player_name, p.level, p.stat("kills"), p.stat("wins")], 18, "#e6ded6"))
@@ -821,7 +865,7 @@ func _show_equipment() -> void :
 func _show_garage() -> void :
 	_clear_page()
 	_add_page_title("GARAJ")
-	_body.add_child(_label("Bölüm 1'de araç kullanılmıyor. Karakoldaki askerî kamyonlar sahnenin parçası.", 18, "#ece6df"))
+	_body.add_child(_label("Arınma gecelerinde araç kullanılmıyor. Karakoldaki askerî kamyonlar sahnenin parçası.", 18, "#ece6df"))
 	_body.add_child(_label("Sürülebilir araçlar sonraki bölümlerle gelecek; geldiğinde burada seçilip geliştirilecek.", 16, "#c4b9b4"))
 	_home_button()
 
@@ -877,7 +921,7 @@ func _claim_achievement(id: String) -> void :
 func _show_event() -> void :
 	_clear_page()
 	_add_page_title("ETKİNLİK: KARAKOL HAFTASI")
-	_body.add_child(_label("Bölüm 1'i iki taraftan da bitir: SAVUNMA ile karakolu şafağa kadar tut, TAARRUZ ile kontrol noktasını al.", 18, "#ece6df"))
+	_body.add_child(_label("Karakol gecesini iki taraftan da bitir: SAVUNMA ile karakolu şafağa kadar tut, TAARRUZ ile kontrol noktasını al.", 18, "#ece6df"))
 	var p:= _profile()
 	_body.add_child(_label("SAVUNMA zaferi: %s\nTAARRUZ zaferi: %s" % ["✓" if p.stat("win_defense") > 0 else "henüz yok", "✓" if p.stat("win_attack") > 0 else "henüz yok"], 18, "#f5c04a"))
 	_body.add_child(_label("Ödül: \"İki Cephe\" başarımı ile 80 elmas (Başarımlar sayfasından alınır).", 16, "#c4b9b4"))

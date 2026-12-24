@@ -22,6 +22,9 @@ func pending() -> int:
 
 func _process(delta: float) -> void:
     if not _queue.is_empty():
+        # Sahnede aynı anda en fazla bu kadar kişi: kalabalık gecelerde telefon rahat kalır.
+        if get_tree().get_nodes_in_group("enemies").size() >= _alive_limit():
+            return
         var entry: Array = _queue.pop_front()
         var queued := spawn_one(str(entry[0]))
         if queued != null:
@@ -41,24 +44,46 @@ func _process(delta: float) -> void:
     timer -= delta
     if timer > 0.0:
         return
-    timer = lerpf(base_interval, 0.9, intensity)
-    var max_now := base_max + int(round(intensity * 6.0))
+    timer = lerpf(float(director.plan.trickle) if is_instance_valid(director) else base_interval, 0.9, intensity)
+    var max_now := (int(director.plan.trickle_max) if is_instance_valid(director) else base_max) + int(round(intensity * 6.0))
     if get_tree().get_nodes_in_group("enemies").size() >= max_now:
         return
     spawn_one(_pick_kind(intensity))
 
-func spawn_wave(count: int, gunners := 0, boss := false) -> void:
+func _alive_limit() -> int:
+    var director := get_tree().get_first_node_in_group("director")
+    return int(director.plan.alive) if is_instance_valid(director) else 12
+
+## count toplam kişi sayısıdır; tabancalı, kalkanlı, molotofçu ve nişancı bunun içindedir.
+func spawn_wave(count: int, gunners := 0, boss := false, extra := {}) -> void:
     var intensity := 0.0
     var director := get_tree().get_first_node_in_group("director")
     if is_instance_valid(director):
         intensity = float(director.get_intensity())
-    for i in range(count):
-        var kind := "gunner" if i < gunners else _pick_kind(intensity + 0.15)
+    var squad: Array[String] = []
+    for i in range(gunners):
+        squad.append("gunner")
+    for kind in ["shield", "thrower", "sniper"]:
+        for i in range(int(extra.get(kind, 0))):
+            squad.append(kind)
+    while squad.size() < count:
+        squad.append(_pick_kind(intensity + 0.15))
+    # Karışık gelsinler; lider(ler) hep en sonda.
+    for i in range(squad.size() - 1, 0, -1):
+        var j := _spawn_rng.randi_range(0, i)
+        var swap := squad[i]
+        squad[i] = squad[j]
+        squad[j] = swap
+    for kind in squad:
         _queue.append([kind, true, 0])
     if boss:
-        _queue.append(["boss", true, 0])
+        for i in range(maxi(1, int(extra.get("bosses", 1)))):
+            _queue.append(["boss", true, 0])
 
 func _pick_kind(intensity: float) -> String:
+    var director := get_tree().get_first_node_in_group("director")
+    if is_instance_valid(director) and _spawn_rng.randf() < float(director.plan.runners):
+        return "runner"
     var roll := _spawn_rng.randf()
     if intensity > 0.3 and roll < 0.12:
         return "brute"

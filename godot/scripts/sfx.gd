@@ -16,7 +16,7 @@ var _noise:= RandomNumberGenerator.new()
 var _cache_lock:= Mutex.new()
 var _synth_lock:= Mutex.new()
 var _bake_task:= -1
-const ALL_SOUNDS:= ["logo_hit", "heli", "explosion", "eas", "siren", "wind", "radio", "shotgun", "swing", "hit", "step1", "step2", "step3", "step4", "punch", "pistol", "reload", "objective", "pickup", "glass", "fire_burst", "horn", "heartbeat", "fire"]
+const ALL_SOUNDS:= ["logo_hit", "heli", "explosion", "eas", "siren", "wind", "radio", "shotgun", "swing", "hit", "step1", "step2", "step3", "step4", "punch", "pistol", "reload", "objective", "pickup", "glass", "fire_burst", "horn", "heartbeat", "fire", "clang", "rain", "thunder"]
 const STEPS:= ["step1", "step2", "step3", "step4"]
 
 func _ready() -> void :
@@ -177,6 +177,13 @@ func _make(sound: String) -> AudioStreamWAV:
 			data = _radio(0.35)
 		"eas":
 			data = _eas()
+		"clang":
+			data = _clang()
+		"thunder":
+			data = _thunder()
+		"rain":
+			data = _rain(3.0)
+			looping = true
 		_:
 			data = _impact(0.12, 200.0, 900.0, 0.5)
 	if not looping:
@@ -404,6 +411,48 @@ func _fire_burst() -> PackedFloat32Array:
 		var env:= minf(1.0, t / 0.12) * exp( - maxf(0.0, t - 0.2) * 2.2)
 		var rumble:= sin(TAU * 48.0 * t) * env * 0.5
 		a[i] = _soft((l2 * 1.8 + rumble) * env * 1.5)
+	return a
+
+
+## Kalkana çarpan mermi: kısa, tınısı çabuk sönen sac sesi.
+func _clang() -> PackedFloat32Array:
+	var a:= _buffer(0.34)
+	for i in range(a.size()):
+		var t:= float(i) / RATE
+		var ring:= sin(TAU * 1130.0 * t) * 0.5 + sin(TAU * 1873.0 * t) * 0.4 + sin(TAU * 2960.0 * t) * 0.3
+		a[i] = ring * exp( - t * 17.0) + _noise.randf_range(-1.0, 1.0) * exp( - t * 90.0) * 0.8
+	return a
+
+
+func _thunder() -> PackedFloat32Array:
+	var a:= _buffer(3.4)
+	var lp:= 0.0
+	var l2:= 0.0
+	for i in range(a.size()):
+		var t:= float(i) / RATE
+		lp += (_noise.randf_range(-1.0, 1.0) - lp) * 0.03
+		l2 += (lp - l2) * 0.05
+		var roll:= exp( - t * 1.1) * (0.7 + 0.3 * sin(TAU * 1.7 * t) * sin(TAU * 0.6 * t + 1.0))
+		a[i] = _soft(l2 * 26.0 * roll * minf(1.0, t * 14.0) + lp * 3.0 * exp( - t * 7.0))
+	return a
+
+
+func _rain(seconds: float) -> PackedFloat32Array:
+	var a:= _buffer(seconds)
+	var low:= 0.0
+	var high:= 0.0
+	for i in range(a.size()):
+		var n:= _noise.randf_range(-1.0, 1.0)
+		low += (n - low) * 0.22
+		high += (low - high) * 0.02
+		a[i] = (low - high) * 0.8
+	for k in range(int(seconds * 60.0)):
+		var start:= _noise.randi_range(0, a.size() - 260)
+		var amp:= _noise.randf_range(0.05, 0.3)
+		for i in range(start, start + 220):
+			a[i] += _noise.randf_range(-1.0, 1.0) * exp( - float(i - start) / 40.0) * amp
+	_seam(a, 0.2)
+	_normalize(a, 0.55)
 	return a
 
 

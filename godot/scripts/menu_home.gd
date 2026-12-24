@@ -9,9 +9,10 @@ signal action(id: String)
 
 const DIR := "res://assets/ui/menu/home/"
 const FONTS := preload("res://scripts/ui_fonts.gd")
+const YEARS := preload("res://scripts/purge_years.gd")
 const DESIGN := Vector2(1870, 841)
 const NEWS := [
-	"2. YIL   •   Son Feribot için Hikâye Modu’ndan Liman’ı seç.",
+	"Her yıl 20 Temmuz: şafağı gör, sıradaki yıl açılsın.",
 	"SAVUNMA ve TAARRUZ artık ayrı görevler: kartlardan tarafını seç.",
 	"Günlük görevler her gün yenilenir: kredi ve XP kazan.",
 	"Ekip modunda aynı Wi-Fi üzerinden birlikte oynayın.",
@@ -141,7 +142,7 @@ func _build() -> void:
 		var e: Array = bottom[i]
 		_button(e[0], e[1], e[2], Rect2(386 + i * 166, 646, 152, 106), "l")
 	# Sağ: mod kartları ve OYUNA BAŞLA.
-	_button("story", "card_hikaye", "HİKÂYE MODU  •  Karakol ve Liman", Rect2(1248, 96, 602, 186), "r")
+	_button("story", "card_hikaye", "HİKÂYE MODU  •  Yılını seç", Rect2(1248, 96, 602, 186), "r")
 	_button("attack", "card_taarruz", "TAARRUZ  •  Saldırı Görevi", Rect2(1248, 274, 602, 124), "r")
 	_button("defense", "card_savunma", "SAVUNMA  •  Karakolu Koru", Rect2(1248, 396, 602, 116), "r")
 	_button("coop", "card_ekip", "EKİP (CO-OP)", Rect2(1248, 510, 602, 122), "r")
@@ -191,8 +192,8 @@ func refresh() -> void:
 	if not _labels["news"].text:
 		_labels["news"].text = NEWS[0]
 
-func set_side(side: String) -> void:
-	_labels["side"].text = "Son seçim: " + ("SAVUNMA  •  Karakolu Koru" if side == "defense" else "TAARRUZ  •  Saldırı Görevi")
+func set_side(side: String, chapter := 1) -> void:
+	_labels["side"].text = "%s  •  %s  •  %s" % [YEARS.date_of(chapter), YEARS.plan(chapter).name, "SAVUNMA" if side == "defense" else "TAARRUZ"]
 
 func _process(delta: float) -> void:
 	_news_timer += delta

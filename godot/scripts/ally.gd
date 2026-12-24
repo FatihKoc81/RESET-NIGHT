@@ -6,7 +6,7 @@ extends CharacterBody3D
 
 const HUMAN_RAIDER := preload("res://scenes/enemies/HumanRaider.tscn")
 ## Oyuncunun yanlarında (kamerayı kapatmasınlar diye arkasında değil).
-const SLOTS := [Vector3(2.8, 0, 0.6), Vector3(-2.8, 0, 0.6), Vector3(4.8, 0, 1.6)]
+const SLOTS := [Vector3(2.8, 0, 0.6), Vector3(-2.8, 0, 0.6), Vector3(4.8, 0, 1.6), Vector3(-4.8, 0, 1.6)]
 const RANGE := 20.0
 const DAMAGE := 13.0
 const MAX_HEALTH := 100.0
@@ -164,7 +164,7 @@ func _fire() -> void:
 	var aim := _enemy.global_position + Vector3.UP * 1.1
 	var hit := randf() < clampf(0.7 - d * 0.02, 0.3, 0.65)
 	if hit and _enemy.has_method("take_damage"):
-		_enemy.take_damage(DAMAGE)
+		_enemy.take_damage(DAMAGE, false, global_position)
 	else:
 		aim += Vector3(randf_range(-0.9, 0.9), randf_range(-0.3, 0.7), randf_range(-0.9, 0.9))
 	_tracer(muzzle, aim)

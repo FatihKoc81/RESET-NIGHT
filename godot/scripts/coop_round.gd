@@ -3,7 +3,7 @@ extends Node
 const Member := preload("res://scripts/teammate.gd")
 const EnemyScene := preload("res://scenes/enemies/Enemy.tscn")
 const Bottle := preload("res://scenes/weapons/Molotov.tscn")
-const KINDS := ["walker","runner","brute","gunner","boss"]
+const KINDS := ["walker","runner","brute","gunner","boss","shield","thrower","sniper"]
 const OFFSETS := [Vector3.ZERO,Vector3(-1.7,0,0),Vector3(1.7,0,0),Vector3(0,0,2)]
 const PERIOD := 1.0/15.0
 var director: Node
@@ -205,7 +205,7 @@ func _search_near_members(manual_id: int = 0) -> void:
 func _stats() -> PackedFloat32Array:
 	var data := PackedFloat32Array([director.stage,director.wave,int(director.wave_active),director.wave_break,
 		director.elapsed,director.hold_left,director.relay_charge,int(director._in_zone),int(director._contested),
-		director.score,director.kills,int(director.boss_down),int(director.rush_sent),int(director.intro_active)])
+		director.score,director.kills,int(director.boss_down),int(director.rush_sent),int(director.intro_active),director.task_mask,director.rushes])
 	for box in crates:
 		data.append(1.0 if box.searched else (clampf(box.search_progress/box.search_time,.01,.99) if box.searching else 0.0))
 	return data
@@ -228,11 +228,11 @@ func _send_world() -> void:
 			next_foe += 1
 			foe.set_meta("net_id", next_foe)
 		hostile.append_array(PackedFloat32Array([foe.get_meta("net_id"),KINDS.find(foe.kind),foe.position.x,foe.position.y,
-			foe.position.z,foe.rotation.y,foe.health,foe.max_health,int(foe.hunting),int(foe.pending_hit>0)]))
+			foe.position.z,foe.rotation.y,foe.health,foe.max_health,int(foe.hunting),2 if foe._aim_left>0 else int(foe.pending_hit>0 or foe._throw_left>0)]))
 	NetworkManager.snapshot.rpc(_stats(),people,soldiers,hostile)
 
 func apply_stats(s: PackedFloat32Array) -> void:
-	if s.size()<14+crates.size():
+	if s.size()<16+crates.size():
 		return
 	if s[13]==0 and director.intro_active:
 		director.skip_intro()
@@ -249,9 +249,11 @@ func apply_stats(s: PackedFloat32Array) -> void:
 	director.kills = int(s[10])
 	director.boss_down = s[11]>0
 	director.rush_sent = s[12]>0
+	director.task_mask = int(s[14])
+	director.rushes = int(s[15])
 	for i in range(crates.size()):
 		var box := crates[i]
-		var f := s[14+i]
+		var f := s[16+i]
 		if f>=1 and not box.searched:
 			box.searched = true
 			box._open_lid()
@@ -314,15 +316,20 @@ func apply_state(s: PackedFloat32Array, people: PackedFloat32Array, soldiers: Pa
 		foe.health = hostile[i+6]
 		foe.max_health = hostile[i+7]
 		foe.hunting = hostile[i+8]>0
-		if hostile[i+9]>0 and not row[3]:
+		if hostile[i+9]==1 and not row[3]:
 			foe._visual().trigger_swing()
-		row[3] = hostile[i+9]>0
+		row[3] = hostile[i+9]==1
+		if hostile[i+9]==2:
+			foe.laser_to(foe.global_position + Vector3.UP*1.2 - foe.global_basis.z*26.0,false)
+		else:
+			foe._laser_off()
 	for id in enemies.keys():
 		if not seen.has(id):
 			var body: CharacterBody3D = enemies[id][0]
 			body.remove_from_group("enemies")
 			body.dead = true
 			body.collision_layer = 0
+			body._laser_off()
 			body._visual().die()
 			body.create_tween().tween_interval(2.0).finished.connect(body.queue_free)
 			enemies.erase(id)

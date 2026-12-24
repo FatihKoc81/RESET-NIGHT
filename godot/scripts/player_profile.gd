@@ -30,8 +30,8 @@ const ACHIEVEMENTS := [
     {"id": "first_blood", "text": "İlk Temas", "desc": "İlk düşmanı etkisiz hâle getir", "stat": "kills", "goal": 1, "diamonds": 10},
     {"id": "hundred", "text": "Karakol Bekçisi", "desc": "Toplam 100 düşman", "stat": "kills", "goal": 100, "diamonds": 40},
     {"id": "looter", "text": "Erzakçı", "desc": "Toplam 15 sandık aç", "stat": "crates", "goal": 15, "diamonds": 25},
-    {"id": "dawn", "text": "Şafak Söktü", "desc": "Bölüm 1'i bir tarafla bitir", "stat": "wins", "goal": 1, "diamonds": 50},
-    {"id": "both_sides", "text": "İki Cephe", "desc": "Bölüm 1'i hem SAVUNMA hem TAARRUZ ile bitir", "stat": "both_sides", "goal": 1, "diamonds": 80},
+    {"id": "dawn", "text": "Şafak Söktü", "desc": "Bir Arınma gecesini atlat", "stat": "wins", "goal": 1, "diamonds": 50},
+    {"id": "both_sides", "text": "İki Cephe", "desc": "Hem SAVUNMA hem TAARRUZ ile bir gece kazan", "stat": "both_sides", "goal": 1, "diamonds": 80},
     {"id": "veteran", "text": "Gazi", "desc": "10 görev oyna", "stat": "games", "goal": 10, "diamonds": 30},
 ]
 
@@ -61,6 +61,7 @@ func _ready() -> void:
 
 func _load() -> void:
     var first := _config.load(PATH) != OK
+    preload("res://scripts/purge_years.gd").keep_old_access(not first)
     player_name = str(_config.get_value("profile", "name", player_name))
     level = int(_config.get_value("profile", "level", 1))
     xp = int(_config.get_value("profile", "xp", 0))
@@ -78,7 +79,7 @@ func _load() -> void:
     achievements_claimed = _config.get_value("achievements", "claimed", {})
     messages = _config.get_value("inbox", "messages", [])
     if first:
-        _add_message("Karakola hoş geldin", "Bölüm 1: Karakol Operasyonu yayında. Sağdaki kartlardan SAVUNMA ya da TAARRUZ seç, brifingi oku ve göreve başla. Kredi ve elmas oynayarak kazanılır.")
+        _add_message("Karakola hoş geldin", "Arınma her yıl 20 Temmuz gecesi. İlk gecen 2025; şafağı gören bir sonraki yıla geçer ve her yıl öncekinden zordur. Sağdan SAVUNMA ya da TAARRUZ seç ve başla. Kredi ve elmas oynayarak kazanılır.")
         _add_message("Başlangıç hediyesi", "Hesabına 12.500 kredi ve 350 elmas eklendi. Market'te yelek, ilk yardım ve fişek alabilirsin.")
         save()
 
@@ -138,9 +139,9 @@ func stat(key: String) -> int:
     return int(stats.get(key, 0))
 
 ## Maç sonunda çağrılır; kazanılan kredi ve XP'yi hesaplar, kaydeder ve döndürür.
-func finish_match(kills: int, crates: int, waves: int, victory: bool, side: String) -> Dictionary:
+func finish_match(kills: int, crates: int, waves: int, victory: bool, side: String, year_bonus := 0) -> Dictionary:
     _roll_daily()
-    var earned_credits := crates * 120 + waves * 150 + (1000 if victory else 0)
+    var earned_credits := crates * 120 + waves * 150 + (1000 + year_bonus if victory else 0)
     var earned_xp := kills * 10 + crates * 40 + waves * 60 + (400 if victory else 0)
     credits += earned_credits
     stats["crates"] = stat("crates") + crates

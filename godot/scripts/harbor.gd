@@ -1,7 +1,8 @@
 extends RefCounted
 ## İkinci yıl • Son Feribot. Aynı bilgiler harita, görev ve botlar için kullanılır.
 const BERTH := Vector3(0, 0, -22)
-const RELAYS := [Vector3(-18, 0, -6), Vector3(18, 0, -6)]
+const RELAYS := [Vector3(-18, 0, -6), Vector3(18, 0, -6), Vector3(4, 0, 22)]
+const RELAY_NAMES := ["BATI", "DOĞU", "GÜNEY"]
 const RELAY_SECONDS := 6.0
 const SIGNAL_RADIUS := 3.2
 const SPAWNS := {
@@ -84,10 +85,12 @@ func build(map: Node3D) -> void:
 			m._container(Vector3(row[0],level*2.61,row[1]),row[2],colors[(row[3]+level)%4])
 	for x in [-18,18]:
 		_crane(x)
-		_panel(x)
+		_panel(0 if x < 0 else 1)
 		m._flood_pole(Vector3(x+signi(x)*8.0,0,7),Vector3(-58,180,0))
 		m._flood_pole(Vector3(x,0,-24),Vector3(-50,0,0))
 		m._burning_barrel(Vector3(x*.75,0,19.5))
+	if m.plan.waves.size() > 2:
+		_panel(2)
 	for i in range(7):
 		CityKit.place(deck, "Building_Medium_2_001", Vector3(-45+i*15,0,45),180)
 	m._vehicle(deck, "patrol", Vector3(-7,0,24),.38,false)
@@ -140,8 +143,7 @@ func _crane(x: int) -> void:
 		_strut(Vector3(x+offset,9,-21),Vector3(x+offset,12,-21),.07,steel)
 	_box(Vector3(x,8.62,-21),Vector3(4.8,.07,.4),cyan)
 
-func _panel(x: int) -> void:
-	var id := 0 if x < 0 else 1
+func _panel(id: int) -> void:
 	var pos: Vector3 = RELAYS[id] + Vector3(0,0,-1.5)
 	_box(pos+Vector3.UP*.92, Vector3(1.5,1.93,.68),steel,true)
 	_box(pos+Vector3(0,1.2,.36),Vector3(1.28,.98,.06),glass)

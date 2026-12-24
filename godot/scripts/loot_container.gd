@@ -77,6 +77,9 @@ func _distribute_loot(player: Node) -> void:
     var found: Array[String] = []
     # Her sandıkta işe yarar bir şey var: kartuş ve ilk yardım ya da molotof.
     var shells := randi_range(4, 6)
+    var director := get_tree().get_first_node_in_group("director")
+    if is_instance_valid(director):
+        shells = randi_range(int(director.plan.shells[0]), int(director.plan.shells[1]))
     if player.has_method("add_ammo"):
         player.set("shotgun_reserve", int(player.get("shotgun_reserve")) + shells)
         found.append("%d kartuş" % shells)

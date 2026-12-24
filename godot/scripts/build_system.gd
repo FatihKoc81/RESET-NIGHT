@@ -27,6 +27,7 @@ const HP := {"sandbag": 140.0, "barrier": 240.0, "turret": 100.0}
 func _ready() -> void:
 	add_to_group("build_system")
 	_director = get_parent()
+	points = int(_director.plan.build)
 	_layer = CanvasLayer.new()
 	_layer.layer = 4
 	add_child(_layer)
@@ -239,7 +240,7 @@ func _turret_tick(t: Dictionary, delta: float) -> void:
 	t["cool"] = 0.45
 	t["ammo"] = int(t["ammo"]) - 1
 	if randf() < 0.6 and best.has_method("take_damage"):
-		best.take_damage(8.0, true)
+		best.take_damage(8.0, true, muzzle)
 	var sfx := get_node_or_null("/root/Sfx")
 	if sfx != null:
 		sfx.play_at("pistol", muzzle, -10.0, 35.0)

@@ -130,7 +130,7 @@ func resume() -> bool:
     var data = JSON.parse_string(FileAccess.get_file_as_string(SAVE_PATH))
     if not data is Dictionary or not data.get("player_stats") is Dictionary:
         return false
-    if not int(data.get("chapter",1)) in [1,2] or not data.get("side","defense") in ["defense","attack"]:
+    if int(data.get("chapter",1)) < 1 or not data.get("side","defense") in ["defense","attack"]:
         return false
     NetworkManager.close_session(false)
     NetworkManager.chapter = int(data.get("chapter",1))

@@ -1,6 +1,7 @@
 extends CharacterBody3D
 
 const PerformanceTuning:= preload("res://scripts/performance_tuning.gd")
+const BOTTLE:= preload("res://scenes/weapons/Molotov.tscn")
 
 
 const KIND_STATS:= {
@@ -8,11 +9,20 @@ const KIND_STATS:= {
 	"runner": {"health": 40.0, "speed": 3.9, "damage": 6.0, "points": 150, "scale": 0.97, "weapon": "none"},
 	"brute": {"health": 190.0, "speed": 1.9, "damage": 18.0, "points": 300, "scale": 1.16, "weapon": "bat"},
 	"gunner": {"health": 55.0, "speed": 2.6, "damage": 7.0, "points": 200, "scale": 1.0, "weapon": "pistol"},
+	"shield": {"health": 80.0, "speed": 2.0, "damage": 10.0, "points": 260, "scale": 1.03, "weapon": "bat"},
+	"thrower": {"health": 50.0, "speed": 2.5, "damage": 6.0, "points": 240, "scale": 0.98, "weapon": "bottle"},
+	"sniper": {"health": 45.0, "speed": 2.3, "damage": 20.0, "points": 320, "scale": 1.0, "weapon": "shotgun"},
 	"boss": {"health": 650.0, "speed": 2.4, "damage": 22.0, "points": 1500, "scale": 1.2, "weapon": "bat"}
 }
 const GUNNER_MIN:= 6.5
 const GUNNER_MAX:= 14.0
 const SHOT_COOLDOWN:= 1.7
+## Kalkan önden gelen mermiyi keser; sopa, ateş, arka ve yan açıktır.
+const SHIELD_BLOCK:= 0.22
+const THROW_GAP:= 7.0
+const SNIPER_AIM:= 1.55
+const SNIPER_GAP:= 4.6
+const SNIPER_RANGE:= 34.0
 
 
 const ACCEL:= 12.0
@@ -56,6 +66,26 @@ var _stuck_check:= 0.0
 var _stuck_from:= Vector3.ZERO
 var _relocations:= 0
 
+static var _melee_slots: Array[Node] = []
+static var _last_waiter_ms: int = -10000
+var _windup_time:= 0.0
+var _miss_recovery:= 0.0
+var _melee_wait_time:= 0.0
+var _slot_rejoin_cooldown:= 0.0
+var _slot_grant_ms: int = 0
+## Yılın kuralları (purge_years.gd). Yönetici yoksa ilk yılın ayarları geçerlidir.
+var _slot_limit:= 2
+var _windup:= 0.35
+var _aim_bonus:= 0.0
+var _reaction:= 1.0
+var _drops:= 1.0
+var _shoots:= false
+var _throw_left:= 0.0
+var _aim_left:= 0.0
+var _laser: MeshInstance3D
+var boss_index:= 0
+var _slot_last_seen_ms: int = 0
+
 func _enter_tree() -> void:
 
 	var visual:= get_node_or_null("Visual")
@@ -63,6 +93,13 @@ func _enter_tree() -> void:
 		return
 	var stats: Dictionary = KIND_STATS.get(kind, KIND_STATS["walker"])
 	visual.weapon = str(stats["weapon"])
+	visual.shield = kind == "shield"
+	var rules:= _rules()
+	if kind == "boss":
+		boss_index = get_tree().get_nodes_in_group("bosses").size()
+		if bool(rules.get("boss_gun", false)) and boss_index == 0:
+			_shoots = true
+			visual.weapon = "shotgun"
 	if faction == "defense":
 		visual.model = "random_defender"
 		visual.mask_style = -2
@@ -78,6 +115,13 @@ func _enter_tree() -> void:
 				visual.mask_style = 4
 			_:
 				visual.model = "random_raider"
+
+func _rules() -> Dictionary:
+	var director:= get_tree().get_first_node_in_group("director")
+	return director.plan if is_instance_valid(director) and "plan" in director else {}
+
+func _exit_tree() -> void:
+	_laser_off()
 
 func _ready() -> void:
 
@@ -97,9 +141,28 @@ func _ready() -> void:
 	walk_speed = float(stats["speed"]) * (1.0 + intensity * 0.2)
 	attack_damage = float(stats["damage"])
 	points = int(stats["points"])
+	var rules:= _rules()
+	if not rules.is_empty():
+		health *= float(rules["boss_hp"]) if kind == "boss" else float(rules["health"])
+		max_health = health
+		walk_speed *= float(rules["speed"])
+		attack_damage *= float(rules["damage"])
+		_slot_limit = int(rules["slots"])
+		_windup = float(rules["windup"])
+		_aim_bonus = float(rules["aim"])
+		_reaction = float(rules["reaction"])
+		_drops = float(rules["drops"])
+	if kind == "gunner":
+		_shoots = true
+	elif kind == "boss" and _shoots:
+		attack_damage *= 0.5
+	elif kind == "thrower":
+		shot_cooldown = randf_range(2.0, 4.0)
 	hearing_range = 11.0 + intensity * 16.0
 	if kind == "boss":
-		display_name = "KASAP" if faction == "attack" else "YÜZBAŞI DEMİR"
+		display_name = "YÜZBAŞI DEMİR" if faction != "attack" else str(rules.get("boss2" if boss_index > 0 else "boss", "KASAP"))
+		if faction != "attack" and boss_index > 0:
+			display_name = "ÜSTEĞMEN KAYA"
 		add_to_group("bosses")
 	var body_scale:= float(stats["scale"])
 	var visual:= get_node_or_null("Visual") as Node3D
@@ -113,7 +176,8 @@ func _ready() -> void:
 		collision.shape = capsule
 		collision.position.y = 0.9 * body_scale
 	strafe_sign = 1.0 if randf() < 0.5 else -1.0
-	shot_cooldown = randf_range(0.8, 2.0)
+	if kind != "thrower":
+		shot_cooldown = randf_range(0.8, 2.0)
 	_target_yaw = rotation.y
 
 	_los_timer = randf_range(0.0, LOS_INTERVAL)
@@ -150,6 +214,8 @@ func _physics_process(delta: float) -> void:
 	attack_cooldown = maxf(0.0, attack_cooldown - delta)
 	shot_cooldown = maxf(0.0, shot_cooldown - delta)
 	stun_time = maxf(0.0, stun_time - delta)
+	_miss_recovery = maxf(0.0, _miss_recovery - delta)
+	_slot_rejoin_cooldown = maxf(0.0, _slot_rejoin_cooldown - delta)
 	wander_timer -= delta
 	_los_timer -= delta
 	knock = knock.move_toward(Vector3.ZERO, 14.0 * delta)
@@ -163,13 +229,24 @@ func _physics_process(delta: float) -> void:
 	var shooting:= false
 	if pending_hit > 0.0:
 		pending_hit -= delta
-		if pending_hit <= 0.0 and not player_dead and distance <= (2.4 if kind == "boss" else 2.1):
-			target.take_damage(attack_damage, global_position)
-			_sfx_at("punch" if kind == "runner" else "hit", -4.0)
+		if pending_hit <= 0.0:
+			if not player_dead and distance <= (2.4 if kind == "boss" else 2.1):
+				target.take_damage(attack_damage, global_position)
+				_sfx_at("punch" if kind == "runner" else "hit", -4.0)
+			elif kind != "boss" and kind != "gunner" and not player_dead:
+				_miss_recovery = 0.6
+			if kind != "boss" and kind != "gunner" and _has_waiting_melee():
+				_release_melee_slot(0.8)
 	if stun_time > 0.0:
+		_windup_time = 0.0
+		_throw_left = 0.0
+		_aim_left = 0.0
+		_laser_off()
+		_release_melee_slot(0.0)
 		velocity.x = 0.0
 		velocity.z = 0.0
 	elif player_dead:
+		_laser_off()
 		_wander(delta)
 	else:
 		var detection_range:= base_detection_range
@@ -178,10 +255,16 @@ func _physics_process(delta: float) -> void:
 		var aware:= hunting or (distance <= detection_range and _has_line_of_sight()) or distance <= hearing_range
 		var waypoint:= _route_waypoint() if aware else Vector3.INF
 		if aware and waypoint != Vector3.INF:
+			_aim_left = 0.0
+			_laser_off()
 			_go_to(waypoint)
 		elif aware and distance > 0.01:
-			if kind == "gunner":
+			if _shoots:
 				shooting = _gunner_behaviour(delta, offset, distance)
+			elif kind == "thrower":
+				_thrower_behaviour(delta, offset, distance)
+			elif kind == "sniper":
+				shooting = _sniper_behaviour(delta, offset, distance)
 			else:
 				_melee_behaviour(delta, offset, distance)
 		else:
@@ -277,7 +360,12 @@ func _footsteps(delta: float, distance: float) -> void:
 			sfx.step_at(global_position, -15.0)
 
 func _check_stuck(delta: float, distance: float, player_dead: bool) -> void:
-	var should_close:= distance > (GUNNER_MAX + 1.5 if kind == "gunner" else 2.2)
+	var reach:= 2.2
+	if _shoots or kind == "thrower":
+		reach = GUNNER_MAX + 1.5
+	elif kind == "sniper":
+		reach = SNIPER_RANGE
+	var should_close:= distance > reach
 	if not hunting or player_dead or stun_time > 0.0 or not should_close:
 		_stuck_check = 0.0
 		_stuck_from = global_position
@@ -352,11 +440,68 @@ func _hunters_left() -> int:
 func _face(direction: Vector3) -> void:
 	_target_yaw = atan2( - direction.x, - direction.z)
 
+## Oyun saati (fizik karesi): ağır çekim ve takılmada sıra süresi bozulmaz.
+static func _now_ms() -> int:
+	return int(Engine.get_physics_frames() * 1000 / Engine.physics_ticks_per_second)
+
+static func _cleanup_melee_slots(now_ms: int) -> void:
+	for i in range(_melee_slots.size() - 1, -1, -1):
+		var e:= _melee_slots[i]
+		if not is_instance_valid(e) or e.is_queued_for_deletion() or bool(e.get("dead")) or float(e.get("stun_time")) > 0.0 or now_ms - int(e._slot_last_seen_ms) > 400:
+			_melee_slots.remove_at(i)
+
+## Sıra oyuncu başınadır: ekip oyununda her oyuncuya aynı anda en fazla iki kişi vurur.
+func _slots_on_target() -> int:
+	var n:= 0
+	for e in _melee_slots:
+		if is_instance_valid(e) and e.target == target:
+			n += 1
+	return n
+
+func _has_waiting_melee() -> bool:
+	return _now_ms() - _last_waiter_ms < 500
+
+func _release_melee_slot(cooldown: float) -> void:
+	var idx:= _melee_slots.find(self)
+	if idx != -1:
+		_melee_slots.remove_at(idx)
+	if cooldown > 0.0:
+		_slot_rejoin_cooldown = maxf(_slot_rejoin_cooldown, cooldown)
+
+func _acquire_or_hold_melee_slot(delta: float) -> bool:
+	var now_ms:= _now_ms()
+	_cleanup_melee_slots(now_ms)
+	if self in _melee_slots:
+		_slot_last_seen_ms = now_ms
+		if now_ms - _slot_grant_ms >= 2500 and _has_waiting_melee() and pending_hit <= 0.0 and _windup_time <= 0.0 and _miss_recovery <= 0.0:
+			_release_melee_slot(0.8)
+			return false
+		return true
+	_last_waiter_ms = now_ms
+	_melee_wait_time += delta
+	if _slot_rejoin_cooldown <= 0.0:
+		if _slots_on_target() < _slot_limit:
+			_melee_slots.append(self)
+			_slot_grant_ms = now_ms
+			_slot_last_seen_ms = now_ms
+			_melee_wait_time = 0.0
+			return true
+		elif _melee_wait_time >= 3.0:
+			for other in _melee_slots:
+				if is_instance_valid(other) and other.target == target and float(other.get("pending_hit")) <= 0.0 and other._windup_time <= 0.0 and other._miss_recovery <= 0.0:
+					other._release_melee_slot(0.8)
+					_melee_slots.append(self)
+					_slot_grant_ms = now_ms
+					_slot_last_seen_ms = now_ms
+					_melee_wait_time = 0.0
+					return true
+	return false
+
 func _melee_behaviour(delta: float, offset: Vector3, distance: float) -> void:
 	var direction:= offset / distance
 	_face(direction)
-	var speed:= walk_speed
 	if kind == "boss":
+		var speed:= walk_speed
 		charge_timer -= delta
 		if charging > 0.0:
 			charging -= delta
@@ -365,22 +510,83 @@ func _melee_behaviour(delta: float, offset: Vector3, distance: float) -> void:
 			charge_timer = randf_range(5.0, 8.0)
 			charging = 1.1
 			_sfx_at("horn", -10.0)
-	if distance > (1.7 if kind == "boss" else 1.45):
-		direction = _steer_around_obstacles(direction)
-		_face(direction)
-		velocity.x = direction.x * speed
-		velocity.z = direction.z * speed
-	else:
-		charging = 0.0
+		if distance > 1.7:
+			direction = _steer_around_obstacles(direction)
+			_face(direction)
+			velocity.x = direction.x * speed
+			velocity.z = direction.z * speed
+		else:
+			charging = 0.0
+			velocity.x = 0.0
+			velocity.z = 0.0
+			if attack_cooldown <= 0.0:
+				attack_cooldown = 1.6
+				pending_hit = 0.45
+				var visual:= _visual()
+				if visual != null and visual.has_method("trigger_swing"):
+					visual.trigger_swing()
+				_sfx_at("swing", -6.0)
+		return
+
+	if _miss_recovery > 0.0:
 		velocity.x = 0.0
 		velocity.z = 0.0
-		if attack_cooldown <= 0.0:
-			attack_cooldown = 1.6 if kind == "boss" else 1.25
-			pending_hit = 0.45 if kind == "boss" else 0.38
+		if _has_waiting_melee():
+			_release_melee_slot(0.8)
+		return
+
+	if _windup_time > 0.0:
+		_slot_last_seen_ms = _now_ms()
+		velocity.x = 0.0
+		velocity.z = 0.0
+		_windup_time -= delta
+		if _windup_time <= 0.0:
+			attack_cooldown = 1.25
+			pending_hit = 0.38
 			var visual:= _visual()
 			if visual != null and visual.has_method("trigger_swing"):
 				visual.trigger_swing()
 			_sfx_at("swing", -6.0)
+		return
+
+	if pending_hit > 0.0:
+		_slot_last_seen_ms = _now_ms()
+		velocity.x = 0.0
+		velocity.z = 0.0
+		return
+
+	# Uzaktaki sıra kapmaz; yaklaşınca sıraya girer.
+	if distance <= 5.0 and not _acquire_or_hold_melee_slot(delta):
+		strafe_timer -= delta
+		if strafe_timer <= 0.0:
+			strafe_timer = randf_range(1.2, 2.6)
+			strafe_sign = - strafe_sign
+		var side:= Vector3( - direction.z, 0.0, direction.x) * strafe_sign
+		var move:= Vector3.ZERO
+		var wait_speed:= walk_speed
+		if distance > 4.0:
+			move = _steer_around_obstacles((direction * 0.85 + side * 0.35).normalized())
+		elif distance < 3.0:
+			move = _steer_around_obstacles(( - direction * 0.75 + side * 0.65).normalized())
+			wait_speed = walk_speed * 0.85
+		else:
+			var radial:= (distance - 3.5) * 0.5
+			move = _steer_around_obstacles((direction * radial + side).normalized())
+			wait_speed = walk_speed * 0.7
+		velocity.x = move.x * wait_speed
+		velocity.z = move.z * wait_speed
+		return
+
+	if distance > 1.45:
+		direction = _steer_around_obstacles(direction)
+		_face(direction)
+		velocity.x = direction.x * walk_speed
+		velocity.z = direction.z * walk_speed
+	else:
+		velocity.x = 0.0
+		velocity.z = 0.0
+		if attack_cooldown <= 0.0:
+			_windup_time = _windup
 
 
 func _gunner_behaviour(delta: float, offset: Vector3, distance: float) -> bool:
@@ -416,7 +622,7 @@ func _gunner_behaviour(delta: float, offset: Vector3, distance: float) -> bool:
 	velocity.x = move.x * walk_speed
 	velocity.z = move.z * walk_speed
 	if sees and distance <= GUNNER_MAX + 4.0 and shot_cooldown <= 0.0:
-		shot_cooldown = SHOT_COOLDOWN + randf_range(-0.3, 0.5)
+		shot_cooldown = (SHOT_COOLDOWN * (0.62 if kind == "boss" else 1.0) + randf_range(-0.3, 0.5)) * _reaction
 		_fire_at_target(distance)
 		_mag -= 1
 		if _mag <= 0:
@@ -426,6 +632,115 @@ func _gunner_behaviour(delta: float, offset: Vector3, distance: float) -> bool:
 			_sfx_at("reload", -9.0)
 		return true
 	return distance <= GUNNER_MAX and sees
+
+## Molotofçu: 7-15 m uzakta gezinir, gördüğü yere şişe atar. Düşeceği yer yerde kızarır.
+func _thrower_behaviour(delta: float, offset: Vector3, distance: float) -> void:
+	var direction:= offset / distance
+	_face(direction)
+	if _throw_left > 0.0:
+		velocity.x = 0.0
+		velocity.z = 0.0
+		_throw_left -= delta
+		if _throw_left <= 0.0:
+			_throw_bottle()
+		return
+	strafe_timer -= delta
+	if strafe_timer <= 0.0:
+		strafe_timer = randf_range(1.2, 2.6)
+		strafe_sign = - strafe_sign
+	var side:= Vector3( - direction.z, 0.0, direction.x) * strafe_sign
+	var sees:= _has_line_of_sight()
+	var move:= side * 0.5
+	if distance > 14.0 or not sees:
+		move = _steer_around_obstacles(direction)
+	elif distance < 7.0:
+		move = ( - direction * 0.85 + side * 0.4).normalized()
+	velocity.x = move.x * walk_speed
+	velocity.z = move.z * walk_speed
+	if sees and distance <= 16.0 and distance >= 4.0 and shot_cooldown <= 0.0:
+		shot_cooldown = (THROW_GAP + randf_range(-1.0, 1.5)) * _reaction
+		_throw_left = 0.5
+		var visual:= _visual()
+		if visual != null and visual.has_method("trigger_swing"):
+			visual.trigger_swing()
+
+func _throw_bottle() -> void:
+	var scene:= get_tree().current_scene
+	if scene == null or not is_instance_valid(target):
+		return
+	var bottle:= BOTTLE.instantiate()
+	scene.add_child(bottle)
+	bottle.global_position = global_position + Vector3.UP * 1.7 - global_transform.basis.z * 0.5
+	var miss:= Vector3(randf_range(-1.1, 1.1), 0.0, randf_range(-1.1, 1.1))
+	bottle.lob_at(Vector3(target.global_position.x, 0.2, target.global_position.z) + miss, attack_damage)
+	_sfx_at("swing", -5.0)
+
+## Keskin nişancı: durur, kızıl ışığı tutar, sonra tek ve ağır atış yapar. Siper ya da koşmak kurtarır.
+func _sniper_behaviour(delta: float, offset: Vector3, distance: float) -> bool:
+	var direction:= offset / distance
+	_face(direction)
+	var sees:= _has_line_of_sight()
+	if not sees or distance > SNIPER_RANGE:
+		if _aim_left > 0.0:
+			_aim_left = 0.0
+			shot_cooldown = maxf(shot_cooldown, 0.9)
+		_laser_off()
+		var move:= _steer_around_obstacles(direction)
+		velocity.x = move.x * walk_speed
+		velocity.z = move.z * walk_speed
+		return false
+	velocity.x = 0.0
+	velocity.z = 0.0
+	if distance < 9.0 and _aim_left <= 0.0:
+		velocity.x = - direction.x * walk_speed
+		velocity.z = - direction.z * walk_speed
+	if _aim_left > 0.0:
+		_aim_left -= delta
+		laser_to(target.global_position + Vector3.UP * 1.1, _aim_left < 0.35)
+		if _aim_left <= 0.0:
+			_laser_off()
+			shot_cooldown = (SNIPER_GAP + randf_range(-0.5, 0.9)) * _reaction
+			_fire_at_target(distance)
+			return true
+	elif shot_cooldown <= 0.0:
+		_aim_left = SNIPER_AIM * maxf(0.75, _reaction)
+		_sfx_at("reload", -6.0)
+	return true
+
+static var _laser_mesh: BoxMesh
+
+func laser_to(point: Vector3, hot: bool) -> void:
+	var scene:= get_tree().current_scene
+	if scene == null:
+		return
+	if _laser_mesh == null:
+		_laser_mesh = BoxMesh.new()
+		_laser_mesh.size = Vector3(0.018, 0.018, 1.0)
+		var red:= StandardMaterial3D.new()
+		red.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		red.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		red.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		red.albedo_color = Color(1.0, 0.08, 0.05, 0.75)
+		_laser_mesh.material = red
+	if not is_instance_valid(_laser):
+		_laser = MeshInstance3D.new()
+		_laser.mesh = _laser_mesh
+		_laser.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		scene.add_child(_laser)
+	var muzzle:= global_position + Vector3.UP * 1.38 - global_transform.basis.z * 0.55
+	var length:= muzzle.distance_to(point)
+	if length < 0.2:
+		return
+	_laser.scale = Vector3.ONE
+	_laser.look_at_from_position((muzzle + point) * 0.5, point, Vector3.UP)
+	var thick:= 2.6 if hot else 1.0
+	_laser.scale = Vector3(thick, thick, length)
+	_laser.visible = not hot or Engine.get_physics_frames() % 6 < 4
+
+func _laser_off() -> void:
+	if is_instance_valid(_laser):
+		_laser.queue_free()
+	_laser = null
 
 func _fire_at_target(distance: float) -> void:
 	var visual:= _visual()
@@ -439,7 +754,9 @@ func _fire_at_target(distance: float) -> void:
 	var player_speed:= 0.0
 	if target is CharacterBody3D:
 		player_speed = Vector2((target as CharacterBody3D).velocity.x, (target as CharacterBody3D).velocity.z).length()
-	var hit_chance:= clampf(0.78 - distance * 0.03 - player_speed * 0.05, 0.18, 0.75)
+	var hit_chance:= clampf(0.78 - distance * 0.03 - player_speed * 0.05 + _aim_bonus, 0.18, 0.75 + _aim_bonus)
+	if kind == "sniper":
+		hit_chance = 0.32 if player_speed > 3.4 else 0.88
 	var hit:= randf() < hit_chance
 	var end_point:= aim
 	if not hit:
@@ -450,7 +767,7 @@ func _fire_at_target(distance: float) -> void:
 		end_point = obstruction.position
 		hit = false
 	_tracer(muzzle, end_point)
-	_sfx_at("pistol", -2.0)
+	_sfx_at("shotgun" if kind == "sniper" else "pistol", -2.0)
 	if hit:
 		if victim == target:
 			victim.take_damage(attack_damage, global_position)
@@ -576,11 +893,24 @@ func _wander(_delta: float) -> void:
 	if wander_direction.length() > 0.1:
 		_target_yaw = atan2( - wander_direction.x, - wander_direction.z)
 
-func take_damage(amount: float, personal:= false) -> void:
+## Kalkanlı önden vurulursa hasarın çoğu kalkanda kalır. "from" verilmezse (sopa, ateş) kalkan sayılmaz.
+func _guards_against(from: Vector3) -> bool:
+	if kind != "shield" or stun_time > 0.0 or not from.is_finite():
+		return false
+	var to:= from - global_position
+	to.y = 0.0
+	return to.length() > 0.01 and ( - global_transform.basis.z).dot(to.normalized()) > 0.4
+
+func take_damage(amount: float, personal:= false, from:= Vector3.INF) -> void:
 	if NetworkManager.in_match and not NetworkManager.is_host:
 		return
 	if dead:
 		return
+	if _guards_against(from):
+		amount *= SHIELD_BLOCK
+		if _clang_frame != Engine.get_physics_frames():
+			_clang_frame = Engine.get_physics_frames()
+			_sfx_at("clang", -3.0)
 	health -= amount
 	hunting = hunting or amount > 0.0
 	if amount >= 3.0:
@@ -594,10 +924,18 @@ func take_damage(amount: float, personal:= false) -> void:
 	if health <= 0.0:
 		_die(personal)
 
+var _clang_frame:= -1
+
 func stun(duration: float) -> void:
 	stun_time = maxf(stun_time, duration * (0.4 if kind == "boss" else 1.0))
 
 func knockback(from_position: Vector3, force: float) -> void:
+	# Sopa darbesi kalkanı indirir: kısa süre önü de açık kalır.
+	if kind == "shield" and force >= 4.0:
+		stun(1.1)
+		var guard:= _visual()
+		if guard != null and guard.has_method("drop_guard"):
+			guard.drop_guard(1.1)
 	var away:= global_position - from_position
 	away.y = 0.0
 	if away.length() > 0.01:
@@ -634,6 +972,9 @@ func _die(personal: bool) -> void:
 	if dead:
 		return
 	dead = true
+	_windup_time = 0.0
+	_laser_off()
+	_release_melee_slot(0.0)
 	_planar = Vector2.ZERO
 	knock = Vector3.ZERO
 	remove_from_group("enemies")
@@ -647,7 +988,7 @@ func _die(personal: bool) -> void:
 		if personal:
 			director.register_kill(points)
 		if kind == "boss" and director.has_method("on_boss_down"):
-			director.on_boss_down()
+			director.on_boss_down(display_name)
 	_drop_loot()
 
 	var visual:= _visual()
@@ -667,10 +1008,11 @@ func _drop_loot() -> void:
 		player.add_ammo(8)
 		player.add_first_aid(1)
 		return
-	var roll:= randf()
-	var bonus:= 0.12 if kind == "brute" else (0.18 if kind == "gunner" else 0.0)
+	# Kıtlık yıllarında düşmanın üstünden daha az şey çıkar.
+	var roll:= randf() / maxf(0.1, _drops)
+	var bonus:= 0.12 if kind in ["brute", "shield"] else (0.18 if kind in ["gunner", "sniper", "thrower"] else 0.0)
 	if roll < 0.24 + bonus:
-		player.add_ammo(4 if kind == "brute" else 2)
+		player.add_ammo(4 if kind in ["brute", "shield"] else 2)
 	elif roll < 0.33 + bonus:
 		player.add_first_aid(1)
 	elif roll < 0.4 + bonus:

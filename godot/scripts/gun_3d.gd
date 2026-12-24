@@ -55,7 +55,7 @@ func fire_from(shooter: CharacterBody3D, origin: Vector3, aim: Basis, focused: b
 			if not sounded:
 				Sfx.play_at("hit", hit.position, -4.0, 28.0)
 				sounded = true
-			hit.collider.take_damage(damage_per_pellet, true)
+			hit.collider.take_damage(damage_per_pellet, true, shooter.global_position)
 			if hit.collider.has_method("knockback"):
 				hit.collider.knockback(shooter.global_position, 2.5)
 	_muzzle_flash()

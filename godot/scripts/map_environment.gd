@@ -5,6 +5,9 @@ extends Node3D
 ## noktası, sınırlar) game_director.gd ve doğrulama betiğiyle aynıdır.
 
 const HARBOR := preload("res://scripts/harbor.gd")
+const YEARS := preload("res://scripts/purge_years.gd")
+const WEATHER := preload("res://scripts/night_weather.gd")
+var plan := {}
 var is_harbor := false
 const LOOT_SCENE := preload("res://scenes/interactables/LootContainer3D.tscn")
 const DIRECTOR_SCRIPT := preload("res://scripts/game_director.gd")
@@ -39,7 +42,8 @@ var _time := 0.0
 func _ready() -> void:
 	add_to_group("karakol_map")
 	_make_materials()
-	is_harbor = NetworkManager.chapter == 2
+	plan = YEARS.plan(NetworkManager.chapter)
+	is_harbor = bool(plan.harbor)
 	if is_harbor:
 		HARBOR.new().build(self)
 	else:
@@ -47,8 +51,16 @@ func _ready() -> void:
 		_build_karakol()
 		_build_loot_containers()
 		_build_boundary()
+	_build_tasks()
 	_apply_mobile_visibility_ranges()
 	call_deferred("_place_player")
+	var weather := WEATHER.new()
+	weather.name = "NightWeather"
+	weather.kind = str(plan.weather)
+	weather.dark = bool(plan.blackout)
+	add_child(weather)
+	if plan.blackout:
+		set_power(false)
 	_start_director()
 
 func _process(delta: float) -> void:
@@ -87,7 +99,7 @@ func _make_materials() -> void:
 	warm_glow = _glow(Color(1.0, 0.42, 0.08), 3.0)
 	head_glow = _glow(Color(1.0, 0.95, 0.82), 2.6)
 	tail_glow = _glow(Color(0.9, 0.05, 0.05), 2.0)
-	lamp_glow = _glow(Color(1.0, 0.78, 0.5), 3.4)
+	lamp_glow = _lit(_glow(Color(1.0, 0.78, 0.5), 3.4))
 	neon_red = _glow(Color(1.0, 0.1, 0.22), 2.2)
 	police_blue = _glow(Color(0.15, 0.35, 1.0), 3.0)
 	police_red = _glow(Color(1.0, 0.08, 0.08), 3.0)
@@ -885,6 +897,110 @@ var _searchlights: Array = []
 var _alarm := false
 var _alarm_k := 0.0
 
+## Şehir elektriği: projektörler, direkler ve pencereler birlikte söner ya da yanar.
+var powered := true
+var _power_lights: Array[Light3D] = []
+var _power_glow: Array = []
+
+func set_power(on: bool) -> void:
+	powered = on
+	for light in _power_lights:
+		if is_instance_valid(light):
+			light.visible = on
+	for s in _searchlights:
+		(s["spot"] as Light3D).visible = on
+	for row in _power_glow:
+		(row[0] as StandardMaterial3D).emission_energy_multiplier = float(row[1]) if on else 0.03
+		(row[0] as StandardMaterial3D).albedo_color = row[2] if on else (row[2] as Color).darkened(0.8)
+	for piece in ["Building_Medium_2_001", "Building_Large_2", "Building_Small_1"]:
+		var m := CityKit.mesh(piece)
+		if m == null:
+			continue
+		for s in range(m.get_surface_count()):
+			var mat := m.surface_get_material(s) as StandardMaterial3D
+			if mat != null and mat.albedo_texture != null and mat.albedo_texture.resource_path.contains("lit_interior"):
+				mat.emission_energy_multiplier = 0.7 if on else 0.04
+	if is_instance_valid(_generator_lamp):
+		_generator_lamp.light_color = Color(0.35, 1.0, 0.5) if on else Color(1.0, 0.25, 0.12)
+	if on:
+		Sfx.play("objective", -10.0)
+
+func _lit(material: StandardMaterial3D) -> StandardMaterial3D:
+	_power_glow.append([material, material.emission_energy_multiplier, material.albedo_color])
+	return material
+
+var _generator_lamp: OmniLight3D
+var _wounded: Node3D
+
+## Yılın görev noktaları: jeneratör ve yaralı nöbetçi (yerleri game_director.gd TASKS ile aynı).
+func _build_tasks() -> void:
+	if is_harbor:
+		return
+	var kinds: Array = plan.tasks.values()
+	if "generator" in kinds:
+		var root := StaticBody3D.new()
+		root.name = "Generator"
+		root.position = Vector3(0, 0, -18.0)
+		_props().add_child(root)
+		var paint := _mat(Color("#8a5a1d"), 0.5, 0.35)
+		_add_box_mesh(root, Vector3(0, 0.95, 0), Vector3(2.7, 1.45, 1.3), paint, true)
+		_add_box_mesh(root, Vector3(0, 0.14, 0), Vector3(3.0, 0.24, 1.5), metal, false)
+		_add_box_mesh(root, Vector3(0, 1.72, 0), Vector3(2.8, 0.09, 1.4), metal, false)
+		for i in range(7):
+			_add_box_mesh(root, Vector3(-1.05 + i * 0.17, 0.95, 0.67), Vector3(0.09, 0.95, 0.03), rubber, false)
+		_add_box_mesh(root, Vector3(0.75, 1.1, 0.68), Vector3(0.8, 0.6, 0.05), glass, false)
+		_add_box_mesh(root, Vector3(0.95, 2.1, -0.3), Vector3(0.16, 0.8, 0.16), metal, false)
+		_generator_lamp = OmniLight3D.new()
+		_generator_lamp.position = Vector3(0.75, 1.3, 1.1)
+		_generator_lamp.omni_range = 5.0
+		_generator_lamp.light_energy = 1.6
+		_generator_lamp.light_color = Color(0.35, 1.0, 0.5)
+		root.add_child(_generator_lamp)
+		var label := Label3D.new()
+		label.text = "JENERATÖR"
+		label.font_size = 48
+		label.pixel_size = 0.006
+		label.position = Vector3(0, 2.0, 0.75)
+		root.add_child(label)
+	if "wounded" in kinds:
+		_wounded = Node3D.new()
+		_wounded.name = "WoundedGuard"
+		_wounded.position = Vector3(14, 0, 5.8)
+		_props().add_child(_wounded)
+		var body := Node3D.new()
+		body.set_script(preload("res://scripts/human_model.gd"))
+		body.set("model", "defender_f")
+		body.set("mask_style", -2)
+		_wounded.add_child(body)
+		body.rotation.x = -1.35
+		body.position = Vector3(0, 0.18, 0.6)
+		var tag := Label3D.new()
+		tag.text = "ONBAŞI EFE • YARALI"
+		tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		tag.font_size = 26
+		tag.pixel_size = 0.004
+		tag.outline_size = 6
+		tag.modulate = Color("#ff8a5c")
+		tag.position = Vector3(0, 1.0, 0)
+		_wounded.add_child(tag)
+
+## Yaralı kalkar. Tek kişilik oyunda timin yeni askeri olur.
+func rescue_wounded(joins: bool) -> void:
+	if not is_instance_valid(_wounded):
+		return
+	var pos := _wounded.global_position
+	_wounded.queue_free()
+	_wounded = null
+	if not joins:
+		return
+	var ally := CharacterBody3D.new()
+	ally.set_script(ALLY_SCRIPT)
+	ally.set("slot", 3)
+	ally.set("side", str(NetworkManager.player_side))
+	ally.set("callsign", "ONBAŞI EFE")
+	ally.position = pos + Vector3.UP * 0.1
+	get_parent().add_child(ally)
+
 func set_alarm(on: bool) -> void:
 	_alarm = on
 ## Siper alınabilecek engellerin merkezleri (düşman nişancılar şarjör doldururken kullanır).
@@ -1134,7 +1250,7 @@ func _tower(pos: Vector3, searchlight: bool, phase: float) -> void:
 	_add_box_mesh(root, Vector3(0, 6.7, -1.6), Vector3(3.3, 1.1, 0.12), metal, false)
 	_add_box_mesh(root, Vector3(1.6, 6.7, 0), Vector3(0.12, 1.1, 3.3), metal, false)
 	_add_box_mesh(root, Vector3(-1.6, 6.7, 0), Vector3(0.12, 1.1, 3.3), metal, false)
-	_add_box_mesh(root, Vector3(0, 7.7, 0), Vector3(3.0, 0.9, 3.0), _glow(Color(1.0, 0.8, 0.5), 0.9), false)
+	_add_box_mesh(root, Vector3(0, 7.7, 0), Vector3(3.0, 0.9, 3.0), _lit(_glow(Color(1.0, 0.8, 0.5), 0.9)), false)
 	_add_box_mesh(root, Vector3(0, 8.3, 0), Vector3(3.8, 0.25, 3.8), metal, false)
 	for i in range(9):
 		_batch("rung", Vector3(0.5, 0.06, 0.06), metal, Transform3D(Basis(), pos + Vector3(1.45, 0.4 + i * 0.65, 1.45)))
@@ -1143,7 +1259,7 @@ func _tower(pos: Vector3, searchlight: bool, phase: float) -> void:
 	var pivot := Node3D.new()
 	pivot.position = Vector3(0, 8.7, 0)
 	root.add_child(pivot)
-	_add_box_mesh(pivot, Vector3(0, 0, 0.3), Vector3(0.6, 0.45, 0.7), _glow(Color(0.95, 0.97, 1.0), 4.0), false)
+	_add_box_mesh(pivot, Vector3(0, 0, 0.3), Vector3(0.6, 0.45, 0.7), _lit(_glow(Color(0.95, 0.97, 1.0), 4.0)), false)
 	var spot := SpotLight3D.new()
 	spot.light_color = Color(0.9, 0.94, 1.0)
 	spot.light_energy = 7.0
@@ -1190,7 +1306,7 @@ func _command_post(pos: Vector3) -> void:
 	_add_box_mesh(root, Vector3(0, 3.4, 3.4), Vector3(2.8, 1.2, 0.4), wall, true)
 	_add_box_mesh(root, Vector3(0, 4.15, 0), Vector3(12.4, 0.3, 7.4), concrete, true)
 	for x in [-4.0, 3.8]:
-		_add_box_mesh(root, Vector3(x, 2.4, 3.62), Vector3(1.6, 0.9, 0.04), _glow(Color(0.55, 0.85, 1.0), 1.0), false)
+		_add_box_mesh(root, Vector3(x, 2.4, 3.62), Vector3(1.6, 0.9, 0.04), _lit(_glow(Color(0.55, 0.85, 1.0), 1.0)), false)
 	_add_box_mesh(root, Vector3(0, 2.95, 3.64), Vector3(2.6, 0.06, 0.06), _glow(Color(0.2, 1.0, 0.4), 2.0), false)
 	var label := Label3D.new()
 	label.text = "KOMUTA"
@@ -1209,6 +1325,7 @@ func _command_post(pos: Vector3) -> void:
 	lamp.light_energy = 1.0
 	lamp.omni_range = 7.0
 	root.add_child(lamp)
+	_power_lights.append(lamp)
 	# Anten direği ve uydu çanağı.
 	_cylinder(root, Vector3(4.6, 6.6, -2.4), 0.06, 5.0, metal, false)
 	var dish := _cylinder(root, Vector3(-4.0, 4.8, -2.2), 0.7, 0.12, _mat(Color(0.8, 0.8, 0.78), 0.4, 0.3), false)
@@ -1223,7 +1340,7 @@ func _barracks(pos: Vector3) -> void:
 	_add_box_mesh(root, Vector3(0, 1.8, 0), Vector3(12, 3.6, 6.4), wall, true)
 	_add_box_mesh(root, Vector3(0, 3.75, 0), Vector3(12.6, 0.3, 7.0), metal, false)
 	for i in range(5):
-		_add_box_mesh(root, Vector3(-4.8 + i * 2.4, 2.1, 3.22), Vector3(1.1, 0.8, 0.04), _glow(Color(1.0, 0.75, 0.42), 0.9), false)
+		_add_box_mesh(root, Vector3(-4.8 + i * 2.4, 2.1, 3.22), Vector3(1.1, 0.8, 0.04), _lit(_glow(Color(1.0, 0.75, 0.42), 0.9)), false)
 	_add_box_mesh(root, Vector3(-1.2, 1.1, 3.22), Vector3(1.2, 2.2, 0.05), _mat(Color(0.15, 0.13, 0.1), 0.8), false)
 	var label := Label3D.new()
 	label.text = "KOĞUŞ"
@@ -1297,6 +1414,7 @@ func _flood_pole(pos: Vector3, rot: Vector3) -> void:
 	light.spot_angle = 48.0
 	light.spot_attenuation = 1.2
 	root.add_child(light)
+	_power_lights.append(light)
 
 func _flag_pole(pos: Vector3) -> void:
 	_cylinder(_props(), pos + Vector3(0, 4.5, 0), 0.06, 9.0, metal, true)

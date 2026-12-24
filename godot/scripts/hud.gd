@@ -3,6 +3,7 @@ extends CanvasLayer
 
 const TOUCH_BUTTON:= preload("res://scripts/touch_button.gd")
 const SEARCH_RANGE:= 2.8
+const YEARS:= preload("res://scripts/purge_years.gd")
 
 var player: Node
 var message_label: Label
@@ -53,7 +54,7 @@ func _ready() -> void:
 	broadcast_label.modulate.a = 0.85
 
 
-	broadcast_label.text = ("EKİP %02d  •  " % (NetworkManager.roster.find(multiplayer.get_unique_id())+1) if NetworkManager.in_match else "ARINMA AKTİF  •  ") + ("LİMAN" if NetworkManager.chapter == 2 else "KARAKOL")
+	broadcast_label.text = ("EKİP %02d  •  " % (NetworkManager.roster.find(multiplayer.get_unique_id())+1) if NetworkManager.in_match else "ARINMA AKTİF  •  ") + YEARS.date_of(NetworkManager.chapter) + "  •  " + YEARS.map_name(NetworkManager.chapter)
 	broadcast_label.add_theme_color_override("font_color", Color("#ff6a5f"))
 	message_label = _label(_root, "", 17, Color(1.0, 0.94, 0.84))
 	message_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

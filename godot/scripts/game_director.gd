@@ -14,15 +14,26 @@ const RECORD_PATH:= "user://records.cfg"
 const MENU_SCENE:= "res://scenes/ui/MainMenu3D.tscn"
 
 const Harbor := preload("res://scripts/harbor.gd")
+const Years := preload("res://scripts/purge_years.gd")
+## Oynanan yılın bütün kuralları (purge_years.gd). Bölüm = bir yılın 20 Temmuz gecesi.
+var plan := Years.plan(1)
 var harbor := false
+## Karakol'da dalga öncesi görevler: hangi dalgadan önce bitirildiyse o bit açılır.
+var task_mask := 0
+var _mask_seen := 0
+var rushes := 0
+var _warned := {}
+var _next_button: Button
+const TASKS := {
+	"generator": {"pos": Vector3(0, 0, -15.6), "seconds": 7.0, "text": "Jeneratörü çalıştır", "phase": "JENERATÖRÜ ÇALIŞTIR"},
+	"wounded": {"pos": Vector3(14, 0, 5.8), "seconds": 6.0, "text": "Yaralı nöbetçiye yardım et", "phase": "YARALI NÖBETÇİYE ULAŞ"},
+}
 var _team_round := false
-var chapter_title := "1. YIL   /   KARAKOL OPERASYONU"
+var chapter_title := ""
 var relay_charge := 0.0
 var _relay_beacon: Node3D
 var _in_zone := false
 var _relay_index := -1
-const WAVE_COUNTS:= [5, 7, 9]
-const WAVE_GUNNERS:= [0, 2, 3]
 const INTRO_LENGTH:= 11.0
 
 const BROADCAST_LENGTH:= 9.0
@@ -30,12 +41,10 @@ const BROADCAST_LENGTH:= 9.0
 
 const ACILIS_ANONSU_PATH:= "res://assets/audio/acilis_anonsu.wav"
 const BROADCAST_TEXT:= "BU BİR TATBİKAT DEĞİLDİR.\n\nYıllık Arınma Gecesi birazdan başlıyor.\nSiren çaldığı andan şafağa kadar hiçbir kural geçerli değildir.\nPolis, itfaiye ve ambulans hizmetleri gece boyunca askıya alınmıştır.\n\nKapılarınızı kilitleyin. Sevdiklerinizi koruyun.\nTanrı hepimizi korusun."
-const WAVE_BREAK:= 7.0
 var extract_pos := Vector3(-12.0, 0.0, -7.5)
 const BUILD_SYSTEM:= preload("res://scripts/build_system.gd")
 const EXTRACT_RADIUS:= 4.0
 const EXTRACT_HOLD:= 25.0
-const FINAL_RUSH:= 6
 enum Stage{CACHES, WAVES, EXTRACT, DONE}
 
 var time_left:= NIGHT_LENGTH
@@ -113,10 +122,12 @@ func _ready() -> void:
 	var manager:= get_node_or_null("/root/NetworkManager")
 	if is_instance_valid(manager):
 		player_side = str(manager.player_side)
-	harbor = NetworkManager.chapter == 2
+	plan = Years.plan(NetworkManager.chapter)
+	harbor = bool(plan.harbor)
+	hold_left = float(plan.hold)
+	chapter_title = "%s   •   %s" % [plan.date, plan.name]
 	_team_round = NetworkManager.in_match
 	if harbor:
-		chapter_title = "2. YIL   /   SON FERİBOT"
 		extract_pos = Harbor.BERTH
 	_build_ui()
 	if _defense() and not NetworkManager.in_match:
@@ -134,7 +145,7 @@ func _ready() -> void:
 		call_deferred("_start_intro")
 	var intro:= chapter_title + "\n" + ("Karakolun erzak ve cephanesini topla, saldırı dalgalarını püskürt, komuta noktasını şafağa kadar tut." if _defense() else "Kapıdan gir, karakolun cephane ve erzağını ele geçir, karşı saldırıyı kır, komuta noktasını tut.")
 	if harbor:
-		intro = chapter_title + "\nİkmali topla, iki panoya güç ver ve feribotu koru."
+		intro = chapter_title + "\nİkmali topla, %s panoya güç ver ve feribotu koru." % _count_word(plan.waves.size())
 	var mobile_input:= get_node_or_null("/root/MobileInputManager")
 	if is_instance_valid(mobile_input) and mobile_input.has_method("has_gamepad") and mobile_input.has_gamepad():
 		intro += "\nKOL: Sol çubuk yürü (L3 koş) • Sağ çubuk bak • X/LT vur • RT ateş • B doldur • RB molotof • A ara • ▼ ilk yardım • ▲ fener • Y çanta • START durdur"
@@ -327,9 +338,11 @@ func _end_broadcast() -> void:
 		_sfx("horn", -6.0)
 	_show_phase("RESET NIGHT\n" + chapter_title, 5.0)
 	if harbor:
-		say("DENİZ (kaptan)", "Liman karanlık. Üç sandığı bul. Panolara güç gelene kadar feribot kalkamaz.", 5.0)
+		say("DENİZ (kaptan)", "Üç sandığı bul. Panolara güç gelene kadar feribot kalkamaz.", 4.5)
+		say("DENİZ (kaptan)", str(plan.news), 5.5)
 		return
-	say("SELİM (telsiz)" if _defense() else "REİS (telsiz)", "Siren çaldı! Karakolda üç ikmal sandığı var: cephanelik, koğuş ve kamyon. Kasap'ın çetesi kapıya dayanmadan topla!" if _defense() else "Karakolun kapısı açık kaldı. İçerideki üç ikmal sandığını al, nöbetçileri dağıt.", 6.0)
+	say("SELİM (telsiz)" if _defense() else "REİS (telsiz)", "Siren çaldı! Karakolda üç ikmal sandığı var: cephanelik, koğuş ve kamyon. Çete kapıya dayanmadan topla!" if _defense() else "Karakolun kapısı açık kaldı. İçerideki üç ikmal sandığını al, nöbetçileri dağıt.", 6.0)
+	say("SELİM (telsiz)" if _defense() else "REİS (telsiz)", str(plan.news), 5.5)
 
 func skip_intro() -> void:
 	if not intro_active:
@@ -402,10 +415,17 @@ func hit_marker(kill: bool) -> void:
 	_marker_timer = 0.18 if not kill else 0.35
 	_marker_kill = kill
 
-func on_boss_down() -> void:
-	boss_down = true
+func _count_word(n: int) -> String:
+	return ["", "bir", "iki", "üç", "dört", "beş"][clampi(n, 0, 5)]
+
+func on_boss_down(who := "LİDER") -> void:
 	score += 1000
-	_show_phase("KASAP DÜŞTÜ!" if _defense() else "YÜZBAŞI DÜŞTÜ!", 3.0)
+	_show_phase("%s DÜŞTÜ!" % who, 3.0)
+	for other in get_tree().get_nodes_in_group("bosses"):
+		if is_instance_valid(other) and not bool(other.get("dead")):
+			say("SELİM (telsiz)" if _defense() else "REİS (telsiz)", "Biri düştü, öteki hâlâ ayakta! Onu da indir!", 4.0)
+			return
+	boss_down = true
 	say("SELİM (telsiz)" if _defense() else "REİS (telsiz)", "Lideri indirdin! Kalanları temizle, sonra kontrol noktasına koş!" if _defense() else "Komutanları düştü! Kalanları dağıt, kontrol noktasını al!", 5.0)
 
 func _story_process(delta: float) -> void:
@@ -488,7 +508,7 @@ func get_intensity() -> float:
 		Stage.CACHES:
 			return 0.08 * caches_found
 		Stage.WAVES:
-			return 0.3 + 0.18 * wave
+			return minf(0.86, 0.3 + 0.54 * float(wave) / maxf(1.0, float(plan.waves.size())))
 		_:
 			return 0.9
 
@@ -508,9 +528,11 @@ func get_objective_position() -> Vector3:
 			if best == Vector3.INF or (player != null and player.global_position.distance_to(pos) < player.global_position.distance_to(best)):
 				best = pos
 		return best
+	if not harbor and stage == Stage.WAVES and not wave_active and _task_now() != "":
+		return TASKS[_task_now()]["pos"]
 	if harbor and stage == Stage.WAVES:
 		if not wave_active:
-			return Harbor.RELAYS[clampi(wave,0,1)]
+			return Harbor.RELAYS[clampi(wave,0,Harbor.RELAYS.size()-1)]
 		var target := Vector3.INF
 		var best := INF
 		for body in get_tree().get_nodes_in_group("enemies"):
@@ -587,7 +609,8 @@ func _render_status(delta: float) -> void:
 		_phase_timer -= delta
 		_phase_label.modulate.a = clampf(_phase_timer, 0.0, 1.0)
 	if _fog_env != null:
-		_fog_env.fog_light_color = Color(0.13, 0.15, 0.2).lerp(Color(0.26, 0.07, 0.08), get_intensity())
+		var haze := Color(0.24, 0.26, 0.3) if plan.weather == "fog" else Color(0.13, 0.15, 0.2)
+		_fog_env.fog_light_color = haze.lerp(Color(0.26, 0.07, 0.08), get_intensity() * (0.45 if plan.weather == "fog" else 1.0))
 
 
 func _outpost_tick(delta: float) -> void:
@@ -599,7 +622,7 @@ func _outpost_tick(delta: float) -> void:
 				if caches_found == 1:
 					say("SELİM (telsiz)" if _defense() else "REİS (telsiz)", "Güzel, birini buldun! İki tane daha var. Maskelilere dikkat et." if _defense() else "Bir sandık bizde. Devam et.", 4.5)
 				elif caches_found == 2:
-					say("SELİM (telsiz)" if _defense() else "REİS (telsiz)", "Son sandık kaldı. Kasap'ın adamları sokağın başına geldi, acele et!" if _defense() else "Son sandığı al, milisler toparlanıyor.", 4.5)
+					say("SELİM (telsiz)" if _defense() else "REİS (telsiz)", "Son sandık kaldı. Öncüleri sokağın başına geldi, acele et!" if _defense() else "Son sandığı al, milisler toparlanıyor.", 4.5)
 			if caches_found >= SUPPLY_CACHE_GOAL:
 				score += SUPPLY_CACHE_REWARD
 				stage = Stage.WAVES
@@ -611,27 +634,31 @@ func _outpost_tick(delta: float) -> void:
 				if _wave_alive() == 0:
 					wave_active = false
 					score += 400 * wave
-					if wave >= WAVE_COUNTS.size():
+					if wave >= plan.waves.size():
 						stage = Stage.EXTRACT
 						_show_extract_beacon()
 						_show_phase("DALGALAR PÜSKÜRTÜLDÜ — " + ("KOMUTA NOKTASINA GEÇ!" if _defense() else "KOMUTA NOKTASINI ELE GEÇİR!"), 4.5)
 					else:
-						wave_break = WAVE_BREAK + (8.0 if _defense() else 0.0)
+						wave_break = float(plan.breather) * (1.0 if _defense() else 0.6)
 						_show_phase("DALGA %d TEMİZLENDİ — NEFES AL, MALZEME TOPLA" % wave, 3.5)
 			else:
+				if _task_now() != "":
+					_task_tick(delta)
+					return
 				wave_break -= delta
 				if wave_break <= 0.0:
 					wave += 1
 					wave_active = true
-					var last:= wave >= WAVE_COUNTS.size()
-					_show_phase("DALGA %d / %d — %s" % [wave, WAVE_COUNTS.size(), ("KASAP GELİYOR!" if _defense() else "YÜZBAŞI GELİYOR!") if last else ("MASKELİ ÇETE GELİYOR!" if _defense() else "MİLİSLER GELİYOR!")], 3.5)
+					var last:= wave >= plan.waves.size()
+					var leader:= "İKİ LİDER GELİYOR!" if plan.bosses > 1 else ("%s GELİYOR!" % plan.boss if _defense() else "YÜZBAŞI GELİYOR!")
+					_show_phase("DALGA %d / %d — %s" % [wave, plan.waves.size(), leader if last else ("MASKELİ ÇETE GELİYOR!" if _defense() else "MİLİSLER GELİYOR!")], 3.5)
 
 					_sfx("horn", -4.0)
-					if wave == 2:
+					if wave == 2 and not last:
 						say("SELİM (telsiz)" if _defense() else "REİS (telsiz)", "Dikkat, silahlı olanlar var! Açıkta durma, hareket et!" if _defense() else "Milislerin tüfekçileri var, açıkta durma!", 4.0)
 					elif last:
-						say("KASAP (megafon)" if _defense() else "YÜZBAŞI DEMİR (megafon)", "Karakol! Bu gece duvarlarınız size yetmeyecek!" if _defense() else "Bu karakola kimse giremez! Geri çekilin!", 5.0)
-					_spawn_wave(int(WAVE_COUNTS[wave - 1]), int(WAVE_GUNNERS[wave - 1]), last)
+						say("%s (megafon)" % plan.boss if _defense() else "YÜZBAŞI DEMİR (megafon)", "Karakol! Bu gece duvarlarınız size yetmeyecek!" if _defense() else "Bu karakola kimse giremez! Geri çekilin!", 5.0)
+					_send_wave(wave - 1, last)
 					boss_spawned = boss_spawned or last
 
 func _team_inside(point: Vector3, radius: float) -> bool:
@@ -655,10 +682,13 @@ func _tick_extraction(delta: float) -> void:
 				say("DENİZ (kaptan)", "Motorlar çalıştı. Halatları çözüyoruz, iskeleden ayrılma!", 4.5)
 			else:
 				say("SELİM (telsiz)" if _defense() else "REİS (telsiz)", "Kontrol noktasındasın! Şafağa az kaldı, dayan!", 4.5)
-		if not rush_sent:
+		# Son saldırı yılına göre bir ya da iki parça gelir; ikincisi süre yarılanınca başlar.
+		var passed := 1.0 - hold_left / float(plan.hold)
+		if rushes < plan.rush.size() and passed >= float(rushes) / plan.rush.size():
+			_show_phase(("İSKELEYİ KORU!" if harbor else "ŞAFAĞA KADAR DAYAN!") if rushes == 0 else "BİR SALDIRI DAHA GELİYOR!", 3.5)
+			_spawn_wave(int(plan.rush[rushes]), 2 if harbor or plan.chapter > 2 else 0, false, {"shield": plan.shields[0], "sniper": mini(1, plan.snipers[0])})
+			rushes += 1
 			rush_sent = true
-			_show_phase("İSKELEYİ KORU!" if harbor else "ŞAFAĞA KADAR DAYAN!", 3.5)
-			_spawn_wave(FINAL_RUSH, 2 if harbor else 0)
 		_contested = _enemy_in_zone()
 		hold_left = maxf(0.0, hold_left - delta * (0.4 if _contested else 1.0))
 		if hold_left <= 0.0:
@@ -677,7 +707,7 @@ func _harbor_tick(delta: float) -> void:
 		score += SUPPLY_CACHE_REWARD
 		stage = Stage.WAVES
 		_show_phase("BATI PANOSUNA GİT", 2.7)
-		say("DENİZ (kaptan)", "Önce batı, sonra doğu. Her panonun yanında altı saniye bekle.", 4.0)
+		say("DENİZ (kaptan)", "Önce batı, sonra doğu%s. Her panonun yanında altı saniye bekle." % (", en son güney" if plan.waves.size() > 2 else ""), 4.0)
 		_update_objective()
 		return
 	if wave_active:
@@ -686,12 +716,12 @@ func _harbor_tick(delta: float) -> void:
 		score += 450 * wave
 		wave_active = false
 		relay_charge = 0.0
-		if wave == 2:
+		if wave >= plan.waves.size():
 			stage = Stage.EXTRACT
 			_show_extract_beacon()
 			_show_phase("FERİBOT HAZIR   /   İSKELEYE GİT",3.6)
 		else:
-			_show_phase("BATI HATTI AÇIK   /   DOĞU PANOSUNA GİT",3.0)
+			_show_phase("%s HATTI AÇIK   /   %s PANOSUNA GİT" % [Harbor.RELAY_NAMES[wave - 1], Harbor.RELAY_NAMES[wave]],3.0)
 		_update_objective()
 		return
 	if _team_inside(Harbor.RELAYS[wave],Harbor.SIGNAL_RADIUS):
@@ -702,23 +732,91 @@ func _harbor_tick(delta: float) -> void:
 		relay_charge = Harbor.RELAY_SECONDS
 		wave += 1
 		wave_active = true
-		boss_spawned = wave == 2
-		_spawn_wave(5 if wave == 1 else 7, wave, boss_spawned)
+		boss_spawned = wave >= plan.waves.size()
 		_sfx("horn", -6.0)
-		_show_phase("PANO %d ÇALIŞIYOR   /   HATTI SAVUN" % wave, 3.0)
+		_show_phase("PANO %d ÇALIŞIYOR   /   %s" % [wave, "HATTI SAVUN" if not boss_spawned else ("İKİ LİDER GELİYOR!" if plan.bosses > 1 else "%s GELİYOR!" % (plan.boss if _defense() else "YÜZBAŞI"))], 3.0)
+		_send_wave(wave - 1, boss_spawned)
 		_update_objective()
+
+# ------------------------------------------------------------------ yılın görevleri
+
+func _task_now() -> String:
+	if harbor or stage != Stage.WAVES or wave_active or (task_mask >> (wave + 1)) & 1 == 1:
+		return ""
+	return str(plan.tasks.get(wave + 1, ""))
+
+func _task_tick(delta: float) -> void:
+	var kind := _task_now()
+	var task: Dictionary = TASKS[kind]
+	if relay_charge <= 0.0 and not _warned.has("%s%d" % [kind, wave]):
+		_warned["%s%d" % [kind, wave]] = true
+		_show_phase(str(task["phase"]), 3.0)
+		if kind == "generator":
+			say("SELİM (telsiz)" if _defense() else "REİS (telsiz)", "Karanlıkta dalgayı karşılayamayız. Binaların arasındaki jeneratörü çalıştır!", 4.5)
+		else:
+			say("SELİM (telsiz)" if _defense() else "REİS (telsiz)", "Doğu avluda bir nöbetçimiz yaralı. Yanına git, ayağa kalkarsa bizimle savaşır.", 4.5)
+	if _team_inside(task["pos"], Harbor.SIGNAL_RADIUS):
+		relay_charge += delta
+	else:
+		relay_charge = maxf(0.0, relay_charge - delta * 0.5)
+	if relay_charge >= float(task["seconds"]):
+		relay_charge = 0.0
+		task_mask |= 1 << (wave + 1)
+		wave_break = maxf(wave_break, 5.0)
+		score += 300
+		_sfx("objective", -5.0)
+		_update_objective()
+
+## Biten görevin etkisi. Ekip oyununda konuk telefonlarda da bu çalışır (task_mask ağdan gelir).
+func _sync_tasks() -> void:
+	if task_mask == _mask_seen:
+		return
+	var map := get_tree().get_first_node_in_group("karakol_map")
+	for before in plan.tasks:
+		var bit := 1 << int(before)
+		if task_mask & bit == 0 or _mask_seen & bit != 0 or map == null:
+			continue
+		if plan.tasks[before] == "generator":
+			map.set_power(true)
+			_show_phase("ELEKTRİK GELDİ", 2.5)
+		else:
+			map.rescue_wounded(not NetworkManager.in_match)
+			if NetworkManager.in_match:
+				var player := get_tree().get_first_node_in_group("player")
+				if player != null:
+					player.add_first_aid(1)
+			_show_phase("NÖBETÇİ AYAKTA" if not NetworkManager.in_match else "NÖBETÇİ KURTULDU  •  +1 İLK YARDIM", 2.5)
+	_mask_seen = task_mask
+
+func _send_wave(index: int, last: bool) -> void:
+	var extra := {"shield": plan.shields[index], "thrower": plan.throwers[index], "sniper": plan.snipers[index], "bosses": plan.bosses if last else 0}
+	_warn("shield", extra, "Kalkanlılar geliyor! Önden mermi işlemez. Sopayla kalkanı indir ya da yanlarından dolaş.")
+	_warn("thrower", extra, "Molotofçu var! Yer kızarınca hemen oradan çık.")
+	_warn("sniper", extra, "Keskin nişancı! Kızıl ışık sana değerse siper al ya da koş.")
+	_spawn_wave(int(plan.waves[index]), int(plan.gunners[index]), last, extra)
+
+func _warn(kind: String, extra: Dictionary, text: String) -> void:
+	if int(extra[kind]) > 0 and not _warned.has(kind):
+		_warned[kind] = true
+		say("DENİZ (kaptan)" if harbor else ("SELİM (telsiz)" if _defense() else "REİS (telsiz)"), text, 4.5)
 
 func _update_relay() -> void:
 	var next := wave if harbor and stage == Stage.WAVES and not wave_active else -1
+	var spot := Vector3.INF
+	if next >= 0 and next < Harbor.RELAYS.size():
+		spot = Harbor.RELAYS[next]
+	elif _task_now() != "":
+		next = 10 + wave
+		spot = TASKS[_task_now()]["pos"]
 	if next == _relay_index:
 		return
 	if is_instance_valid(_relay_beacon):
 		_relay_beacon.queue_free()
 	_relay_index = next
-	if next >= 0 and next < Harbor.RELAYS.size():
+	if spot != Vector3.INF:
 		_relay_beacon = _make_beacon(Color("#3ad7ed"),Harbor.SIGNAL_RADIUS,0.6,2.1)
 		get_parent().add_child(_relay_beacon)
-		_relay_beacon.position = Harbor.RELAYS[next]
+		_relay_beacon.position = spot
 
 func _update_alarm() -> void:
 	var map:= get_tree().get_first_node_in_group("karakol_map")
@@ -747,13 +845,13 @@ func _wave_alive() -> int:
 			alive += 1
 	return alive
 
-func _spawn_wave(count: int, gunners:= 0, boss:= false) -> void:
+func _spawn_wave(count: int, gunners:= 0, boss:= false, extra:= {}) -> void:
 	var scene:= get_tree().current_scene
 	if scene == null:
 		return
 	var spawner:= scene.get_node_or_null("EnemySpawner")
 	if spawner != null and spawner.has_method("spawn_wave"):
-		spawner.spawn_wave(count, gunners, boss)
+		spawner.spawn_wave(count, gunners, boss, extra)
 
 func _sfx(sound: String, volume_db:= 0.0) -> void:
 	var sfx:= get_node_or_null("/root/Sfx")
@@ -775,6 +873,8 @@ func _update_objective() -> void:
 					beacon.queue_free()
 				_beacons.erase(container)
 	caches_found = found
+	_sync_tasks()
+	_update_relay()
 	if not is_instance_valid(_objective_label):
 		return
 	var title:= ""
@@ -784,10 +884,13 @@ func _update_objective() -> void:
 			title = "GÖREV 1/3"
 			text = "%s (%d/%d)" % ["İkmal sandıklarını topla" if _defense() else "İkmal sandıklarını ele geçir", found, mini(SUPPLY_CACHE_GOAL, total)]
 		Stage.WAVES:
-			title = "GÖREV 2/3  •  DALGA %d/%d" % [mini(wave + (0 if wave_active else 1), WAVE_COUNTS.size()), WAVE_COUNTS.size()]
+			title = "GÖREV 2/3  •  DALGA %d/%d" % [mini(wave + (0 if wave_active else 1), plan.waves.size()), plan.waves.size()]
 			text = "Saldırganları püskürt" if _defense() else "Karşı saldırıyı kır"
 			if wave_active:
 				text += "  •  kalan %d" % _wave_alive()
+			elif _task_now() != "":
+				var task: Dictionary = TASKS[_task_now()]
+				text = "%s  •  %%%d" % [task["text"], int(100.0 * relay_charge / float(task["seconds"]))]
 			else:
 				text += "  •  sıradaki dalga %d sn" % int(ceil(maxf(0.0, wave_break)))
 		Stage.EXTRACT:
@@ -806,7 +909,6 @@ func _update_objective() -> void:
 			title = chapter_title
 			text = "Tamamlandı"
 	if harbor:
-		_update_relay()
 		if stage == Stage.CACHES:
 			title = "LİMAN    /    1 · İKMAL"
 			text = "Liman sandıklarını topla   %d/3" % found
@@ -815,7 +917,7 @@ func _update_objective() -> void:
 			if wave_active:
 				text = "Hattı savun   •   Kalan %d" % _wave_alive()
 			else:
-				text = "%s panosunda bekle   %d%%" % ["Batı" if wave == 0 else "Doğu", int(100 * relay_charge / Harbor.RELAY_SECONDS)]
+				text = "%s panosunda bekle   %d%%" % [["Batı", "Doğu", "Güney"][clampi(wave,0,2)], int(100 * relay_charge / Harbor.RELAY_SECONDS)]
 		elif stage == Stage.EXTRACT:
 			title = "LİMAN    /    3 · SON FERİBOT"
 			text = "İskeleyi koru" if _in_zone else "Feribot iskelesine git"
@@ -918,16 +1020,16 @@ func _end(victory: bool) -> void:
 		_lines.clear()
 	var survived:= int(elapsed)
 	var final_score:= score + (1500 if victory else 0)
-	var best:= _save_record(final_score, victory)
-
 	var stars:= 0
 	var player_node:= get_tree().get_first_node_in_group("player")
 	if victory:
 		stars = 1
 		if player_node != null and float(player_node.get("health")) >= float(player_node.get("max_health")) * 0.5:
 			stars += 1
-		if kills >= (16 if harbor else 30):
+		if kills >= _star_kills():
 			stars += 1
+	var before:= Years.open_until()
+	var best:= _save_record(final_score, victory, stars)
 	var star_line:= "★".repeat(stars) + "☆".repeat(3 - stars)
 	var reward_line:= ""
 	var profile:= get_node_or_null("/root/PlayerProfile")
@@ -936,17 +1038,19 @@ func _end(victory: bool) -> void:
 		var session:= get_node_or_null("/root/NetworkManager")
 		if is_instance_valid(session):
 			side = str(session.player_side)
-		var gained: Dictionary = profile.finish_match(kills, caches_found, wave if victory else maxi(wave - 1, 0), victory, side)
+		var gained: Dictionary = profile.finish_match(kills, caches_found, wave if victory else maxi(wave - 1, 0), victory, side, 150 * (int(plan.chapter) - 1))
 		reward_line = "\n+%s KREDİ   •   +%d XP%s" % [profile.format_number(int(gained["credits"]) + kill_credits), int(gained["xp"]), "   •   SEVİYE %d!" % int(profile.level) if int(gained["levels"]) > 0 else ""]
-	_end_title.text = (chapter_title + " TAMAMLANDI\nŞAFAK DOĞDU") if victory else "ARINMA SENİ ALDI"
+	_end_title.text = ("%s\nŞAFAK DOĞDU" % plan.date) if victory else ("%s\nARINMA SENİ ALDI" % plan.date)
 	_end_title.add_theme_color_override("font_color", Color("#7fd18b") if victory else Color("#ff5b55"))
-	_end_text.text = star_line + "\n\nSüre: %02d:%02d\nÖldürülen: %d\nSandıklar: %d/%d  •  Dalga: %d/%d\nSkor: %d\nREKOR: %d%s%s" % [floori(survived / 60.0), survived % 60, kills, caches_found, SUPPLY_CACHE_GOAL, wave, (2 if harbor else WAVE_COUNTS.size()), final_score, best, reward_line, ("\n\nFeribot limandan ayrıldı." if harbor else "\n\n2. yıl görevi Hikâye Modu’nda.") if victory else ""]
+	_end_text.text = star_line + "\n\nSüre: %02d:%02d\nÖldürülen: %d\nSandıklar: %d/%d  •  Dalga: %d/%d\nSkor: %d\nREKOR: %d%s%s" % [floori(survived / 60.0), survived % 60, kills, caches_found, SUPPLY_CACHE_GOAL, wave, plan.waves.size(), final_score, best, reward_line, ("\n\n%s gecesi %s." % [Years.date_of(int(plan.chapter) + 1), "açıldı" if before <= int(plan.chapter) else "seni bekliyor"]) if victory else ""]
 	_end_root.visible = true
 	if is_instance_valid(_restart_button):
 		_restart_button.text = "TEKRAR OYNA" if victory else "TEKRAR DENE"
+		_next_button.visible = victory and not NetworkManager.in_match
+		_next_button.text = "SIRADAKİ YIL   •   %s" % Years.date_of(int(plan.chapter) + 1)
 		if NetworkManager.in_match:
 			_restart_button.text = "EKİP LOBİSİNE DÖN"
-		_restart_button.call_deferred("grab_focus")
+		(_next_button if _next_button.visible else _restart_button).call_deferred("grab_focus")
 	var saver:= get_node_or_null("/root/SaveManager")
 	if is_instance_valid(saver):
 		saver.set("_busy", true)
@@ -955,16 +1059,25 @@ func _end(victory: bool) -> void:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH))
 	get_tree().paused = true
 
-func _save_record(final_score: int, victory: bool) -> int:
+## Üçüncü yıldız: gecenin düşmanlarının onda dokuzu.
+func _star_kills() -> int:
+	var total := 0
+	for n in plan.waves + plan.rush:
+		total += int(n)
+	return roundi((total + int(plan.bosses)) * 0.9)
+
+func _save_record(final_score: int, victory: bool, stars := 0) -> int:
 	var config:= ConfigFile.new()
 	config.load(RECORD_PATH)
-	var record_key := "harbor_score" if harbor else "best_score"
+	var chapter := int(plan.chapter)
+	var record_key := Years.score_key(chapter)
 	var best:= int(config.get_value("records", record_key, 0))
 	if final_score > best:
 		best = final_score
 		config.set_value("records", record_key, best)
 	if victory:
-		config.set_value("records", "chapter2_done" if harbor else "chapter1_done", true)
+		config.set_value("records", "chapter%d_done" % chapter, true)
+		config.set_value("records", "chapter%d_stars" % chapter, maxi(stars, int(config.get_value("records", "chapter%d_stars" % chapter, 0))))
 	config.save(RECORD_PATH)
 	return best
 
@@ -981,6 +1094,10 @@ func _restart() -> void:
 	_release_save_lock()
 	get_tree().paused = false
 	get_tree().reload_current_scene()
+
+func _next_year() -> void:
+	NetworkManager.chapter = int(plan.chapter) + 1
+	_restart()
 
 func _to_menu() -> void:
 	NetworkManager.close_session(false)
@@ -1234,7 +1351,7 @@ func _build_broadcast(root: Control) -> void:
 	_broadcast_live.anchor_bottom = 0.12
 	_broadcast_live.offset_top = 80.0
 	_broadcast_live.offset_bottom = 102.0
-	_broadcast_live.text = "ULUSAL YAYIN  •  CANLI"
+	_broadcast_live.text = "ULUSAL YAYIN  •  CANLI  •  %s  20.00" % plan.date
 	_broadcast_body = _make_label(_broadcast_root, 24, Color("#e9eef6"))
 	_broadcast_body.add_theme_constant_override("outline_size", 0)
 	_broadcast_body.add_theme_constant_override("line_spacing", 4)
@@ -1286,7 +1403,7 @@ func _update_hold_bar(inside: bool) -> void:
 	_hold_root.visible = stage == Stage.EXTRACT and not finished
 	if not _hold_root.visible:
 		return
-	var progress:= clampf(1.0 - hold_left / EXTRACT_HOLD, 0.0, 1.0)
+	var progress:= clampf(1.0 - hold_left / float(plan.hold), 0.0, 1.0)
 	_hold_bar.size.x = 396.0 * progress
 	var pulse:= 0.75 + 0.25 * sin(elapsed * 8.0)
 	if harbor:
@@ -1366,6 +1483,9 @@ func _build_end_screen(root: Control) -> void:
 	_end_text.add_theme_font_size_override("font_size", 19)
 	_end_text.add_theme_color_override("font_color", Color("#e8dccf"))
 	column.add_child(_end_text)
+	_next_button = _make_button("SIRADAKİ YIL", _next_year)
+	_next_button.visible = false
+	column.add_child(_next_button)
 	_restart_button = _make_button("TEKRAR DENE", _restart)
 	column.add_child(_restart_button)
 	column.add_child(_make_button("ANA MENÜ", _to_menu))
@@ -1397,13 +1517,13 @@ func checkpoint() -> Dictionary:
 	return {
 		"stage":stage,"wave":wave,"active":wave_active,"break":wave_break,
 		"elapsed":elapsed,"score":score,"kills":kills,"credits":kill_credits,
-		"boss":boss_down,"rush":rush_sent,"hold":hold_left,"charge":relay_charge,
+		"boss":boss_down,"rush":rush_sent,"rushes":rushes,"tasks":task_mask,"hold":hold_left,"charge":relay_charge,
 		"pending":pending,"build":builder.checkpoint() if builder else {}
 	}
 
 func restore_checkpoint(data: Dictionary) -> void:
 	stage = clampi(int(data.get("stage",0)),0,2) as Stage
-	wave = clampi(int(data.get("wave",0)),0,2 if harbor else 3)
+	wave = clampi(int(data.get("wave",0)),0,plan.waves.size())
 	wave_active = bool(data.get("active",false))
 	wave_break = maxf(0.0,float(data.get("break",0)))
 	elapsed = maxf(0.0,float(data.get("elapsed",0)))
@@ -1412,11 +1532,13 @@ func restore_checkpoint(data: Dictionary) -> void:
 	kill_credits = maxi(0,int(data.get("credits",0)))
 	boss_down = bool(data.get("boss",false))
 	rush_sent = bool(data.get("rush",false))
-	hold_left = clampf(float(data.get("hold",EXTRACT_HOLD)),0.1,EXTRACT_HOLD)
+	rushes = clampi(int(data.get("rushes",1 if rush_sent else 0)),0,plan.rush.size())
+	task_mask = maxi(0,int(data.get("tasks",0)))
+	hold_left = clampf(float(data.get("hold",plan.hold)),0.1,float(plan.hold))
 	relay_charge = clampf(float(data.get("charge",0)),0,Harbor.RELAY_SECONDS)
 	var spawner := get_tree().current_scene.get_node("EnemySpawner")
 	for entry in data.get("pending",[]):
-		if entry is Array and entry.size() >= 2 and entry[0] in ["walker","runner","brute","gunner","boss"]:
+		if entry is Array and entry.size() >= 2 and entry[0] in ENEMY_SCRIPT.KIND_STATS:
 			spawner._queue.append([entry[0],bool(entry[1]),0])
 	var builder := get_node_or_null("BuildSystem")
 	if builder:
