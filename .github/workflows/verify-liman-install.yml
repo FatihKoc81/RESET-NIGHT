@@ -21,7 +21,15 @@ jobs:
           image='system-images;android-33;google_apis;x86_64'
           tools="$ANDROID_HOME/cmdline-tools/latest/bin"
           "$tools/sdkmanager" --install 'platform-tools' 'emulator' "$image" >sdk.log 2>&1 || { tail -c 800 sdk.log; exit 1; }
-          echo no | "$tools/avdmanager" create avd -n Liman -k "$image" --device 'pixel_4'
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$tools/avdmanager" create avd --force -n Liman -k "$image" --device 'pixel_4' --path "$ANDROID_AVD_HOME/Liman.avd"
+          "$tools/avdmanager" list avd
+          if ! test -f "$ANDROID_AVD_HOME/Liman.ini"; then
+            printf 'avd.ini.encoding=UTF-8\npath=%s/Liman.avd\ntarget=android-33\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/Liman.ini"
+          fi
+          test -f "$ANDROID_AVD_HOME/Liman.avd/config.ini"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
           if ! test -r /dev/kvm || ! test -w /dev/kvm; then
             sudo setfacl -m u:"$(id -un)":rw /dev/kvm
           fi
@@ -30,8 +38,9 @@ jobs:
         run: |
           set -euo pipefail
           export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          emulator -list-avds
           adb start-server
-          emulator @Liman -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back none -camera-front none -memory 3072 -cores 2 >emulator.log 2>&1 &
+          emulator -avd Liman -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back none -camera-front none -memory 3072 -cores 2 >emulator.log 2>&1 &
           pid=$!
           trap 'tail -c 650 emulator.log; adb emu kill || true' EXIT
           for n in {1..100}; do
