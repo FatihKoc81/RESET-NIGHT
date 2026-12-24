@@ -31,34 +31,56 @@ jobs:
           timeout 300 gd/godot --headless --path godot --import > out/import2.log 2>&1 || true
           grep -E "SCRIPT ERROR|Parse Error|ERROR:" -A3 out/import2.log | head -80 > out/import-hata.txt || true
           cat out/import-hata.txt
+          # Her betik tek tek de derlensin: içe aktarma hepsini açmaz.
+          cat > /tmp/derle.gd <<'G'
+          extends SceneTree
+          func _initialize():
+          	var bad := 0
+          	for f in DirAccess.get_files_at("res://scripts"):
+          		if f.ends_with(".gd"):
+          			var s = load("res://scripts/" + f)
+          			if s == null or not s.can_instantiate():
+          				bad += 1
+          				print("BOZUK ", f)
+          	print("DERLEME ", "TEMIZ" if bad == 0 else "HATALI")
+          	quit(bad)
+          G
+          sed -i 's/^          //' /tmp/derle.gd; cp /tmp/derle.gd godot/_derle.gd
+          code=0; timeout 120 gd/godot --headless --path godot --script res://_derle.gd > out/derle.log 2>&1 || code=$?
+          rm -f godot/_derle.gd*; grep -E "BOZUK|DERLEME|ERROR|at:" out/derle.log | head -60
           tar -cf proje.tar gd godot tools
+          echo "KOD=$code" >> $GITHUB_ENV
       - uses: actions/upload-artifact@v4
+        if: env.KOD == '0'
         with: { name: proje, path: proje.tar, retention-days: 1, compression-level: 1 }
       - uses: actions/upload-artifact@v4
         with: { name: out-import, path: out, retention-days: 1 }
+      - run: test "$KOD" = 0
   denetim:
     needs: hazirla
     if: contains(github.event.head_commit.message, '[denetim]')
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        t: [years, harbor, scenes, ekip2, ekip3, ekip4]
     steps:
       - uses: actions/download-artifact@v4
         with: { name: proje }
       - run: |
           tar -xf proje.tar; mkdir -p out
-          export RN_TEST=1 XDG_DATA_HOME=$PWD/prof; mkdir -p prof/a prof/b prof/c
-          for t in years harbor scenes; do
-            XDG_DATA_HOME=$PWD/prof/$t; mkdir -p $XDG_DATA_HOME
-            code=0; timeout 400 gd/godot --headless --path godot --script res://scripts/validate_$t.gd > out/denetim-$t.log 2>&1 || code=$?
-            echo "== $t cikis $code" | tee -a out/denetim-ozet.txt
-            grep -E "ERROR|PASS|OK:|WARNING" -A2 out/denetim-$t.log | head -60 | tee -a out/denetim-ozet.txt
-          done
-          code=0; GODOT=$PWD/gd/godot bash tools/verify_liman.sh 2 3 4 > out/denetim-ekip.log 2>&1 || code=$?
-          echo "== ekip cikis $code" | tee -a out/denetim-ozet.txt
-          grep -E "ERROR|COOP PASS|TIMEOUT" -A2 out/denetim-ekip.log | head -40 | tee -a out/denetim-ozet.txt
+          export RN_TEST=1; t=${{ matrix.t }}; code=0
+          case $t in
+            ekip*) GODOT=$PWD/gd/godot bash tools/verify_liman.sh ${t#ekip} > out/denetim-$t.log 2>&1 || code=$?;;
+            *) mkdir -p prof; XDG_DATA_HOME=$PWD/prof timeout 300 gd/godot --headless --path godot --script res://scripts/validate_$t.gd > out/denetim-$t.log 2>&1 || code=$?;;
+          esac
+          echo "== $t cikis $code" > out/ozet-$t.txt
+          grep -E "ERROR|PASS|OK|TIMEOUT|^YIL" -A2 out/denetim-$t.log | head -90 >> out/ozet-$t.txt || true
+          cat out/ozet-$t.txt
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: out-denetim, path: out, retention-days: 1 }
+        with: { name: 'out-denetim-${{ matrix.t }}', path: out, retention-days: 1 }
   sim:
     needs: hazirla
     if: contains(github.event.head_commit.message, '[sim]')
@@ -97,14 +119,14 @@ jobs:
           sudo apt-get update -qq; sudo apt-get install -y -qq xvfb libgl1-mesa-dri libegl1 libxcursor1 libxinerama1 libxrandr2 libxi6 > /dev/null
           set -- ${{ matrix.is }}
           res=1600x720; [ "$1" = kart ] && res=640x416
-          XDG_DATA_HOME=$PWD/prof timeout 1800 xvfb-run -a -s "-screen 0 1700x900x24" gd/godot --path godot --audio-driver Dummy --rendering-driver opengl3 --resolution $res --windowed --script res://scripts/validate_shots.gd -- $PWD/out $1 $2 > "out/resim-$1-$2.log" 2>&1 || true
+          XDG_DATA_HOME=$PWD/prof timeout 420 xvfb-run -a -s "-screen 0 1700x900x24" gd/godot --path godot --audio-driver Dummy --rendering-driver opengl3 --resolution $res --windowed --script res://scripts/validate_shots.gd -- $PWD/out $1 $2 > "out/resim-$1-$2.log" 2>&1 || true
           tail -5 out/resim-*.log; ls out
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: 'out-resim-${{ strategy.job-index }}', path: out, retention-days: 1 }
   topla:
     needs: [hazirla, denetim, sim, resim]
-    if: always() && needs.hazirla.result == 'success'
+    if: always()
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
