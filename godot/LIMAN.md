@@ -1,6 +1,6 @@
-# RESET NIGHT 1.26.0 · Son Feribot
+# RESET NIGHT 1.26.1 · Son Feribot
 
-Android ARM64 test sürümü, sürüm kodu 53. Proje Godot 4.6.3 ile açılır. Test paketi `com.fatihkoc.resetnight.godot3d.merge.test` kimliğini taşır. 1.25.0 test paketinin imzası farklı olduğundan kurulu kopya üzerine güncelleme yapılamaz. Uygulamayı kaldırmak cihazdaki yerel kayıtları silebilir.
+Android için tek APK, sürüm kodu 54. ARM64 telefonlar ve x86_64 emülatörler aynı paketi kullanır. 1.26.0 test sürümünün üzerine kurulabilir. Proje Godot 4.6.3 ile açılır. Test paketi `com.fatihkoc.resetnight.godot3d.merge.test` kimliğini taşır. 1.25.0 test paketinin imzası farklı olduğundan kurulu kopya üzerine güncelleme yapılamaz. Uygulamayı kaldırmak cihazdaki yerel kayıtları silebilir.
 
 ## İkinci yıla başlama
 

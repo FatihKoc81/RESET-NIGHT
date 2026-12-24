@@ -20,7 +20,7 @@ const CHARACTERS:= [
 	{"id": "scout", "name": "İZCİ", "model": "raider_punk_f", "slot": Rect2(157, 133, 92, 63)},
 ]
 const LOCKED_SLOTS:= [Rect2(51, 205, 92, 63), Rect2(157, 205, 92, 63)]
-const VERSION_NAME:= "1.26.0-test"
+const VERSION_NAME:= "1.26.1-test"
 const FONTS:= preload("res://scripts/ui_fonts.gd")
 const PORT:= 2456
 const TEST_RELEASES := "https://github.com/FatihKoc81/RESET-NIGHT/releases"
