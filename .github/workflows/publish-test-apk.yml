@@ -1,0 +1,25 @@
+name: Publish verified 1.24.0 test APK
+on:
+  push:
+    branches: [publish-android-124-once]
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check APK and upload Android package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          apk=ResetNight-1.24.0-test.apk
+          sha=8bffe103bf5c05f1dd15b257cdc98c74fa439e51
+          curl -fsSL "https://raw.githubusercontent.com/FatihKoc81/RESET-NIGHT/$sha/$apk" -o "$apk"
+          echo "05fdcf9029586ea0f6137d01fbf3afe08dcb4f1f1e9e1522d1ce5f94f84fe370  $apk" | sha256sum -c -
+          id=$(gh api "repos/$GITHUB_REPOSITORY/releases" --jq '.[] | select(.tag_name=="android-test-1.24.0" and .draft) | .id' | head -1)
+          if [ -z "$id" ]; then
+            id=$(gh api "repos/$GITHUB_REPOSITORY/releases" -f tag_name=android-test-1.24.0 -f target_commitish="$sha" -f name="RESET NIGHT 1.24.0 Test · Android ARM64" -F draft=true -F prerelease=true --jq .id)
+          fi
+          curl -fsS -H "Authorization: Bearer $GH_TOKEN" -H "Content-Type: application/vnd.android.package-archive" --data-binary "@$apk" "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$id/assets?name=$apk"
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$id" -F draft=false -F prerelease=true -f make_latest=false --jq .html_url
