@@ -1,0 +1,58 @@
+name: RESET NIGHT 1.26.0 signed Android test
+on:
+  push:
+    branches: [publish-android-126-once]
+
+permissions:
+  contents: write
+concurrency:
+  group: reset-night-126-prerelease
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'FatihKoc81/RESET-NIGHT'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      APK: RESET-NIGHT-1.26.0.apk
+      SHA: 03dbf9dfbc490b380b8f30e35f05f019ba673630fda616c326e31c2816edbeda
+      SOURCE: 0e030382e5e916a764999afcb91090288de9d070
+      TAG: android-merge-test-1.26.0
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Reconstruct signed build from public 1.25.0 assets and verify exact bytes
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --proto '=https' -fsSL --retry 3 "https://github.com/$GITHUB_REPOSITORY/releases/download/android-merge-test-1.25.0/RESET-NIGHT-1.25.0-MERGE-TEST.apk" -o "$RUNNER_TEMP/old.apk"
+          echo "cdbcb4ac7f8584ad70daf9ba65afbd7c1118700708dc054db1fe43735c6ef1cb  $RUNNER_TEMP/old.apk" | sha256sum -c -
+          /usr/bin/python3 publish/assemble.py "$RUNNER_TEMP/old.apk" godot/assets/video/reset_night_intro.ogv "$APK"
+          echo "$SHA  $APK" | sha256sum -c -
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
+          "$signer" verify --verbose --print-certs "$APK"
+          "$(dirname "$signer")/zipalign" -c -P 16 4 "$APK"
+      - name: Publish a separate prerelease with one Android package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "$SHA  $APK" | sha256sum -c -
+          cat > "$RUNNER_TEMP/notes" <<'TEXT'
+          **Android ARM64 · Test sürümü 1.26.0 (53)**
+
+          **Kurulum uyarısı** — 1.25.0 birleşik test sürümüyle paket adı aynı, imza farklı. Önceki sürümün üzerine kurulamaz. Uygulamayı kaldırmak yerel kayıtları silebilir.
+
+          - Hikâye Modu → 2. Yıl → Liman. İkmali topla, iki panoya güç ver ve son feribotu koru.
+          - Ekip modunda aynı yerel ağ üzerinden 2–4 oyuncu. Boş yerleri müttefik botlar doldurur.
+          - Tek kişilik kayıtta inşa, pano ve dalga ilerlemesi korunur. Özgün açılış anonsu değişmedi.
+          TEXT
+          printf '\nSHA-256 `%s`\n' "$SHA" >> "$RUNNER_TEMP/notes"
+          id=$(gh api -X POST "repos/$GITHUB_REPOSITORY/releases" -f tag_name="$TAG" -f target_commitish="$SOURCE" -f name="RESET NIGHT 1.26.0 · Liman · Android ARM64" -F draft=true -F prerelease=true -f body="$(cat "$RUNNER_TEMP/notes")" --jq .id)
+          curl --proto '=https' -fsS -H "Authorization: Bearer $GH_TOKEN" -H 'Content-Type: application/vnd.android.package-archive' --data-binary "@$APK" "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$id/assets?name=$APK" -o "$RUNNER_TEMP/upload.json"
+          test "$(jq -r .state "$RUNNER_TEMP/upload.json")" = uploaded
+          test "$(jq -r .size "$RUNNER_TEMP/upload.json")" = "$(stat -c %s "$APK")"
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$id" -F draft=false -F prerelease=true -f make_latest=false --jq .html_url
