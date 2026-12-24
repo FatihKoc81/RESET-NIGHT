@@ -11,10 +11,10 @@ const DIR := "res://assets/ui/menu/home/"
 const FONTS := preload("res://scripts/ui_fonts.gd")
 const DESIGN := Vector2(1870, 841)
 const NEWS := [
-	"Bölüm 1: Karakol Operasyonu yayınlandı!",
+	"2. YIL   •   Son Feribot için Hikâye Modu’ndan Liman’ı seç.",
 	"SAVUNMA ve TAARRUZ artık ayrı görevler: kartlardan tarafını seç.",
 	"Günlük görevler her gün yenilenir: kredi ve XP kazan.",
-	"Bölüm 2: LİMAN hazırlanıyor.",
+	"Ekip modunda aynı Wi-Fi üzerinden birlikte oynayın.",
 ]
 
 ## Düğme: resimden kesilmiş görsel, odakta altın çerçeve, basınca hafif küçülme, bildirim noktası.
@@ -141,7 +141,7 @@ func _build() -> void:
 		var e: Array = bottom[i]
 		_button(e[0], e[1], e[2], Rect2(386 + i * 166, 646, 152, 106), "l")
 	# Sağ: mod kartları ve OYUNA BAŞLA.
-	_button("story", "card_hikaye", "HİKÂYE MODU  •  Bölüm 1: Karakol Operasyonu", Rect2(1248, 96, 602, 186), "r")
+	_button("story", "card_hikaye", "HİKÂYE MODU  •  Karakol ve Liman", Rect2(1248, 96, 602, 186), "r")
 	_button("attack", "card_taarruz", "TAARRUZ  •  Saldırı Görevi", Rect2(1248, 274, 602, 124), "r")
 	_button("defense", "card_savunma", "SAVUNMA  •  Karakolu Koru", Rect2(1248, 396, 602, 116), "r")
 	_button("coop", "card_ekip", "EKİP (CO-OP)", Rect2(1248, 510, 602, 122), "r")

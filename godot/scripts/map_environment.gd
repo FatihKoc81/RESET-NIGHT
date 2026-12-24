@@ -4,14 +4,15 @@ extends Node3D
 ## yanan araçlar ve Arınma gecesi aydınlatması. Oynanış koordinatları (sandıklar, tahliye
 ## noktası, sınırlar) game_director.gd ve doğrulama betiğiyle aynıdır.
 
+const HARBOR := preload("res://scripts/harbor.gd")
+var is_harbor := false
 const LOOT_SCENE := preload("res://scenes/interactables/LootContainer3D.tscn")
 const DIRECTOR_SCRIPT := preload("res://scripts/game_director.gd")
 const ALLY_SCRIPT := preload("res://scripts/ally.gd")
 const EXTRACT_POS := Vector3(-12.0, 0.0, -7.5)
 const GROUND_Y := -0.05
-const VEHICLE_SCALE := 1.6
 const LAMP_SCALE := 5.6
-const CAR_MODELS := ["k-car-sedan", "k-car-suv", "k-car-hatchback-sports", "k-car-van", "k-car-taxi", "k-car-truck", "k-car-sedan"]
+const CAR_MODELS := ["sedan", "patrol", "sedan", "patrol"]
 
 var concrete: StandardMaterial3D
 var brick: StandardMaterial3D
@@ -38,10 +39,14 @@ var _time := 0.0
 func _ready() -> void:
 	add_to_group("karakol_map")
 	_make_materials()
-	_build_ground()
-	_build_karakol()
-	_build_loot_containers()
-	_build_boundary()
+	is_harbor = NetworkManager.chapter == 2
+	if is_harbor:
+		HARBOR.new().build(self)
+	else:
+		_build_ground()
+		_build_karakol()
+		_build_loot_containers()
+		_build_boundary()
 	_apply_mobile_visibility_ranges()
 	call_deferred("_place_player")
 	_start_director()
@@ -168,9 +173,11 @@ func _build_ground() -> void:
 	var yard_plane := PlaneMesh.new()
 	yard_plane.size = Vector2(11, 8)
 	# Mat beton: düşük pürüzlülük ay ışığında zemini buz gibi parlatıyordu; parlaklığı su birikintileri verir.
-	var yard_mat := _mat(Color(0.25, 0.245, 0.235), 0.86, 0.0)
+	var yard_mat := _mat(Color(0.195, 0.213, 0.23), 0.72, 0.04)
 	_texture_material(yard_mat, 0.12, 0.03)
-	yard_mat.normal_scale = 0.12
+	yard_mat.normal_scale = 0.23
+	yard_mat.roughness_texture = _noise_texture(0.021, false)
+	yard_mat.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
 	for ix in range(4):
 		for iz in range(4):
 			var yard := MeshInstance3D.new()
@@ -328,7 +335,6 @@ func _car(pos: Vector3, angle: float, color_index: int, burning: bool) -> void:
 		fire.add_child(light)
 		_fire_lights.append(light)
 		_fire_sound(fire, -9.0)
-
 ## Kenney Car Kit (CC0) aracı; uzunluğu yerel X ekseninde (eski kutu arabalarla aynı yön),
 ## gerçek boyuta (~4.4 m) ölçeklenir. Yanmış araçlar kömür rengine boyanır.
 func _vehicle(parent: Node3D, model: String, pos: Vector3, angle: float, burning: bool) -> StaticBody3D:
@@ -338,43 +344,27 @@ func _vehicle(parent: Node3D, model: String, pos: Vector3, angle: float, burning
 	root.rotation.y = angle
 	parent.add_child(root)
 	var car := (load("res://assets/vehicles/%s.glb" % model) as PackedScene).instantiate() as Node3D
-	car.rotation.y = PI * 0.5
-	car.scale = Vector3.ONE * VEHICLE_SCALE
-	# Modelin alt yüzü yerel y = -0.3; 2 cm gömülür ki tekerlekler yola otursun.
-	car.position.y = 0.3 * VEHICLE_SCALE - 0.02
 	root.add_child(car)
 	var box := AABB()
 	for node in car.find_children("*", "MeshInstance3D", true, false):
 		var mesh := node as MeshInstance3D
 		box = box.merge(mesh.get_aabb())
 		mesh.visibility_range_end = 90.0
-		for i in range(mesh.get_surface_override_material_count()):
-			var src := mesh.mesh.surface_get_material(i) as StandardMaterial3D
-			if src == null:
-				continue
-			var m := src.duplicate() as StandardMaterial3D
-			m.vertex_color_use_as_albedo = false
-			if burning:
-				m.albedo_color = Color(0.11, 0.1, 0.09)
-				m.roughness = 1.0
-			else:
-				# Gece ıslak boya: hafif metalik parlama, renkler bir ton koyu.
-				m.albedo_color = Color(0.78, 0.78, 0.82)
-				m.roughness = 0.32
-				m.metallic = 0.35
-				m.metallic_specular = 0.7
-			mesh.set_surface_override_material(i, m)
-	# Model yerelinde uzunluk Z'de; kökte X'te.
-	var size := Vector3(box.size.z, box.size.y, box.size.x) * VEHICLE_SCALE
+		if burning:
+			for i in range(mesh.mesh.get_surface_count()):
+				var m := mesh.mesh.surface_get_material(i).duplicate() as StandardMaterial3D
+				m.emission_enabled = false
+				m.albedo_color = m.albedo_color.darkened(0.66)
+				m.roughness = 0.89
+				mesh.set_surface_override_material(i, m)
+	car.position.y = -box.position.y - 0.028
+	var size := box.size
 	var shape := CollisionShape3D.new()
 	var bs := BoxShape3D.new()
 	bs.size = Vector3(size.x * 0.96, size.y * 0.8, size.z * 0.92)
 	shape.shape = bs
 	shape.position = Vector3(0, size.y * 0.45, 0)
 	root.add_child(shape)
-	if not burning:
-		for z in [-0.55, 0.55]:
-			_add_box_mesh(root, Vector3(-size.x * 0.5 + 0.02, 0.85, z * size.z * 0.9), Vector3(0.05, 0.1, 0.26), tail_glow, false)
 	_contact_shadow(root, Vector2(size.x * 1.12, size.z * 1.3))
 	return root
 
@@ -648,9 +638,9 @@ func _build_checkpoint() -> void:
 	for item in [[Vector3(-1.5, 0, -5.4), 0.0], [Vector3(1.5, 0, -5.4), 0.0], [Vector3(4.6, 0, -3.2), 60.0], [Vector3(-4.4, 0, 3.0), -50.0], [Vector3(1.4, 0, 4.9), 0.0]]:
 		_jersey_barrier(root, item[0], item[1])
 	# Polis aracı ve ambulans.
-	var car := _vehicle(root, "k-car-police", Vector3(-3.4, 0, -2.6), deg_to_rad(25.0), false)
-	_vehicle(root, "k-car-ambulance", Vector3(-1.0, 0, 6.8), deg_to_rad(-80.0), false)
-	for item in [[Vector3(0.0, 2.3, -0.4), Color(0.2, 0.35, 1.0)], [Vector3(0.0, 2.3, 0.4), Color(1.0, 0.1, 0.1)]]:
+	var car := _vehicle(root, "police", Vector3(-3.4, 0, -2.6), deg_to_rad(25.0), false)
+	_vehicle(root, "patrol", Vector3(-1.0, 0, 6.8), deg_to_rad(-80.0), false)
+	for item in [[Vector3(-0.14, 1.74, -0.4), Color(0.2, 0.35, 1.0)], [Vector3(-0.14, 1.74, 0.4), Color(1.0, 0.1, 0.1)]]:
 		var light := OmniLight3D.new()
 		light.position = item[0]
 		light.light_color = item[1]
@@ -929,13 +919,7 @@ func _ground_details() -> void:
 		_paint(Vector3(0.16, 0.012, 2.4), paint, Transform3D(Basis(Vector3.UP, 0.75), c + Vector3(-1.9 + i * 0.76, 0, 0)))
 	# Birikintiler: koyu, neredeyse ayna gibi düz elipsler; fener ve projektör ışığını parlatır.
 	var puddle_mat := _mat(Color(0.07, 0.08, 0.1), 0.12)
-	puddle_mat.specular = 0.9
-	var disc := CylinderMesh.new()
-	disc.top_radius = 1.0
-	disc.bottom_radius = 1.0
-	disc.height = 0.01
-	disc.radial_segments = 20
-	disc.rings = 1
+	puddle_mat.metallic_specular = 0.9
 	var spots := [
 		[Vector3(3.2, 0, 4.0), Vector2(1.6, 0.9), 0.3], [Vector3(-7.0, 0, 6.2), Vector2(1.1, 0.7), 1.2],
 		[Vector3(6.5, 0, -3.0), Vector2(2.0, 1.0), 2.0], [Vector3(-9.0, 0, -8.8), Vector2(1.3, 0.8), 0.6],
@@ -945,7 +929,25 @@ func _ground_details() -> void:
 	]
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = disc
+
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var edge := PackedVector3Array()
+	for j in range(56):
+		var a := TAU * j / 56.0
+		var radius := 0.87 + 0.11 * sin(a * 5.0) + 0.09 * sin(a * 9.0) + 0.06 * cos(a * 17.0)
+		edge.append(Vector3(cos(a), 0, sin(a)) * radius)
+	for j in range(edge.size()):
+		for v in [Vector3.ZERO, edge[j], edge[(j + 1) % edge.size()]]:
+			surface.set_normal(Vector3.UP)
+			surface.set_uv(Vector2(v.x, v.z))
+			surface.add_vertex(v)
+	surface.generate_tangents()
+	puddle_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	puddle_mat.normal_enabled = true
+	puddle_mat.normal_texture = _noise_texture(0.045, true)
+	puddle_mat.normal_scale = 0.055
+	mm.mesh = surface.commit()
 	mm.instance_count = spots.size()
 	for i in range(spots.size()):
 		var spot: Array = spots[i]
@@ -964,6 +966,8 @@ func _paint(size: Vector3, material: Material, xform: Transform3D) -> void:
 	_batch("ground_paint", Vector3.ONE, material, Transform3D(xform.basis * Basis.from_scale(size), xform.origin))
 
 func entry_points(faction: String) -> Array:
+	if is_harbor:
+		return HARBOR.SPAWNS[faction]
 	return KARAKOL_ENTRIES.get(faction, [])
 
 func _build_karakol() -> void:
@@ -1002,13 +1006,11 @@ func _build_karakol() -> void:
 		var tank := _cylinder(props, Vector3(-17.0, 1.15, z), 1.05, 5.0, _mat(Color(0.55, 0.56, 0.5), 0.5, 0.4), true)
 		tank.rotation_degrees.x = 90.0
 	# Araçlar: zırhlı kamyon (içeride), polis aracı ve yanmış araç (dışarıda).
-	var truck := _vehicle(props, "k-car-truck", Vector3(6.5, 0, 3.0), deg_to_rad(-75.0), false)
-	_olive(truck)
+	var truck := _vehicle(props, "patrol", Vector3(6.5, 0, 3.0), deg_to_rad(-75.0), false)
 	_head_lights(truck)
-	var van := _vehicle(props, "k-car-van", Vector3(-9.5, 0, 2.5), deg_to_rad(15.0), false)
-	_olive(van)
-	var police := _vehicle(props, "k-car-police", Vector3(-11.0, 0, 19.0), deg_to_rad(10.0), false)
-	for item in [[Vector3(0.0, 2.3, -0.4), Color(0.2, 0.35, 1.0)], [Vector3(0.0, 2.3, 0.4), Color(1.0, 0.1, 0.1)]]:
+	_vehicle(props, "patrol", Vector3(-9.5, 0, 2.5), deg_to_rad(15.0), false)
+	var police := _vehicle(props, "police", Vector3(-11.0, 0, 19.0), deg_to_rad(10.0), false)
+	for item in [[Vector3(-0.14, 1.74, -0.4), Color(0.2, 0.35, 1.0)], [Vector3(-0.14, 1.74, 0.4), Color(1.0, 0.1, 0.1)]]:
 		var light := OmniLight3D.new()
 		light.position = item[0]
 		light.light_color = item[1]
@@ -1136,10 +1138,6 @@ func _tower(pos: Vector3, searchlight: bool, phase: float) -> void:
 	_add_box_mesh(root, Vector3(0, 8.3, 0), Vector3(3.8, 0.25, 3.8), metal, false)
 	for i in range(9):
 		_batch("rung", Vector3(0.5, 0.06, 0.06), metal, Transform3D(Basis(), pos + Vector3(1.45, 0.4 + i * 0.65, 1.45)))
-	var beacon := OmniLight3D.new()
-	beacon.light_color = Color(1, 0.12, 0.1)
-	beacon.omni_range = 0.1
-	beacon.light_energy = 0.0
 	if not searchlight:
 		return
 	var pivot := Node3D.new()
@@ -1273,31 +1271,16 @@ func _container(pos: Vector3, yaw_deg: float, color: Color) -> void:
 			var local := Transform3D(Basis(), Vector3(-2.75 + i * 0.5, 1.3, side))
 			_batch(key, Vector3(0.08, 2.4, 0.03), rib, root.transform * local)
 
-func _olive(vehicle: Node3D) -> void:
-	for node in vehicle.find_children("*", "MeshInstance3D", true, false):
-		var mesh := node as MeshInstance3D
-		for i in range(mesh.get_surface_override_material_count()):
-			var m := mesh.get_surface_override_material(i) as StandardMaterial3D
-			if m == null:
-				continue
-			var n := m.resource_name.to_lower()
-			if n.contains("glass") or n.contains("window") or n.contains("light") or n.contains("tire") or n.contains("wheel"):
-				continue
-			m.albedo_color = Color(0.4, 0.44, 0.3)
-			m.metallic = 0.15
-			m.roughness = 0.7
-
 func _head_lights(vehicle: Node3D) -> void:
 	var head := SpotLight3D.new()
 	head.light_color = Color(1.0, 0.92, 0.75)
 	head.light_energy = 3.0
 	head.spot_range = 14.0
 	head.spot_angle = 32.0
-	head.position = Vector3(2.4, 1.0, 0)
+	head.position = Vector3(2.56, 0.91, 0)
 	head.rotation_degrees = Vector3(-6, -90, 0)
 	vehicle.add_child(head)
-	for z in [-0.75, 0.75]:
-		_add_box_mesh(vehicle, Vector3(2.35, 1.0, z), Vector3(0.05, 0.18, 0.3), head_glow, false)
+
 
 func _flood_pole(pos: Vector3, rot: Vector3) -> void:
 	var root := StaticBody3D.new()
@@ -1413,19 +1396,24 @@ func _place_player() -> void:
 	if is_instance_valid(session):
 		side = str(session.player_side)
 	var pos := Vector3(0, 0.2, 1.5) if side == "defense" else Vector3(0, 0.2, 27.0)
-	var facing := 0.0 if side == "defense" else 0.0
+	if is_harbor:
+		pos = Vector3(0,0.2,6) if side == "defense" else Vector3(0,0.2,28)
+	var facing := 0.0
 	player.global_position = pos
-	if side == "defense":
+	if side == "defense" and not is_harbor:
 		facing = PI
 	player.rotation.y = facing
 	if "yaw" in player:
 		player.set("yaw", facing)
 	_spawn_allies(side, pos, facing)
+	if NetworkManager.in_match:
+		NetworkManager.prepare_round(pos, facing)
 
 ## Oyuncunun tarafından müttefik timi: SAVUNMA 2 nöbetçi, TAARRUZ 3 kişilik hücum timi.
 func _spawn_allies(side: String, pos: Vector3, facing: float) -> void:
 	var names := ["NÖBETÇİ ALİ", "ÇAVUŞ ZEYNEP"] if side == "defense" else ["REİS", "KARTAL", "DEMİRCİ"]
-	for i in range(names.size()):
+	var count := maxi(0,4 - NetworkManager.roster.size()) if NetworkManager.in_match else names.size()
+	for i in range(mini(count,names.size())):
 		var ally := CharacterBody3D.new()
 		ally.set_script(ALLY_SCRIPT)
 		ally.set("slot", i)
@@ -1441,9 +1429,13 @@ func _spawn_allies(side: String, pos: Vector3, facing: float) -> void:
 const OPENINGS := [[Vector3(0, 0, 15.5), Vector3(0, 0, 8.5)], [Vector3(25.5, 0, -4), Vector3(18.5, 0, -4)], [Vector3(-25.5, 0, 4), Vector3(-18.5, 0, 4)]]
 
 func is_inside(p: Vector3) -> bool:
+	if is_harbor:
+		return p.z <= 12.0
 	return absf(p.x) < 22.4 and p.z > -20.4 and p.z < 12.4
 
 func route(from: Vector3, to: Vector3) -> Vector3:
+	if is_harbor:
+		return Vector3.INF
 	var a := is_inside(from)
 	if a == is_inside(to):
 		return Vector3.INF

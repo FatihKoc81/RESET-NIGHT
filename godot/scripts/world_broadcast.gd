@@ -4,7 +4,7 @@ signal broadcast_changed(message: String, urgent: bool)
 signal phase_changed(is_purge: bool)
 
 const TURKEY_OFFSET_SECONDS := 3 * 60 * 60
-const PURGE_START := 19 * 60 * 60
+const PURGE_START := 20 * 60 * 60
 const PURGE_END := 7 * 60 * 60
 var is_purge_night := false
 var _last_second := -1
@@ -36,7 +36,7 @@ func _update_clock() -> void:
         var key := "end_%d" % day_number if seconds_today < PURGE_END else "start_%d" % day_number
         if seconds_today >= PURGE_START and _last_announcement_key != key:
             _last_announcement_key = key
-            _announce("DİKKAT. RESET NIGHT ARINMA DÖNEMİ BAŞLAMIŞTIR. Saat 19.00. Acil servisler ve güvenli bölgeler dışındaki alanlarda kendi güvenliğinizden siz sorumlusunuz. Sabah 07.00'ye kadar içeride kalın ve güvenliğinizi sağlayın.", true)
+            _announce("DİKKAT. RESET NIGHT ARINMA DÖNEMİ BAŞLAMIŞTIR. Saat 20.00. Acil servisler ve güvenli bölgeler dışındaki alanlarda kendi güvenliğinizden siz sorumlusunuz. Sabah 07.00'ye kadar içeride kalın ve güvenliğinizi sağlayın.", true)
         elif seconds_today < PURGE_END and _last_announcement_key != key:
             _last_announcement_key = key
             _announce("RESET NIGHT ARINMA DÖNEMİ SONA ERMİŞTİR. Saat 07.00. Tüm şiddet ve suç eylemleri yasaktır. Günlük hayatınıza güvenli biçimde dönebilirsiniz.", true)
@@ -48,7 +48,7 @@ func _update_clock() -> void:
             _last_news_minute = minute
             var remaining_hours := ceili(float(until_start) / 3600.0)
             if remaining_hours <= 6:
-                _announce("Son dakika. Bu yılki RESET NIGHT arınmasına %d saatten az süre kaldı. Başlangıç saati 19.00. Güvenli alanınızı önceden belirleyin." % remaining_hours, false)
+                _announce("Son dakika. Bu yılki RESET NIGHT arınmasına %d saatten az süre kaldı. Başlangıç saati 20.00. Güvenli alanınızı önceden belirleyin." % remaining_hours, false)
 
 func _format_time(total_seconds: int) -> String:
     var hours := int(total_seconds / 3600)
@@ -61,7 +61,6 @@ func _set_status(value: String) -> void:
 
 func _announce(value: String, urgent: bool) -> void:
     broadcast_changed.emit(value, urgent)
-    DisplayServer.tts_speak(value, "", 1.0, 1.0, 1.0, 0, true)
 
 func current_status() -> String:
     var local_seconds := posmod(int(Time.get_unix_time_from_system()) + TURKEY_OFFSET_SECONDS, 86400)

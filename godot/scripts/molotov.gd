@@ -20,9 +20,13 @@ func _physics_process(delta: float) -> void:
             _ignite()
     elif burning:
         burn_time += delta
+        if NetworkManager.in_match and not NetworkManager.is_host:
+            if burn_time >= fire_duration:
+                queue_free()
+            return
         for body in get_overlapping_bodies():
             if body.is_in_group("enemies") and body.has_method("take_damage"):
-                body.take_damage(fire_damage_per_second * delta)
+                body.take_damage(fire_damage_per_second * delta, true)
             elif body.has_method("burn"):
                 body.burn(fire_damage_per_second * delta)
         if burn_time >= fire_duration:
@@ -33,6 +37,8 @@ func _ignite() -> void:
     burning = true
     velocity = Vector3.ZERO
     global_position.y = 0.2
+    if NetworkManager.live and NetworkManager.is_host:
+        NetworkManager.cue.rpc("fire",0,global_position)
     $Bottle.visible = false
     $CollisionShape3D.disabled = false
     collision_mask = 3

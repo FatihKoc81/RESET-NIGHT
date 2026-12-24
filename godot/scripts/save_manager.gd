@@ -11,6 +11,7 @@ var enemies_eliminated := 0
 var total_score := 0
 var _autosave_timer := 0.0
 var _busy := false
+var resume_pending := false
 ## Kayıt isteği: hemen yazılmaz, birkaç saniyede bir topluca yazılır.
 ## Her vuruşta/ölümde/yanışta diske yazmak çatışma sırasında telefonu donduruyordu.
 const SAVE_GAP := 12.0
@@ -19,10 +20,11 @@ var _since_save := 0.0
 
 func _ready() -> void:
     process_mode = Node.PROCESS_MODE_ALWAYS
-    await get_tree().process_frame
-    load_game()
+
 
 func _process(delta: float) -> void:
+    if NetworkManager.in_match or get_tree().paused or not get_tree().get_first_node_in_group("player"):
+        return
     elapsed_time_seconds += delta
     _autosave_timer += delta
     _since_save += delta
@@ -46,7 +48,8 @@ func register_enemy_kill() -> void:
     request_save()
 
 func save_game() -> bool:
-    if _busy:
+    var director := get_tree().get_first_node_in_group("director")
+    if _busy or NetworkManager.in_match or resume_pending or not director or director.finished or director.intro_active:
         return false
     var player := get_tree().get_first_node_in_group("player")
     if not is_instance_valid(player):
@@ -83,7 +86,10 @@ func save_game() -> bool:
             "searched": bool(container.searched)
         })
     var data := {
-        "version": 1,
+        "version": 2,
+        "chapter": NetworkManager.chapter,
+        "side": NetworkManager.player_side,
+        "checkpoint": director.checkpoint(),
         "map": MAP_VERSION,
         "saved_at_unix": int(Time.get_unix_time_from_system()),
         "player_stats": {
@@ -106,14 +112,36 @@ func save_game() -> bool:
         "placed_barricades": barricades,
         "loot_containers": searched_containers
     }
-    var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+    var file := FileAccess.open(SAVE_PATH + ".tmp", FileAccess.WRITE)
     if file == null:
         _busy = false
         push_warning("RESET NIGHT save failed: " + error_string(FileAccess.get_open_error()))
         return false
     file.store_string(JSON.stringify(data, "\t"))
+    file.flush()
+    var ok := file.get_error() == OK
     file.close()
     _busy = false
+    return ok and DirAccess.rename_absolute(ProjectSettings.globalize_path(SAVE_PATH + ".tmp"), ProjectSettings.globalize_path(SAVE_PATH)) == OK
+
+func resume() -> bool:
+    if NetworkManager.in_match or not FileAccess.file_exists(SAVE_PATH):
+        return false
+    var data = JSON.parse_string(FileAccess.get_file_as_string(SAVE_PATH))
+    if not data is Dictionary or not data.get("player_stats") is Dictionary:
+        return false
+    if not int(data.get("chapter",1)) in [1,2] or not data.get("side","defense") in ["defense","attack"]:
+        return false
+    NetworkManager.close_session(false)
+    NetworkManager.chapter = int(data.get("chapter",1))
+    NetworkManager.game_mode = "solo"
+    NetworkManager.set_player_side(str(data.get("side","defense")))
+    _busy = false
+    resume_pending = true
+    get_tree().paused = false
+    if get_tree().change_scene_to_file("res://scenes/Main3D.tscn") != OK:
+        resume_pending = false
+        return false
     return true
 
 func load_game() -> bool:
@@ -129,6 +157,8 @@ func load_game() -> bool:
         push_warning("RESET NIGHT save data is invalid")
         return false
     var data: Dictionary = parsed
+    if NetworkManager.in_match or int(data.get("chapter",1)) != NetworkManager.chapter:
+        return false
     var player := get_tree().get_first_node_in_group("player")
     if not is_instance_valid(player):
         return false
@@ -161,6 +191,9 @@ func load_game() -> bool:
     if same_map:
         _restore_barricades(data.get("placed_barricades", []))
         _restore_loot_states(data.get("loot_containers", []))
+        var director := get_tree().get_first_node_in_group("director")
+        if director:
+            director.restore_checkpoint(data.get("checkpoint",{}))
     if is_instance_valid(player.hud):
         player.hud.set_health(player.health, player.max_health)
     player._notify("Kayıt yüklendi")
@@ -191,6 +224,8 @@ func _restore_loot_states(entries: Array) -> void:
                 var saved_pos := _dict_to_vector(entry.get("position", {}))
                 if container.global_position.distance_to(saved_pos) < 0.2:
                     container.searched = bool(entry.get("searched", false))
+                    if container.searched:
+                        container._open_lid()
                     break
 
 func _vector_to_dict(value: Vector3) -> Dictionary:

@@ -128,17 +128,9 @@ func _police_lights(pos: Vector3) -> void:
 	_blue.omni_range = 14.0
 	bar.add_child(_blue)
 	_blue.position = Vector3(0.6, 0.4, 0.4)
-	var car := (load("res://assets/vehicles/k-car-sedan.glb") as PackedScene).instantiate() as Node3D
-	car.scale = Vector3.ONE * 1.6
-	car.position = pos + Vector3(0, 0.48, 0)
-	car.rotation_degrees.y = 90.0
+	var car := (load("res://assets/vehicles/sedan.glb") as PackedScene).instantiate() as Node3D
+	car.position = pos
 	add_child(car)
-	var dark := StandardMaterial3D.new()
-	dark.albedo_color = Color(0.06, 0.06, 0.065)
-	dark.roughness = 0.5
-	dark.metallic = 0.4
-	for node in car.find_children("*", "MeshInstance3D", true, false):
-		(node as MeshInstance3D).material_override = dark
 
 func _soft_dot() -> GradientTexture2D:
 	var tex := GradientTexture2D.new()

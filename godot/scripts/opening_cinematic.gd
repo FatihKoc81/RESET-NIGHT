@@ -100,7 +100,7 @@ func _finish() -> void:
 		return
 	_leaving = true
 	_skip.visible = false
-	var heard := _time >= ANONS_END
+	var heard := _anons.get_playback_position() >= ANONS_END or (_time >= ANONS_END and not _anons.playing)
 	Engine.set_meta("rn_anons_heard", heard)
 	if not heard:
 		_anons.stop()

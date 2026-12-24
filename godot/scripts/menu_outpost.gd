@@ -5,7 +5,7 @@ extends Node3D
 ## Mobil için: tek yönlü ay ışığı + az sayıda yerel ışık, gölgeler kapalı.
 
 const HUMAN_MODEL := preload("res://scripts/human_model.gd")
-const TRUCK := "res://assets/vehicles/k-car-truck.glb"
+const TRUCK := "res://assets/vehicles/patrol.glb"
 
 var _camera: Camera3D
 var _t := 0.0
@@ -337,27 +337,16 @@ func _truck(pos: Vector3, yaw: float) -> void:
 		return
 	var truck := packed.instantiate() as Node3D
 	truck.position = pos
-	truck.rotation.y = yaw
-	truck.scale = Vector3.ONE * 1.6
+	truck.rotation.y = PI - yaw
 	add_child(truck)
-	var olive := _mat(Color(0.36, 0.38, 0.27), 0.7, 0.1)
-	for node in truck.find_children("*", "MeshInstance3D", true, false):
-		(node as MeshInstance3D).material_override = olive
 	var head := SpotLight3D.new()
 	head.light_color = Color(1.0, 0.92, 0.75)
 	head.light_energy = 3.0
 	head.spot_range = 14.0
 	head.spot_angle = 30.0
 	truck.add_child(head)
-	head.position = Vector3(-1.2, 0.7, 0)
-	head.rotation_degrees = Vector3(-8, 90, 0)
-	var bulb := _mat(Color(1, 0.95, 0.8), 0.3)
-	bulb.emission_enabled = true
-	bulb.emission = Color(1.0, 0.9, 0.7)
-	bulb.emission_energy_multiplier = 6.0
-	for z in [-0.55, 0.55]:
-		var b := _box(Vector3(0.08, 0.16, 0.22), Vector3(-1.32, 0.62, z), bulb, truck)
-		b.scale = Vector3.ONE / 1.6
+	head.position = Vector3(2.56, 0.93, 0)
+	head.rotation_degrees = Vector3(-9, -90, 0)
 
 func _flood(pos: Vector3, rot: Vector3) -> void:
 	var light := SpotLight3D.new()

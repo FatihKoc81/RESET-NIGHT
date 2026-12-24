@@ -18,9 +18,14 @@ func _ready() -> void:
     add_to_group("loot_containers")
     monitoring = true
 
-func begin_search() -> void:
+var _seeker: Node3D
+
+func begin_search(who: Node3D = null) -> void:
     if searched or searching:
         return
+    if NetworkManager.in_match and not NetworkManager.is_host:
+        return
+    _seeker = who if who != null else get_tree().get_first_node_in_group("player") as Node3D
     searching = true
     search_progress = 0.0
 
@@ -37,11 +42,14 @@ func _process(delta: float) -> void:
     if not searching:
         return
     var player := get_tree().get_first_node_in_group("player") as Node3D
+    if not is_instance_valid(_seeker) or _seeker.dead:
+        cancel_search()
+        return
     if is_instance_valid(player):
-        var offset := player.global_position - global_position
+        var offset := _seeker.global_position - global_position
         if Vector2(offset.x, offset.z).length() > CANCEL_DISTANCE:
             cancel_search()
-            if player.has_method("_notify"):
+            if player == _seeker and player.has_method("_notify"):
                 player._notify("Sandıktan uzaklaştın, arama yarıda kaldı")
             return
     search_progress += delta

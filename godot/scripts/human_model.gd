@@ -76,7 +76,10 @@ static func shared_material(kind: String) -> StandardMaterial3D:
 	_materials[kind] = m
 	return m
 
-static func merged_mesh(path: String, parts: Array) -> ArrayMesh:
+var outfit := "plain"
+
+static func merged_mesh(path: String, parts: Array, uniform := "plain") -> ArrayMesh:
+	path += ":" + uniform
 	if _merged_cache.has(path):
 		return _merged_cache[path]
 	var verts := PackedVector3Array()
@@ -108,6 +111,9 @@ static func merged_mesh(path: String, parts: Array) -> ArrayMesh:
 			if mat == null or not mat.resource_name.to_lower().begins_with("skin"):
 				var grey := color.get_luminance()
 				color = color.lerp(Color(grey, grey, grey), 0.32).darkened(0.1)
+				if uniform != "plain" and grey > 0.035:
+					var dye := Color("#74934f") if uniform == "forest" else Color("#3e699a")
+					color = color.lerp(dye.darkened(clampf(0.55 - grey, 0.0, 0.5)), 0.76)
 			var base := verts.size()
 			verts.append_array(v)
 			normals.append_array(n)
@@ -227,7 +233,7 @@ func _merge_body() -> void:
 	for node in skeleton.get_children():
 		if node is MeshInstance3D and node.name != "Pistol" and node.visible:
 			parts.append(node)
-	var merged := merged_mesh(MODELS.get(model, MODELS["survivor"]), parts)
+	var merged := merged_mesh(MODELS.get(model, MODELS["survivor"]), parts, outfit)
 	if merged == null:
 		return
 	var single := MeshInstance3D.new()

@@ -3,7 +3,7 @@ extends Node
 ## araları) ekranın altında KUM TORBASI / BETON BARİYER / TARET düğmeleri çıkar. Kurulan şey
 ## oyuncunun 3 m önüne, baktığı yöne konur. Bedeli İNŞA puanıdır: başta 6, her dalga sonunda +2.
 ## Taret 16 m içindeki, görüş hattındaki en yakın düşmana ateş eder (80 mermi).
-## Kurulanlar kayda geçmez (kayıtlı oyuna devam edilince yeniden kurulmaz).
+## Kayıt, kurulu savunmaların canını ve kalan taret mühimmatını da içerir.
 
 const COSTS := {"sandbag": 1, "barrier": 2, "turret": 3}
 const NAMES := {"sandbag": "KUM TORBASI", "barrier": "BETON BARİYER", "turret": "TARET"}
@@ -119,22 +119,7 @@ func build(id: String) -> void:
 		_notify("Buraya kurulamaz: önün dolu.")
 		return
 	points -= int(COSTS[id])
-	var node: Node3D
-	match id:
-		"sandbag":
-			node = _sandbags(pos, yaw)
-		"barrier":
-			node = _barrier(pos, yaw)
-		_:
-			node = _turret(pos, yaw)
-	_built.append(node)
-	node.add_to_group("built_cover")
-	node.set_meta("build_id", id)
-	node.set_meta("hp", float(HP.get(id, 120.0)))
-	node.set_meta("max_hp", float(HP.get(id, 120.0)))
-	var map := get_tree().get_first_node_in_group("karakol_map")
-	if map != null and "cover_points" in map:
-		map.cover_points.append(pos)
+	_place(id,pos,yaw)
 	var sfx := get_node_or_null("/root/Sfx")
 	if sfx != null:
 		sfx.play("pickup", -6.0)
@@ -254,7 +239,7 @@ func _turret_tick(t: Dictionary, delta: float) -> void:
 	t["cool"] = 0.45
 	t["ammo"] = int(t["ammo"]) - 1
 	if randf() < 0.6 and best.has_method("take_damage"):
-		best.take_damage(8.0)
+		best.take_damage(8.0, true)
 	var sfx := get_node_or_null("/root/Sfx")
 	if sfx != null:
 		sfx.play_at("pistol", muzzle, -10.0, 35.0)
@@ -294,3 +279,46 @@ func _notify(text: String) -> void:
 	var player := get_tree().get_first_node_in_group("player")
 	if player != null and player.has_method("_notify"):
 		player._notify(text)
+
+
+func _place(id: String,pos: Vector3,yaw: float) -> Node3D:
+	var node: Node3D
+	match id:
+		"sandbag":
+			node = _sandbags(pos, yaw)
+		"barrier":
+			node = _barrier(pos, yaw)
+		_:
+			node = _turret(pos, yaw)
+	_built.append(node)
+	node.add_to_group("built_cover")
+	node.set_meta("build_id", id)
+	node.set_meta("hp", float(HP.get(id, 120.0)))
+	node.set_meta("max_hp", float(HP.get(id, 120.0)))
+	var map := get_tree().get_first_node_in_group("karakol_map")
+	if map != null and "cover_points" in map:
+		map.cover_points.append(pos)
+	return node
+
+func checkpoint() -> Dictionary:
+	var structures := []
+	for node in _built:
+		if not is_instance_valid(node) or node.is_queued_for_deletion():
+			continue
+		var ammo := 0
+		for t in _turrets:
+			if is_instance_valid(t.body) and t.body == node:
+				ammo = t.ammo
+		structures.append([node.get_meta("build_id"),node.position.x,node.position.z,node.rotation.y,node.get_meta("hp"),ammo])
+	return {"points":points,"items":structures}
+
+func restore(data: Dictionary, complete: int) -> void:
+	points = clampi(int(data.get("points",6)),0,20)
+	for w in range(1,complete+1):
+		set_meta("rewarded_%d" % w,true)
+	for row in data.get("items",[]):
+		if row is Array and row.size()==6 and COSTS.has(row[0]):
+			var node := _place(row[0],Vector3(row[1],0,row[2]),float(row[3]))
+			node.set_meta("hp",clampf(float(row[4]),1.0,HP[row[0]]))
+			if row[0] == "turret":
+				_turrets.back().ammo = clampi(int(row[5]),0,80)

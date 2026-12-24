@@ -1,175 +1,175 @@
 extends Node
-## Unified Android touch + standard HID/XInput gamepad input bridge.
 
-const DEFAULT_SENSITIVITY := 0.005
-const SETTINGS_PATH := "user://mobile_settings.cfg"
-## Parmak sürüklemesi kameraya doğrudan değil, birkaç karede yumuşakça işlenir.
-## Dokunmatik olaylar ekran karelerine denk gelmediği için doğrudan dönüş titriyordu.
-const LOOK_SMOOTHING := 22.0
-const PITCH_MIN := -55.0
-const PITCH_MAX := 35.0
+
+const DEFAULT_SENSITIVITY:= 0.005
+const SETTINGS_PATH:= "user://mobile_settings.cfg"
+
+
+const LOOK_SMOOTHING:= 22.0
+const PITCH_MIN:= -55.0
+const PITCH_MAX:= 35.0
 var move_vector: Vector2 = Vector2.ZERO
-var is_flashlight_on := true
-var touch_sensitivity := DEFAULT_SENSITIVITY
-var _look_touch := -1
+var is_flashlight_on:= true
+var touch_sensitivity:= DEFAULT_SENSITIVITY
+var _look_touch:= -1
 var _player: Node3D
 var _camera_pivot: Node3D
-var _active_gamepad := -1
-var _pending_look := Vector2.ZERO
-var _last_gamepad_name := ""
+var _active_gamepad:= -1
+var _pending_look:= Vector2.ZERO
+var _last_gamepad_name:= ""
 
 func _ready() -> void:
-    _load_settings()
-    _install_gamepad_mappings()
-    Input.joy_connection_changed.connect(_on_joy_connection_changed)
-    _refresh_gamepad()
+	_load_settings()
+	_install_gamepad_mappings()
+	Input.joy_connection_changed.connect(_on_joy_connection_changed)
+	_refresh_gamepad()
 
 func _process(delta: float) -> void:
-    _apply_pending_look(delta)
-    if _active_gamepad < 0:
-        return
-    var look := Vector2(
-        Input.get_joy_axis(_active_gamepad, JOY_AXIS_RIGHT_X),
-        Input.get_joy_axis(_active_gamepad, JOY_AXIS_RIGHT_Y)
-    )
-    if look.length() > 0.16:
-        _find_camera()
-        if is_instance_valid(_player) and is_instance_valid(_camera_pivot):
-            var sensitivity_scale := touch_sensitivity / DEFAULT_SENSITIVITY
-            var turn_speed := 2.8 * sensitivity_scale
-            _player.rotation.y -= look.x * turn_speed * delta
-            _camera_pivot.rotation.x = clampf(_camera_pivot.rotation.x - look.y * turn_speed * 0.72 * delta, deg_to_rad(PITCH_MIN), deg_to_rad(PITCH_MAX))
+	_apply_pending_look(delta)
+	if _active_gamepad < 0:
+		return
+	var look:= Vector2(
+		Input.get_joy_axis(_active_gamepad, JOY_AXIS_RIGHT_X),
+		Input.get_joy_axis(_active_gamepad, JOY_AXIS_RIGHT_Y)
+	)
+	if look.length() > 0.16:
+		_find_camera()
+		if is_instance_valid(_player) and is_instance_valid(_camera_pivot) and not _player.controls_locked:
+			var sensitivity_scale:= touch_sensitivity / DEFAULT_SENSITIVITY
+			var turn_speed:= 2.8 * sensitivity_scale * (0.5 if _player.focused else 1.0)
+			_player.rotation.y -= look.x * turn_speed * delta
+			_camera_pivot.rotation.x = clampf(_camera_pivot.rotation.x - look.y * turn_speed * 0.72 * delta, deg_to_rad(PITCH_MIN), deg_to_rad(PITCH_MAX))
 
 func _input(event: InputEvent) -> void:
-    if not OS.has_feature("mobile"):
-        return
-    var screen_size := get_viewport().get_visible_rect().size
-    if event is InputEventScreenTouch:
-        if event.pressed:
-            # Joystick bölgesi (sol alt) dışındaki her yer bakış alanıdır; eylem
-            # düğmeleri kendi dokunuşlarını önce alıp tüketir.
-            var in_stick: bool = event.position.x < screen_size.x * 0.40 and event.position.y > screen_size.y * 0.48
-            if not in_stick and _look_touch == -1:
-                _look_touch = event.index
-                _find_camera()
-        elif event.index == _look_touch:
-            _look_touch = -1
-    elif event is InputEventScreenDrag and event.index == _look_touch:
-        _rotate_camera(event.relative)
+	if not OS.has_feature("mobile"):
+		return
+	var screen_size:= get_viewport().get_visible_rect().size
+	if event is InputEventScreenTouch:
+		if event.pressed:
 
-## Kol düzeni (tüm kollar, device -1):
-## Sol çubuk yürü, L3 koş, sağ çubuk bak, X/LT vur, RT ateş, B doldur, RB molotof,
-## A ara, ▼ ilk yardım, ▲ fener, LB fener, Y çanta, START duraklat.
+
+			var in_stick: bool = event.position.x < screen_size.x * 0.4 and event.position.y > screen_size.y * 0.48
+			if not in_stick and _look_touch == -1:
+				_look_touch = event.index
+				_find_camera()
+		elif event.index == _look_touch:
+			_look_touch = -1
+	elif event is InputEventScreenDrag and event.index == _look_touch:
+		_rotate_camera(event.relative)
+
+
 func _install_gamepad_mappings() -> void:
-    _bind_axis("move_left", JOY_AXIS_LEFT_X, -1.0)
-    _bind_axis("move_right", JOY_AXIS_LEFT_X, 1.0)
-    _bind_axis("move_forward", JOY_AXIS_LEFT_Y, -1.0)
-    _bind_axis("move_back", JOY_AXIS_LEFT_Y, 1.0)
-    _bind_button("attack", JOY_BUTTON_X)
-    _bind_button("interact", JOY_BUTTON_A)
-    _bind_button("reload", JOY_BUTTON_B)
-    _bind_button("toggle_inventory", JOY_BUTTON_Y)
-    _bind_button("toggle_flashlight", JOY_BUTTON_LEFT_SHOULDER)
-    _bind_button("toggle_flashlight", JOY_BUTTON_DPAD_UP)
-    _bind_button("throw_molotov", JOY_BUTTON_RIGHT_SHOULDER)
-    _bind_button("use_first_aid", JOY_BUTTON_DPAD_DOWN)
-    _bind_button("sprint", JOY_BUTTON_LEFT_STICK)
-    _bind_button("pause_game", JOY_BUTTON_START)
-    _bind_axis("fire_shotgun", JOY_AXIS_TRIGGER_RIGHT, 1.0)
-    _bind_axis("attack", JOY_AXIS_TRIGGER_LEFT, 1.0)
-    # Godot'nun varsayılan ui_accept/ui_cancel eylemlerinde kol yok: menüler için A/B ekle.
-    _bind_button("ui_accept", JOY_BUTTON_A)
-    _bind_button("ui_cancel", JOY_BUTTON_B)
+	_bind_axis("move_left", JOY_AXIS_LEFT_X, -1.0)
+	_bind_axis("move_right", JOY_AXIS_LEFT_X, 1.0)
+	_bind_axis("move_forward", JOY_AXIS_LEFT_Y, -1.0)
+	_bind_axis("move_back", JOY_AXIS_LEFT_Y, 1.0)
+	_bind_button("attack", JOY_BUTTON_X)
+	_bind_button("interact", JOY_BUTTON_A)
+	_bind_button("focus_aim", JOY_BUTTON_RIGHT_STICK)
+	_bind_button("scan_area", JOY_BUTTON_DPAD_RIGHT)
+	_bind_button("reload", JOY_BUTTON_B)
+	_bind_button("toggle_inventory", JOY_BUTTON_Y)
+	_bind_button("toggle_flashlight", JOY_BUTTON_LEFT_SHOULDER)
+	_bind_button("toggle_flashlight", JOY_BUTTON_DPAD_UP)
+	_bind_button("throw_molotov", JOY_BUTTON_RIGHT_SHOULDER)
+	_bind_button("use_first_aid", JOY_BUTTON_DPAD_DOWN)
+	_bind_button("sprint", JOY_BUTTON_LEFT_STICK)
+	_bind_button("pause_game", JOY_BUTTON_START)
+	_bind_axis("fire_shotgun", JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	_bind_axis("attack", JOY_AXIS_TRIGGER_LEFT, 1.0)
+
+	_bind_button("ui_accept", JOY_BUTTON_A)
+	_bind_button("ui_cancel", JOY_BUTTON_B)
 
 func _bind_button(action: String, button_index: int) -> void:
-    if not InputMap.has_action(action):
-        InputMap.add_action(action)
-    for existing in InputMap.action_get_events(action):
-        if existing is InputEventJoypadButton and existing.button_index == button_index:
-            return
-    var event := InputEventJoypadButton.new()
-    event.device = -1
-    event.button_index = button_index
-    InputMap.action_add_event(action, event)
+	if not InputMap.has_action(action):
+		InputMap.add_action(action)
+	for existing in InputMap.action_get_events(action):
+		if existing is InputEventJoypadButton and existing.button_index == button_index:
+			return
+	var event:= InputEventJoypadButton.new()
+	event.device = -1
+	event.button_index = button_index
+	InputMap.action_add_event(action, event)
 
 func _bind_axis(action: String, axis_index: int, direction: float) -> void:
-    if not InputMap.has_action(action):
-        InputMap.add_action(action)
-    for existing in InputMap.action_get_events(action):
-        if existing is InputEventJoypadMotion and existing.axis == axis_index and signf(existing.axis_value) == direction:
-            return
-    var event := InputEventJoypadMotion.new()
-    event.device = -1
-    event.axis = axis_index
-    event.axis_value = direction
-    InputMap.action_add_event(action, event)
+	if not InputMap.has_action(action):
+		InputMap.add_action(action)
+	for existing in InputMap.action_get_events(action):
+		if existing is InputEventJoypadMotion and existing.axis == axis_index and signf(existing.axis_value) == direction:
+			return
+	var event:= InputEventJoypadMotion.new()
+	event.device = -1
+	event.axis = axis_index
+	event.axis_value = direction
+	InputMap.action_add_event(action, event)
 
 func _on_joy_connection_changed(_device: int, _connected: bool) -> void:
-    _refresh_gamepad()
+	_refresh_gamepad()
 
 func _refresh_gamepad() -> void:
-    var pads := Input.get_connected_joypads()
-    _active_gamepad = int(pads[0]) if not pads.is_empty() else -1
-    _last_gamepad_name = Input.get_joy_name(_active_gamepad) if _active_gamepad >= 0 else ""
-    if _active_gamepad >= 0:
-        print("RESET NIGHT gamepad connected: ", _last_gamepad_name)
+	var pads:= Input.get_connected_joypads()
+	_active_gamepad = int(pads[0]) if not pads.is_empty() else -1
+	_last_gamepad_name = Input.get_joy_name(_active_gamepad) if _active_gamepad >= 0 else ""
+	if _active_gamepad >= 0:
+		print("RESET NIGHT gamepad connected: ", _last_gamepad_name)
 
 func is_sprint_requested() -> bool:
-    if InputMap.has_action("sprint") and Input.is_action_pressed("sprint"):
-        return true
-    if _active_gamepad < 0:
-        return false
-    var stick := Vector2(
-        Input.get_joy_axis(_active_gamepad, JOY_AXIS_LEFT_X),
-        Input.get_joy_axis(_active_gamepad, JOY_AXIS_LEFT_Y)
-    )
-    return stick.length() >= 0.88
+	if InputMap.has_action("sprint") and Input.is_action_pressed("sprint"):
+		return true
+	if _active_gamepad < 0:
+		return false
+	var stick:= Vector2(
+		Input.get_joy_axis(_active_gamepad, JOY_AXIS_LEFT_X),
+		Input.get_joy_axis(_active_gamepad, JOY_AXIS_LEFT_Y)
+	)
+	return stick.length() >= 0.88
 
 func get_gamepad_name() -> String:
-    return _last_gamepad_name
+	return _last_gamepad_name
 
 func has_gamepad() -> bool:
-    return _active_gamepad >= 0
+	return _active_gamepad >= 0
 
 func _find_camera() -> void:
-    if not is_instance_valid(_player):
-        _player = get_tree().get_first_node_in_group("player")
-    if is_instance_valid(_player):
-        _camera_pivot = _player.get_node_or_null("CameraPivot")
+	if not is_instance_valid(_player):
+		_player = get_tree().get_first_node_in_group("player")
+	if is_instance_valid(_player):
+		_camera_pivot = _player.get_node_or_null("CameraPivot")
 
 func _rotate_camera(relative: Vector2) -> void:
-    _find_camera()
-    if not _can_look():
-        _pending_look = Vector2.ZERO
-        return
-    _pending_look += relative * touch_sensitivity
+	_find_camera()
+	if not _can_look():
+		_pending_look = Vector2.ZERO
+		return
+	_pending_look += relative * touch_sensitivity * (0.5 if _player.focused else 1.0)
 
-## Biriken sürüklemenin her karede bir kısmını uygular: hızlı tepki, titremesiz dönüş.
+
 func _apply_pending_look(delta: float) -> void:
-    if _pending_look.length_squared() < 0.0000001:
-        _pending_look = Vector2.ZERO
-        return
-    if not _can_look():
-        _pending_look = Vector2.ZERO
-        return
-    var step := _pending_look * (1.0 - exp(-LOOK_SMOOTHING * delta))
-    _pending_look -= step
-    _player.rotation.y -= step.x
-    _camera_pivot.rotation.x = clampf(_camera_pivot.rotation.x - step.y, deg_to_rad(PITCH_MIN), deg_to_rad(PITCH_MAX))
+	if _pending_look.length_squared() < 1e-07:
+		_pending_look = Vector2.ZERO
+		return
+	if not _can_look():
+		_pending_look = Vector2.ZERO
+		return
+	var step:= _pending_look * (1.0 - exp( - LOOK_SMOOTHING * delta))
+	_pending_look -= step
+	_player.rotation.y -= step.x
+	_camera_pivot.rotation.x = clampf(_camera_pivot.rotation.x - step.y, deg_to_rad(PITCH_MIN), deg_to_rad(PITCH_MAX))
 
 func _can_look() -> bool:
-    if not is_instance_valid(_player) or not is_instance_valid(_camera_pivot):
-        return false
-    # Sinematik sırasında ya da ölünce dokunuş kamerayı çevirmesin.
-    return not bool(_player.get("dead")) and not bool(_player.get("controls_locked"))
+	if not is_instance_valid(_player) or not is_instance_valid(_camera_pivot):
+		return false
+
+	return not bool(_player.get("dead")) and not bool(_player.get("controls_locked"))
 
 func set_touch_sensitivity(value: float) -> void:
-    touch_sensitivity = clampf(value, 0.001, 0.015)
-    var config := ConfigFile.new()
-    config.set_value("touch", "sensitivity", touch_sensitivity)
-    config.save(SETTINGS_PATH)
+	touch_sensitivity = clampf(value, 0.001, 0.015)
+	var config:= ConfigFile.new()
+	config.set_value("touch", "sensitivity", touch_sensitivity)
+	config.save(SETTINGS_PATH)
 
 func _load_settings() -> void:
-    var config := ConfigFile.new()
-    if config.load(SETTINGS_PATH) == OK:
-        touch_sensitivity = clampf(float(config.get_value("touch", "sensitivity", DEFAULT_SENSITIVITY)), 0.001, 0.015)
+	var config:= ConfigFile.new()
+	if config.load(SETTINGS_PATH) == OK:
+		touch_sensitivity = clampf(float(config.get_value("touch", "sensitivity", DEFAULT_SENSITIVITY)), 0.001, 0.015)

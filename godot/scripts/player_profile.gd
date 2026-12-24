@@ -67,6 +67,8 @@ func _load() -> void:
     credits = int(_config.get_value("profile", "credits", START_CREDITS))
     diamonds = int(_config.get_value("profile", "diamonds", START_DIAMONDS))
     upgrades = _config.get_value("profile", "upgrades", {})
+    owned.merge(_config.get_value("gear", "owned", {}))
+    loadout.merge(_config.get_value("gear", "active", {}), true)
     stats = _config.get_value("profile", "stats", {})
     daily_day = str(_config.get_value("daily", "day", ""))
     daily_progress = _config.get_value("daily", "progress", {})
@@ -95,6 +97,8 @@ func save() -> void:
     _config.set_value("reward", "streak", reward_streak)
     _config.set_value("achievements", "claimed", achievements_claimed)
     _config.set_value("inbox", "messages", messages)
+    _config.set_value("gear", "owned", owned)
+    _config.set_value("gear", "active", loadout)
     _config.save(PATH)
     changed.emit()
 
@@ -136,10 +140,9 @@ func stat(key: String) -> int:
 ## Maç sonunda çağrılır; kazanılan kredi ve XP'yi hesaplar, kaydeder ve döndürür.
 func finish_match(kills: int, crates: int, waves: int, victory: bool, side: String) -> Dictionary:
     _roll_daily()
-    var earned_credits := kills * 25 + crates * 120 + waves * 150 + (1000 if victory else 0)
+    var earned_credits := crates * 120 + waves * 150 + (1000 if victory else 0)
     var earned_xp := kills * 10 + crates * 40 + waves * 60 + (400 if victory else 0)
     credits += earned_credits
-    stats["kills"] = stat("kills") + kills
     stats["crates"] = stat("crates") + crates
     stats["waves"] = stat("waves") + waves
     stats["games"] = stat("games") + 1
@@ -148,7 +151,6 @@ func finish_match(kills: int, crates: int, waves: int, victory: bool, side: Stri
         stats["win_" + side] = 1
         if stat("win_defense") > 0 and stat("win_attack") > 0:
             stats["both_sides"] = 1
-    daily_progress["kills"] = int(daily_progress.get("kills", 0)) + kills
     daily_progress["crates"] = int(daily_progress.get("crates", 0)) + crates
     daily_progress["waves"] = int(daily_progress.get("waves", 0)) + waves
     var levels := add_xp(earned_xp)
@@ -299,3 +301,38 @@ static func format_number(value: int) -> String:
         out = "." + text.substr(text.length() - 3) + out
         text = text.substr(0, text.length() - 3)
     return ("-" if value < 0 else "") + text + out
+
+const GEAR := {
+    "standard": ["weapon", "Pompalı", "6 saçma • yakın mesafe", 0, 0],
+    "pistol": ["weapon", "Hizmet tabancası", "Hızlı atış • 46 hasar", 1500, 0],
+    "breach": ["weapon", "Taarruz pompalısı", "8 saçma • dar dağılım", 3500, 0],
+    "plain": ["outfit", "Standart kıyafet", "Temel imha ödülü", 0, 0],
+    "forest": ["outfit", "Orman devriyesi", "+%20 imha skoru ve kredi", 2000, 20],
+    "night": ["outfit", "Gece timi", "+%40 imha skoru ve kredi", 5000, 40],
+}
+var loadout := {"weapon": "standard", "outfit": "plain"}
+var owned := {"standard": true, "plain": true}
+
+func equip_item(id: String) -> bool:
+    if not GEAR.has(id):
+        return false
+    var item: Array = GEAR[id]
+    if not owned.has(id):
+        var cost := int(item[3])
+        if credits < cost:
+            return false
+        credits -= cost
+        owned[id] = true
+    loadout[item[0]] = id
+    save()
+    return true
+
+func reward_kill(points: int) -> Vector2i:
+    _roll_daily()
+    stats["kills"] = stat("kills") + 1
+    daily_progress["kills"] = int(daily_progress.get("kills", 0)) + 1
+    var factor := 1.0 + float(GEAR[loadout.outfit][4]) / 100.0
+    var cash := roundi(50 * factor) + (150 if stat("kills") % 5 == 0 else 0)
+    credits += cash
+    save()
+    return Vector2i(roundi(points * factor), cash)

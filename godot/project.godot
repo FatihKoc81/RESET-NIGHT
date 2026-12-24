@@ -7,11 +7,11 @@ config/icon="res://assets/reset_night_icon.png"
 run/main_scene="res://scenes/ui/OpeningCinematic.tscn"
 run/max_fps=60
 boot_splash/bg_color=Color(0.0196, 0.0275, 0.0392, 1)
-boot_splash/show_image=true
+boot_splash/show_image=false
 boot_splash/image="res://assets/boot_splash.png"
 boot_splash/fullsize=false
 boot_splash/use_filter=true
-config/features=PackedStringArray("4.3", "GL Compatibility")
+config/features=PackedStringArray("4.6", "GL Compatibility")
 
 [display]
 window/size/viewport_width=1280
@@ -56,6 +56,8 @@ move_left={"deadzone":0.2,"events":[Object(InputEventKey,"physical_keycode":65)]
 move_right={"deadzone":0.2,"events":[Object(InputEventKey,"physical_keycode":68)]}
 attack={"deadzone":0.2,"events":[Object(InputEventKey,"physical_keycode":32)]}
 throw_molotov={"deadzone":0.2,"events":[Object(InputEventKey,"physical_keycode":81)]}
+focus_aim={"deadzone":0.2,"events":[Object(InputEventKey,"physical_keycode":67)]}
+scan_area={"deadzone":0.2,"events":[Object(InputEventKey,"physical_keycode":86)]}
 fire_shotgun={"deadzone":0.2,"events":[Object(InputEventKey,"physical_keycode":70)]}
 reload={"deadzone":0.2,"events":[Object(InputEventKey,"physical_keycode":82)]}
 toggle_flashlight={"deadzone":0.2,"events":[Object(InputEventKey,"physical_keycode":76)]}
