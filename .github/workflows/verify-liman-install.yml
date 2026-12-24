@@ -14,11 +14,11 @@ jobs:
         run: |
           curl --proto '=https' --retry 3 -fLsS "https://github.com/$GITHUB_REPOSITORY/releases/download/android-merge-test-1.26.0/RESET-NIGHT-1.26.0.apk" -o game.apk
           echo '03dbf9dfbc490b380b8f30e35f05f019ba673630fda616c326e31c2816edbeda  game.apk' | sha256sum -c -
-      - name: Set up Android 13 virtual device
+      - name: Set up Android 11 virtual device
         shell: bash
         run: |
           set -euo pipefail
-          image='system-images;android-33;google_apis;x86_64'
+          image='system-images;android-30;google_apis;x86_64'
           tools="$ANDROID_HOME/cmdline-tools/latest/bin"
           "$tools/sdkmanager" --install 'platform-tools' 'emulator' "$image" >sdk.log 2>&1 || { tail -c 800 sdk.log; exit 1; }
           export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
@@ -26,7 +26,7 @@ jobs:
           echo no | "$tools/avdmanager" create avd --force -n Liman -k "$image" --device 'pixel_4' --path "$ANDROID_AVD_HOME/Liman.avd"
           "$tools/avdmanager" list avd
           if ! test -f "$ANDROID_AVD_HOME/Liman.ini"; then
-            printf 'avd.ini.encoding=UTF-8\npath=%s/Liman.avd\ntarget=android-33\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/Liman.ini"
+            printf 'avd.ini.encoding=UTF-8\npath=%s/Liman.avd\ntarget=android-30\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/Liman.ini"
           fi
           test -f "$ANDROID_AVD_HOME/Liman.avd/config.ini"
           echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
@@ -49,6 +49,7 @@ jobs:
             sleep 3
           done
           adb shell getprop ro.product.cpu.abilist
+          adb shell getprop ro.dalvik.vm.native.bridge
           adb shell input keyevent 82
           adb shell wm size 540x1200
           adb shell wm density 250
