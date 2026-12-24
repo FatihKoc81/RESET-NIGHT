@@ -1,0 +1,117 @@
+name: RESET NIGHT 1.26.1 signed Android test
+on:
+  push:
+    branches: [publish-android-1261-once]
+
+permissions:
+  contents: write
+concurrency:
+  group: reset-night-1261-prerelease
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'FatihKoc81/RESET-NIGHT'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    env:
+      APK: RESET-NIGHT-1.26.1.apk
+      SHA: ebf7c54b71523fd397241c446b52348b2ccef6ad32f6e5daf54e08c4487aae27
+      SOURCE: 4420feda61d966212cb8bd873555993c9bd29831
+      TAG: android-merge-test-1.26.1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify base and extract x86_64 engine from the official Godot release
+        run: |
+          set -euo pipefail
+          curl --proto '=https' -fsSL --retry 3 "https://github.com/$GITHUB_REPOSITORY/releases/download/android-merge-test-1.26.0/RESET-NIGHT-1.26.0.apk" -o old.apk
+          echo '03dbf9dfbc490b380b8f30e35f05f019ba673630fda616c326e31c2816edbeda  old.apk' | sha256sum -c -
+          curl --proto '=https' -fsSL --retry 3 'https://github.com/godotengine/godot-builds/releases/download/4.6.3-stable/Godot_v4.6.3-stable_export_templates.tpz' -o godot.tpz
+          echo '3fbe2c0e2dec9d537ab9ec97bcf8da91dcf23357fc51f67092dd068d839290a8  godot.tpz' | sha256sum -c -
+          unzip -p godot.tpz templates/android_release.apk > template.apk
+          /usr/bin/python3 u1261/assemble.py old.apk template.apk "$APK"
+          echo "$SHA  $APK" | sha256sum -c -
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
+          "$signer" verify --verbose --print-certs "$APK"
+          "$(dirname "$signer")/zipalign" -c -P 16 4 "$APK"
+      - name: Set up Android 13 virtual device
+        shell: bash
+        run: |
+          set -euo pipefail
+          image='system-images;android-33;google_apis;x86_64'
+          tools="$ANDROID_HOME/cmdline-tools/latest/bin"
+          "$tools/sdkmanager" --install 'platform-tools' 'emulator' "$image" >sdk.log 2>&1 || { tail -c 800 sdk.log; exit 1; }
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$tools/avdmanager" create avd --force -n Liman -k "$image" --device 'pixel_4' --path "$ANDROID_AVD_HOME/Liman.avd"
+          "$tools/avdmanager" list avd
+          if ! test -f "$ANDROID_AVD_HOME/Liman.ini"; then
+            printf 'avd.ini.encoding=UTF-8\npath=%s/Liman.avd\ntarget=android-33\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/Liman.ini"
+          fi
+          test -f "$ANDROID_AVD_HOME/Liman.avd/config.ini"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          if ! test -r /dev/kvm || ! test -w /dev/kvm; then
+            sudo setfacl -m u:"$(id -un)":rw /dev/kvm
+          fi
+      - name: Install and launch the universal package
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          emulator -list-avds
+          adb start-server
+          emulator -avd Liman -no-window -no-audio -no-boot-anim -no-snapshot -gpu software -camera-back none -camera-front none -memory 3072 -cores 2 >emulator.log 2>&1 &
+          pid=$!
+          trap 'tail -c 650 emulator.log; adb emu kill || true' EXIT
+          for n in {1..100}; do
+            kill -0 "$pid" || exit 1
+            if [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; then break; fi
+            sleep 3
+          done
+          adb shell getprop ro.product.cpu.abilist
+          adb shell getprop ro.dalvik.vm.native.bridge
+          adb shell input keyevent 82
+          adb shell wm size 540x1200
+          adb shell wm density 250
+          adb install --no-streaming "$APK"
+          id=com.fatihkoc.resetnight.godot3d.merge.test
+          adb shell pm path "$id"
+          adb logcat -c
+          launch=$(adb shell cmd package resolve-activity --brief "$id" | tr -d '\r' | tail -1)
+          echo "$launch"
+          adb shell am start -W -n "$launch"
+          sleep 12
+          adb shell input tap 1145 25
+          sleep 25
+          adb logcat -d -s godot Godot AndroidRuntime libc DEBUG >runtime.log
+          tail -n 70 runtime.log
+          adb shell pidof "$id"
+          adb shell dumpsys activity activities | grep -E 'ResumedActivity|topResumedActivity' | grep -F "$id"
+          if grep -Eq 'SCRIPT ERROR|Fatal signal|FATAL EXCEPTION|Error loading resource|Failed to load script|Program linking failed' runtime.log; then exit 1; fi
+          echo 'APK INSTALL AND START OK'
+      - name: Publish a separate prerelease with one Android package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "$SHA  $APK" | sha256sum -c -
+          cat > "$RUNNER_TEMP/notes" <<'TEXT'
+          **Android ARM64 ve x86_64 · Test sürümü 1.26.1 (54)**
+
+          Bu tek APK hem ARM64 telefonda hem x86_64 emülatörde kendi işlemci mimarisini kullanır. 1.26.0 sürümünü aynı imzayla günceller.
+
+          **Kurulum uyarısı** — 1.25.0 birleşik test sürümüyle paket adı aynı, imza farklı. Önceki sürümün üzerine kurulamaz. Uygulamayı kaldırmak yerel kayıtları silebilir.
+
+          - Hikâye Modu → 2. Yıl → Liman. İkmali topla, iki panoya güç ver ve son feribotu koru.
+          - Ekip modunda aynı yerel ağ üzerinden 2–4 oyuncu. Boş yerleri müttefik botlar doldurur.
+          - Tek kişilik kayıtta inşa, pano ve dalga ilerlemesi korunur. Özgün açılış anonsu değişmedi.
+          TEXT
+          printf '\nSHA-256 `%s`\n' "$SHA" >> "$RUNNER_TEMP/notes"
+          id=$(gh api -X POST "repos/$GITHUB_REPOSITORY/releases" -f tag_name="$TAG" -f target_commitish="$SOURCE" -f name="RESET NIGHT 1.26.1 · Liman · Android" -F draft=true -F prerelease=true -f body="$(cat "$RUNNER_TEMP/notes")" --jq .id)
+          curl --proto '=https' -fsS -H "Authorization: Bearer $GH_TOKEN" -H 'Content-Type: application/vnd.android.package-archive' --data-binary "@$APK" "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$id/assets?name=$APK" -o "$RUNNER_TEMP/upload.json"
+          test "$(jq -r .state "$RUNNER_TEMP/upload.json")" = uploaded
+          test "$(jq -r .size "$RUNNER_TEMP/upload.json")" = "$(stat -c %s "$APK")"
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$id" -F draft=false -F prerelease=true -f make_latest=false --jq .html_url
