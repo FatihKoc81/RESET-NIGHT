@@ -24,6 +24,9 @@ func _run() -> void:
 	elif args[1] == "gez":
 		for c in args[2].split(","):
 			await _tour(int(c))
+	elif args[1] == "bak":
+		for c in args[2].split(","):
+			await _bakis(int(c))
 	elif args[1] == "savas":
 		for c in args[2].split(","):
 			await _battle(int(c))
@@ -152,6 +155,65 @@ func _night(chapter: int, card: bool) -> void:
 		d._update_relay()
 		await create_timer(1.0).timeout
 		await shot("jenerator")
+
+## Oyun kamerasından karşılaştırma kareleri: aynı yerler tools/harita/bak3.py ön izlemesinde ve rakip resimlerinin yanında kullanılır.
+## [ad, oyuncu, bakış açısı, ekip [model, silah, x, z, açı], düşman [tür, x, z]]
+const BAKIS := {
+	false: [
+		["kapi", Vector3(1.2, 0.1, -1.0), 0.0, [["swat", "tufek", 4.3, 1.5, -6.0], ["defender_f", "pistol", -3.6, 2.4, 8.0]], [["walker", -0.6, 9.4], ["gunner", 2.6, 14.6], ["walker", -2.6, 12.6]]],
+		["avlu", Vector3(3.4, 0.1, 5.6), 205.0, [["defender_f", "tufek", 0.4, 4.0, 215.0]], [["walker", -6.4, -8.4], ["gunner", -1.2, -11.6]]],
+		["cadde", Vector3(-9.0, 0.1, 27.0), 95.0, [["swat", "tufek", -7.0, 29.0, 95.0]], [["walker", 4.4, 26.4], ["runner", 8.0, 23.0], ["gunner", 12.0, 28.4]]],
+		["kapi-dis", Vector3(1.0, 0.1, 27.5), 188.0, [["swat", "tufek", 3.6, 25.4, 185.0]], [["walker", -0.8, 18.8], ["gunner", 1.6, 9.0]]],
+	],
+	true: [
+		["rihtim", Vector3(0, 0.1, 10.0), 180.0, [["swat", "tufek", 2.6, 7.6, 176.0]], [["walker", -1.4, -4.0], ["gunner", 3.0, -8.0]]],
+		["vinc", Vector3(-6.0, 0.1, 2.0), 120.0, [["defender_f", "tufek", -3.6, 2.4, 122.0]], [["walker", 4.0, -4.0], ["runner", 6.0, -2.0]]],
+		["konteyner", Vector3(-14.0, 0.1, 18.0), 60.0, [["swat", "tufek", -11.6, 18.0, 64.0]], [["walker", -3.0, 24.0], ["gunner", 2.0, 26.0]]],
+	],
+}
+
+func _bakis(chapter: int) -> void:
+	await _night(chapter, false)
+	var d := get_first_node_in_group("director")
+	var p: CharacterBody3D = get_first_node_in_group("player")
+	var spawner := current_scene.get_node("EnemySpawner")
+	var etiket := "bak-%02d-" % chapter
+	for row in BAKIS[bool(d.harbor)]:
+		for e in get_nodes_in_group("enemies") + get_nodes_in_group("bakis_ekip"):
+			e.queue_free()
+		for ally in get_nodes_in_group("allies"):
+			ally.visible = false
+		await frames(2)
+		p.global_position = row[1]
+		p.rotation.y = deg_to_rad(float(row[2])) + PI
+		p.get_node("CameraPivot").rotation.x = deg_to_rad(-2.0)
+		for q in row[3]:
+			var kisi := Node3D.new()
+			kisi.set_script(load("res://scripts/human_model.gd"))
+			kisi.set("model", q[0])
+			kisi.set("weapon", q[1])
+			kisi.set("aiming", true)
+			kisi.add_to_group("bakis_ekip")
+			current_scene.add_child(kisi)
+			kisi.global_position = Vector3(q[2], 0.0, q[3])
+			kisi.rotation.y = deg_to_rad(float(q[4])) + PI
+		for q in row[4]:
+			var e: Node3D = spawner.spawn_one(q[0])
+			if e == null:
+				continue
+			e.set_physics_process(false)
+			e.global_position = Vector3(q[1], 0.05, q[2])
+			e.look_at(Vector3(p.global_position.x, 0.05, p.global_position.z))
+		await create_timer(0.9).timeout
+		p.fire(true)
+		await create_timer(0.25).timeout
+		await shot(etiket + str(row[0]) + "-ekran")
+		var katman := root.find_children("*", "CanvasLayer", true, false)
+		for layer in katman:
+			layer.offset = Vector2(9000, 0)
+		await shot(etiket + str(row[0]))
+		for layer in katman:
+			layer.offset = Vector2.ZERO
 
 ## Çatışma kareleri: oyuncunun kendi kamerası ve yandan bakış.
 func _battle(chapter: int) -> void:

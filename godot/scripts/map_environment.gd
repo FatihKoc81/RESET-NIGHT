@@ -60,6 +60,7 @@ func _ready() -> void:
 		_build_ground()
 		_build_karakol()
 		_build_boundary()
+		_ek_engeller("karakol")
 		_gizli = false
 		_build_loot_containers()
 	_build_tasks()
@@ -70,12 +71,44 @@ func _ready() -> void:
 	weather.kind = str(plan.weather)
 	weather.dark = bool(plan.blackout)
 	add_child(weather)
+	_isik_ortami()
 	_glow_layer = preload("res://scripts/parilti.gd").new()
 	add_child(_glow_layer)
 	_glow_layer.build("liman" if is_harbor else "karakol", str(plan.weather))
 	if plan.blackout:
 		set_power(false)
 	_start_director()
+
+## Işık hacmi olan haritada ay haritaya pişmiştir; ortam ışığı ve motor sisi yalnız ışıksız küçük parçalar içindir.
+func _isik_ortami() -> void:
+	var env := ($WorldEnvironment as WorldEnvironment).environment
+	env.adjustment_enabled = true
+	env.adjustment_color_correction = preload("res://scripts/renk_tablosu.gd").al()
+	if not is_instance_valid(gercek) or gercek.hacim == null:
+		return
+	gercek.hacim.hava(str(plan.weather))
+	($Moonlight as DirectionalLight3D).visible = false
+	env.ambient_light_color = Color(0.46, 0.50, 0.62)
+	env.fog_light_color = Color(0.20, 0.21, 0.26)
+	env.fog_density = 0.013 * (2.6 if str(plan.weather) == "fog" else 1.0)
+	env.fog_height_density = 0.0
+	gercek.hacim.giydir_hepsi.call_deferred(get_tree().root)
+
+## Haritayla birlikte üretilen ek çarpışma kutuları (tools/harita: engel()).
+func _ek_engeller(ad: String) -> void:
+	var yol := "res://assets/gercek/harita/%s_engel.json" % ad
+	if not FileAccess.file_exists(yol):
+		return
+	for k in JSON.parse_string(FileAccess.get_file_as_string(yol)):
+		var body := StaticBody3D.new()
+		body.position = Vector3(k[0], k[1], k[2])
+		body.rotation.y = deg_to_rad(float(k[6]))
+		var shape := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = Vector3(k[3], k[4], k[5])
+		shape.shape = box
+		body.add_child(shape)
+		_props().add_child(body)
 
 ## Kurulabilir ve hareketli gerçek modeller (assets/gercek/parcalar).
 static func piece(id: String) -> Node3D:
@@ -492,9 +525,7 @@ func set_power(on: bool) -> void:
 	for s in _searchlights:
 		(s["spot"] as Light3D).visible = on
 	if is_instance_valid(gercek):
-		gercek.set_param("guc", GERCEK.LAMBA if on else 0.015)
-		# Karartmada göz karanlığa alışır: gök ışığı biraz daha seçilir, yol okunur kalır.
-		gercek.set_param("gece", 2.2 if on else 3.4)
+		gercek.elektrik(on)
 	for row in _power_glow:
 		(row[0] as StandardMaterial3D).emission_energy_multiplier = float(row[1]) if on else 0.03
 		(row[0] as StandardMaterial3D).albedo_color = row[2] if on else (row[2] as Color).darkened(0.8)
@@ -637,7 +668,8 @@ func _build_karakol() -> void:
 	_car(Vector3(25.0, 0, 25.5), 0.3, 0, true)
 	_car(Vector3(-26.0, 0, 27.0), -0.2, 3, false)
 	# Kaldırıma çekilmiş arabalar: sokak boş görünmesin, siper de olsun.
-	for row in [["taksi", Vector3(-15.5, 0, 30.6), 3.0], ["minivan", Vector3(-6.5, 0, 30.9), 178.0], ["hatchback", Vector3(12.0, 0, 30.7), 184.0], ["station", Vector3(20.5, 0, 19.8), -4.0]]:
+	for row in [["taksi", Vector3(-15.5, 0, 30.6), 3.0], ["minivan", Vector3(-6.5, 0, 30.9), 178.0], ["hatchback", Vector3(12.0, 0, 30.7), 184.0], ["station", Vector3(20.5, 0, 19.8), -4.0],
+			["polis_suv", Vector3(-14.4, 0, 9.2), 86.0], ["polis", Vector3(12.2, 0, 9.3), -94.0], ["sedan_bordo", Vector3(3.4, 0, 31.1), 181.0], ["sedan", Vector3(-27.5, 0, 17.9), 2.0], ["yanik_minivan", Vector3(-19.6, 0, 24.2), 64.0]]:
 		_vehicle(props, row[0], row[1], deg_to_rad(row[2]), false)
 		cover_points.append(row[1])
 	for c in [Vector3(6.5, 0, 3.0), Vector3(-9.5, 0, 2.5), Vector3(-11.0, 0, 19.0), Vector3(-17.0, 0, -1.8), Vector3(25.0, 0, 25.5), Vector3(-2.8, 0, 16.0), Vector3(3.2, 0, 18.6), Vector3(-2.6, 0, 21.4)]:

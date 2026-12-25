@@ -127,4 +127,4 @@ func _process(delta: float) -> void:
 		_env.ambient_light_energy = _ambient_base + beat * 0.5
 		var baked: Node = get_parent().get("gercek")
 		if is_instance_valid(baked):
-			baked.set_param("ek_isik", Vector3(0.55, 0.62, 0.8) * beat * 0.45)
+			baked.ek_isik(Vector3(0.55, 0.62, 0.8) * beat * 0.45)

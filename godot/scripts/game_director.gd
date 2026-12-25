@@ -505,13 +505,16 @@ func _apply_dawn() -> void:
 			(_fog_env.sky.sky_material as PanoramaSkyMaterial).panorama = load("res://assets/gercek/harita/gok_safak.jpg")
 		var map:= get_tree().get_first_node_in_group("karakol_map")
 		if map != null and is_instance_valid(map.get("gercek")):
-			map.gercek.set_param("ek_isik", Vector3(0.62, 0.50, 0.44))
+			map.gercek.ek_isik(Vector3(0.62, 0.50, 0.44))
+			if map.gercek.hacim != null:
+				map.gercek.hacim.safak()
 		_fog_env.ambient_light_color = Color(0.8, 0.68, 0.6)
 		_fog_env.ambient_light_energy = 1.0
 		_fog_env.fog_light_color = Color(0.85, 0.6, 0.45)
 		_fog_env.fog_density = 0.012
 	var moon:= get_tree().root.find_child("Moonlight", true, false) as DirectionalLight3D
 	if moon != null:
+		moon.visible = true
 		moon.light_color = Color(1.0, 0.78, 0.58)
 		moon.light_energy = 2.2
 		moon.rotation_degrees = Vector3(-14, -60, 0)

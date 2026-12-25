@@ -210,6 +210,9 @@ func _apply_outfit() -> void:
 
 ## Ayak altı temas gölgesi: gece ışığında insanın yere basmasını sağlar (tek dörtgen).
 func _ground_shadow() -> void:
+	add_to_group("golge_govde")
+	if preload("res://scripts/isik_hacmi.gd").aktif != null:
+		return   # yerdeki gölge zeminin gölgelendiricisinde hesaplanır
 	if _shadow_mesh == null:
 		var grad := Gradient.new()
 		grad.colors = PackedColorArray([Color(0, 0, 0, 0.62), Color(0, 0, 0, 0.3), Color(0, 0, 0, 0)])
@@ -258,6 +261,12 @@ func _process(delta: float) -> void:
 		var ease_in := 1.0 - exp(-10.0 * delta)
 		_shield_node.position = _shield_node.position.lerp(Vector3(-0.42, 0.42, -0.34) if low else Vector3(0.05, 1.02, -0.46), ease_in)
 		_shield_node.rotation.x = lerpf(_shield_node.rotation.x, -1.25 if low else 0.06, ease_in)
+
+## Yerdeki gölgenin boyu (isik_hacmi.gd): eğilince kısalır, düşünce yalnız temas karartısı kalır.
+func golge_boyu() -> float:
+	if dead:
+		return 0.46
+	return 1.12 if crouched else 1.7
 
 ## Omuz kamerasının burnunun dibine giren ekip arkadaşı görüntüyü kapatmasın.
 var mate := false

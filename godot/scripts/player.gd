@@ -83,7 +83,7 @@ func _ready() -> void:
 	var camera_arm:= get_node_or_null("CameraPivot/SpringArm3D") as SpringArm3D
 	if is_instance_valid(camera_arm):
 		camera_arm.add_excluded_object(get_rid())
-		camera_arm.spring_length = 2.1
+		camera_arm.spring_length = 2.35
 		camera_arm.margin = 0.18
 	var body_shape:= get_node_or_null("CollisionShape3D") as CollisionShape3D
 	if body_shape != null:
@@ -341,7 +341,7 @@ func _smooth_camera_arm(delta: float) -> void:
 	var arm:= get_node_or_null("CameraPivot/SpringArm3D") as SpringArm3D
 	if arm == null or not is_instance_valid(camera):
 		return
-	arm.spring_length = lerpf(arm.spring_length, 1.45 if focused else (2.3 if roll_left > 0.0 else 2.1), 1.0 - exp(-9.0 * delta))
+	arm.spring_length = lerpf(arm.spring_length, 1.62 if focused else (2.55 if roll_left > 0.0 else 2.35), 1.0 - exp(-9.0 * delta))
 	var hit:= arm.get_hit_length()
 	if _camera_distance < 0.0 or hit < _camera_distance:
 		_camera_distance = hit
@@ -406,7 +406,7 @@ func _physics_process(delta: float) -> void:
 		stamina = minf(100.0, stamina + 19.0 * delta)
 	var current_speed:= move_speed * (0.58 if focused else (1.55 if sprinting else 1.0)) * (0.62 if crouched and not focused else 1.0)
 	if is_instance_valid(camera):
-		camera.fov = lerpf(camera.fov, 44.0 if focused else (67.0 if sprinting else 60.0), 1.0 - exp(-9.0 * delta))
+		camera.fov = lerpf(camera.fov, 38.0 if focused else (58.0 if sprinting else 52.0), 1.0 - exp(-9.0 * delta))
 	var direction:= (global_transform.basis * Vector3(input.x, 0, input.y)).normalized()
 	if roll_left > 0.0:
 		roll_left = maxf(0.0, roll_left - delta)

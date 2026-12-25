@@ -4,6 +4,7 @@ extends Node3D
 ## (telefonda bedava), yalnız fener, silah alevi, polis lambası ve arama ışığı canlı hesaplanır.
 
 const DIR := "res://assets/gercek/harita/"
+const HACIM := preload("res://scripts/isik_hacmi.gd")
 const LAYER := 2
 const RANGE := 6.0
 ## Pişmiş lambaların gücü (harita ile canlı karşılıkları birlikte): sokak daha okunur, daha sıcak.
@@ -12,7 +13,7 @@ const LAMBA := 1.5
 const GROUND := {"avlu": "avlu", "parke": "cadde", "asfalt": "cadde", "toprak": "avlu", "beton_zemin": "avlu"}
 
 ## Kaplama parlaklığı düzeltmesi.
-const TON := {"kum": 2.1, "avlu": 0.72, "beton_zemin": 0.62, "celik": 2.2, "siyah_boya": 6.0, "kn_mavi": 1.25, "kn_yesil": 1.3}
+const TON := {"esya2": 1.15, "bitki": 1.5, "kum": 2.1, "avlu": 0.72, "beton_zemin": 0.62, "celik": 2.2, "siyah_boya": 6.0, "kn_mavi": 1.25, "kn_yesil": 1.3}
 
 const HEAD := """
 shader_type spatial;
@@ -31,6 +32,8 @@ uniform float yagmur = 0.0;
 uniform vec3 ek_isik = vec3(0.0);
 uniform float poz = 1.0;
 uniform float gece = 2.2;
+uniform float mavi = 0.6;
+uniform float ay_guc = 0.34;
 uniform float ton = 1.0;
 varying vec3 wp;
 varying vec3 wn;
@@ -45,7 +48,7 @@ vec3 ac_a(vec3 c) {
 	c = c * c * c * 2.0;
 	float l = dot(c, vec3(0.3, 0.5, 0.2));
 	// gök ışığının mavisi yumuşar, ateşin turuncusu kalır
-	return mix(vec3(l), c, c.b > c.r ? 0.6 : 1.0) * (1.0 + (gece - 1.0) * min(l, 0.07) / max(l, 0.0001));
+	return mix(vec3(l), c, c.b > c.r ? mavi : 1.0) * (1.0 + (gece - 1.0) * min(l, 0.07) / max(l, 0.0001));
 }
 vec3 pano_al(vec3 d, float lod) {
 	vec2 uv = vec2(atan(d.x, -d.z) * 0.15915494 + 0.5, acos(clamp(d.y, -1.0, 1.0)) * 0.31830989);
@@ -61,7 +64,7 @@ void light() {
 	float nl = max(dot(NORMAL, LIGHT), 0.0);
 	float att = ATTENUATION;
 	// ay: gölge maskesi pişmiştir, ışığı zemini karlı göstermeyecek kadar kısıktır
-	if (LIGHT_IS_DIRECTIONAL) { att *= ay * 0.34; }
+	if (LIGHT_IS_DIRECTIONAL) { att *= ay * ay_guc; }
 	vec3 h = normalize(LIGHT + VIEW);
 	float g = 1.0 - ROUGHNESS;
 	float p = mix(6.0, 260.0, g * g);
@@ -75,6 +78,9 @@ void fragment() {
 	vec4 a = texture(alb, UV);
 	vec3 m = texture(orm, UV).rgb;
 	vec3 n = NORMAL;
+#ifdef BITKI
+	if (!FRONT_FACING) { n = -n; }
+#endif
 #ifdef KABARTMA
 	vec3 t = texture(nor, UV).xyz * 2.0 - 1.0;
 	t.z = sqrt(max(0.0, 1.0 - dot(t.xy, t.xy)));
@@ -144,6 +150,26 @@ void fragment() {
 #ifdef CAM
 	float cam = m.b;
 	vec3 pen = b * guc * (0.10 + renk * 2.6);
+	if (cam > 0.25 && abs(wn.y) < 0.5) {
+		// camın arkasında oda: her pencerede ayrı perde, eşya ve lamba, bakış açısıyla kayar
+		vec3 du = normalize(cross(vec3(0.0, 1.0, 0.0), wn));
+		vec2 hp = vec2(dot(wp, du) / 3.1, wp.y / 3.3);
+		vec2 oda = floor(hp); vec2 f = hp - oda;
+		vec3 rs = fract(sin(vec3(dot(oda, vec2(12.98, 78.2)), dot(oda, vec2(39.3, 11.1)), dot(oda, vec2(73.1, 52.2)))) * 43758.5);
+		vec3 rd = vec3(dot(-v, du) / 3.1, -v.y / 3.3, max(dot(-v, -wn), 0.05) / 3.8);
+		vec2 tk2 = (step(vec2(0.0), rd.xy) - f) / (rd.xy + sign(rd.xy) * 0.0001 + 0.00001);
+		float tz = 1.0 / rd.z; float th = min(min(tk2.x, tk2.y), tz);
+		vec3 ic = vec3(f + rd.xy * th, rd.z * th);
+		float duvar = tz <= th ? 0.85 : (tk2.y <= th ? (rd.y > 0.0 ? 1.25 : 0.34) : 0.58);
+		float lamba = 1.0 / (0.35 + 3.2 * dot(ic - vec3(0.5, 0.92, 0.45), ic - vec3(0.5, 0.92, 0.45)));
+		float esya = step(ic.y, 0.24 + 0.34 * rs.x) * step(abs(ic.x - 0.2 - 0.6 * rs.y), 0.13 + 0.16 * rs.z) * step(0.55, ic.z);
+		vec3 icr = mix(vec3(0.92, 0.84, 0.70), vec3(0.62, 0.74, 0.80), step(0.72, rs.y)) * duvar * lamba * (1.0 - 0.72 * esya);
+		float per = (rs.z < 0.62 ? 0.10 + 0.34 * rs.x : 0.0);
+		float kumas = step(min(f.x, 1.0 - f.x), per);
+		icr = mix(icr, mix(vec3(0.62, 0.42, 0.28), vec3(0.72, 0.68, 0.56), rs.y) * (0.72 + 0.28 * sin(f.x * 95.0)), kumas);
+		if (rs.x > 0.84) { icr = vec3(0.66) * (0.35 + 0.65 * step(0.42, fract(wp.y * 11.0))); }
+		pen = b * guc * icr * 1.5;
+	}
 	parla = pen * cam;
 	isik *= 1.0 - cam * 0.9;
 #endif
@@ -164,6 +190,27 @@ void fragment() {
 #endif
 	float sp = pow(max(dot(refl, dogru), 0.0), mix(5.0, 90.0, par * par)) * odak;
 	parla += isik * sp * par * par * 0.55;
+#ifdef GOVDE
+	// kişilerin gölgesi: baskın lamba yönünde yumuşak kapsül + ayak dibinde temas karartısı
+	float golge = 1.0; float temas = 1.0;
+	for (int i = 0; i < govde_n; i++) {
+		vec4 g = govde[i];
+		vec3 oa = wp - vec3(g.x, g.y + 0.22, g.z);
+		if (dot(oa.xz, oa.xz) > 30.0) { continue; }
+		float boy = max(g.w - 0.44, 0.02);
+		float yk = max(length(oa) , 0.05);
+		temas *= 1.0 - 0.62 * exp(-dot(oa.xz, oa.xz) * 7.5);
+		float oad = dot(oa, dogru); float dba = dogru.y * boy; float bb = boy * boy; float ob = oa.y * boy;
+		vec2 th = vec2(-oad * bb + dba * ob, ob - oad * dba) / max(bb - dba * dba, 0.0001);
+		th.x = max(th.x, 0.02); th.y = clamp(th.y, 0.0, 1.0);
+		vec3 pa = vec3(g.x, g.y + 0.22 + boy * th.y, g.z);
+		float dd = length(pa - (wp + dogru * th.x)) - 0.17;
+		float sg = clamp(5.5 * dd / th.x + 0.5, 0.0, 1.0);
+		golge = min(golge, mix(sg * sg * (3.0 - 2.0 * sg), 1.0, smoothstep(2.6, 5.0, yk)));
+	}
+	float og = mix(1.0, golge, clamp(odak * 1.35, 0.0, 0.92)) * temas;
+	isik *= og; renk *= mix(1.0, og, 0.35);
+#endif
 	ALBEDO = kodla(renk);
 	NORMAL = n;
 	ROUGHNESS = max(kaba, 0.06);
@@ -175,6 +222,15 @@ void fragment() {
 #ifdef TEL
 	ALPHA = a.a;
 #endif
+#ifdef BITKI
+	// uzakta incelip kaybolmasın: mip düzeyi arttıkça alfa güçlenir
+	vec2 pk = UV * 2048.0; float mipd = max(0.0, 0.5 * log2(max(dot(dFdx(pk), dFdx(pk)), dot(dFdy(pk), dFdy(pk)))));
+	ALPHA = a.a * (1.0 + mipd * 0.25);
+	ALPHA_SCISSOR_THRESHOLD = 0.42;
+#endif
+#ifdef HACIM
+	FOG = pus_al(CAMERA_POSITION_WORLD, wp);
+#endif
 //TANI
 }
 """
@@ -184,6 +240,7 @@ static var debug_code := ""
 
 var map_name := "karakol"
 var materials: Array[ShaderMaterial] = []
+var hacim: Node
 var _shaders := {}
 var _noise: Texture2D
 static var _shared_noise: Texture2D
@@ -191,6 +248,14 @@ static var _shared_noise: Texture2D
 func build(ad: String, wet: float, rain: bool) -> void:
 	map_name = ad
 	name = "GercekHarita"
+	if HACIM.var_mi(ad):
+		hacim = HACIM.new()
+		if hacim.yukle(ad):
+			add_child(hacim)
+			hacim.kubbe()
+		else:
+			hacim.free()
+			hacim = null
 	var scene := (load(DIR + ad + ".glb") as PackedScene).instantiate() as Node3D
 	add_child(scene)
 	var cache := {}
@@ -207,6 +272,7 @@ func build(ad: String, wet: float, rain: bool) -> void:
 
 ## Birbirinin aynısı olan dokular bir kez yüklenir (bellek ve APK boyu).
 const ORTAK := {
+	"bitki_alb": "leke_alb",
 	"c_E_Trim_FLR_1_orm": "c_Concrete_FLR_1_orm",
 	"c_E_Walls_FLR_1_orm": "c_Concrete_FLR_1_orm",
 	"c_E_Walls_FLR_4_orm": "c_Concrete_FLR_1_orm",
@@ -243,7 +309,8 @@ func _material(key: String, wet: float, rain: bool) -> ShaderMaterial:
 	var baked := not key.ends_with("_vc")
 	var kind := key.trim_suffix("_vc")
 	var flags := ""
-	var see_through := kind.begins_with("tel")
+	var leaf := kind == "bitki"
+	var see_through := kind.begins_with("tel") or kind == "leke"
 	if baked:
 		flags += "#define HARITA\n"
 	var bump := _doku(kind, "nor")
@@ -257,20 +324,27 @@ func _material(key: String, wet: float, rain: bool) -> ShaderMaterial:
 		flags += "#define CAM\n"
 	elif kind == "yazi":
 		flags += "#define YAZI\n"
+	elif leaf:
+		flags += "#define BITKI\n"
 	elif see_through:
 		flags += "#define TEL\n"
-	elif kind != "esya" and kind != "kum":
+	elif not kind in ["esya", "esya2", "kum", "kabuk"]:
 		flags += "#define DUVAR\n"
+	var ground := GROUND.has(kind)
+	if hacim != null:
+		flags += "#define HACIM\n" + HACIM.GLSL
+		if ground:
+			flags += "#define GOVDE\nuniform vec4 govde[%d];\nuniform int govde_n = 0;\n" % HACIM.GOVDE
 	if not _shaders.has(flags):
 		var sh := Shader.new()
-		var mode := "cull_disabled, blend_mix, depth_draw_never, shadows_disabled" if see_through else "cull_back"
+		var mode := "cull_disabled, blend_mix, depth_draw_never, shadows_disabled" if see_through else ("cull_disabled" if leaf else "cull_back")
 		# eğik görülen zemin dışında yön süzgeci gereksiz yük
 		var filter := "filter_linear_mipmap_anisotropic" if GROUND.has(kind) else "filter_linear_mipmap"
 		sh.code = (HEAD % [mode, filter]) + flags + BODY.replace("//TANI", debug_code) + LIGHT
 		_shaders[flags] = sh
 	var mat := ShaderMaterial.new()
 	mat.shader = _shaders[flags]
-	mat.set_shader_parameter("alb", _doku(kind, "alb", "png" if see_through else "jpg"))
+	mat.set_shader_parameter("alb", _doku(kind, "alb", "png" if see_through or leaf else "jpg"))
 	mat.set_shader_parameter("ton", TON.get(kind, 1.0))
 	if bump != null:
 		mat.set_shader_parameter("nor", bump)
@@ -294,6 +368,11 @@ func _material(key: String, wet: float, rain: bool) -> ShaderMaterial:
 		mat.set_shader_parameter("kutu_a", row[0])
 		mat.set_shader_parameter("kutu_b", row[1])
 		mat.set_shader_parameter("merkez", row[2])
+	if hacim != null:
+		mat.set_shader_parameter("gece", 1.4)
+		mat.set_shader_parameter("mavi", 0.9)
+		mat.set_shader_parameter("ay_guc", 0.0)
+		hacim.bagla(mat, ground)
 	materials.append(mat)
 	return mat
 
@@ -302,6 +381,21 @@ const BOXES := {
 	"liman": {"avlu": [Vector3(-34, -0.05, -34), Vector3(34, 20, 38), Vector3(0, 1.8, 2)], "cadde": [Vector3(-34, -0.05, -34), Vector3(34, 20, 38), Vector3(0, 1.8, 2)]},
 }
 
+## Elektrik: haritadaki lambalar ve ışık hacmi birlikte.
+func elektrik(on: bool) -> void:
+	set_param("guc", LAMBA if on else 0.015)
+	# Karartmada göz karanlığa alışır: gök ışığı biraz daha seçilir, yol okunur kalır.
+	if hacim != null:
+		set_param("gece", 1.4 if on else 2.4)
+		hacim.elektrik(on)
+	else:
+		set_param("gece", 2.2 if on else 3.4)
+
+func ek_isik(renk: Vector3) -> void:
+	set_param("ek_isik", renk)
+	if hacim != null:
+		hacim.ek_isik(renk)
+
 func set_param(key: String, value: Variant) -> void:
 	for m in materials:
 		m.set_shader_parameter(key, value)
@@ -309,6 +403,8 @@ func set_param(key: String, value: Variant) -> void:
 ## Haritaya pişmiş lambaların, insanlar ve arabalar gibi hareketli nesneleri de aydınlatan canlı karşılıkları.
 func lamps(parent: Node3D, limit := 26) -> Array[Light3D]:
 	var out: Array[Light3D] = []
+	if hacim != null:
+		return out   # ışık hacmi var: canlı eş lamba gerekmez
 	var rows: Array = JSON.parse_string(FileAccess.get_file_as_string(DIR + map_name + "_isik.json"))
 	rows = rows.filter(func(r): return str(r.g) == "B" and float(r.e) >= 1.0)
 	rows.sort_custom(func(a, b): return float(a.e) * float(a.r) > float(b.e) * float(b.r))

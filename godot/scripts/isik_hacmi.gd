@@ -1,0 +1,404 @@
+extends Node3D
+## Haritanın ışık hacmi (tools/harita/prob.py): her noktada gelen ışığın yönü ve rengi önceden hesaplanır.
+## İnsan, araç ve silahlar bundan ışık alır (canlı lamba gerekmez), havadaki pus lambaların rengini taşır,
+## kişilerin yere düşen gölgesi haritadaki baskın ışık yönüne göre zeminde hesaplanır.
+
+const DIR := "res://assets/gercek/harita/"
+## Pus: metre başına yoğunluk, saçılma gücü ve gökten gelen taban rengi.
+const PUS := 0.013
+const PUS_ALB := 0.46
+const PUS_TABAN := Vector3(0.0045, 0.0068, 0.0135)
+const GOVDE := 8
+
+const GLSL := """
+uniform sampler3D hacim_p : filter_linear, repeat_disable;
+uniform vec4 hac_yer = vec4(-36.0, -36.0, 0.0139, 0.0132);
+uniform vec4 hac_kat = vec4(0.98, 0.98, 0.875, 0.0833);
+uniform float pus_guc = 0.013;
+uniform float pus_alb = 0.46;
+uniform vec3 pus_taban = vec3(0.0045, 0.0068, 0.0135);
+vec3 hac_uv(vec3 p) {
+	vec3 q = clamp(vec3((p.x - hac_yer.x) * hac_yer.z, (p.z - hac_yer.y) * hac_yer.w, 0.0), vec3(0.0), vec3(1.0));
+	q.z = sqrt(clamp((p.y + 0.05) * hac_kat.w, 0.0, 1.0));
+	return q * hac_kat.xyz + (vec3(1.0) - hac_kat.xyz) * 0.5;
+}
+const float PUS_ARA[7] = { 0.0, 2.5, 6.0, 11.0, 19.0, 33.0, 60.0 };
+// tek saçılma: sabit aralıklarda örnek; dönüş = (renk, örtme)
+vec4 pus_al(vec3 goz, vec3 p) {
+	vec3 d = p - goz;
+	float uzak = length(d);
+	d /= max(uzak, 0.001);
+	float T = 1.0;
+	vec3 R = vec3(0.0);
+	for (int i = 0; i < 6; i++) {
+		float w = min(uzak, PUS_ARA[i + 1]) - PUS_ARA[i];
+		if (w <= 0.0) { break; }
+		vec3 q = goz + d * (PUS_ARA[i] + PUS_ARA[i + 1]) * 0.5;
+		float k = exp(-pus_guc * exp(-max(q.y, 0.0) * 0.0625) * w);
+		R += T * (1.0 - k) * (textureLod(hacim_p, hac_uv(q), 0.0).rgb * pus_alb + pus_taban);
+		T *= k;
+	}
+	return vec4(R / max(1.0 - T, 0.0001), 1.0 - T);
+}
+"""
+
+const KISI := """
+shader_type spatial;
+render_mode ambient_light_disabled, %s;
+uniform vec4 renk : source_color = vec4(1.0);
+uniform sampler2D alb : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D nor : hint_normal, filter_linear_mipmap, repeat_enable;
+uniform sampler2D orm : hint_default_white, filter_linear_mipmap, repeat_enable;
+uniform sampler2D isl : source_color, hint_default_white, filter_linear_mipmap, repeat_enable;
+uniform sampler2D pano : filter_linear_mipmap, repeat_enable;
+uniform sampler3D hacim_0 : filter_linear, repeat_disable;
+uniform sampler3D hacim_1 : filter_linear, repeat_disable;
+uniform sampler3D hacim_2 : filter_linear, repeat_disable;
+uniform float kabalik = 1.0;
+uniform float metal = 0.0;
+uniform vec3 isima : source_color = vec3(0.0);
+uniform float isima_guc = 0.0;
+uniform float kesim = 0.5;
+uniform vec2 olcek = vec2(1.0);
+uniform vec3 ek_isik = vec3(0.0);
+uniform float kenar_guc = 1.0;
+varying vec3 wp;
+varying vec4 pus;
+%s
+vec3 dogrusal(vec3 c) { return c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878); }
+vec3 kodla(vec3 c) { return max(1.055 * pow(max(c, vec3(0.0)), vec3(0.416666667)) - 0.055, vec3(0.0)); }
+vec3 pano_al(vec3 d, float lod) {
+	vec2 uv = vec2(atan(d.x, -d.z) * 0.15915494 + 0.5, acos(clamp(d.y, -1.0, 1.0)) * 0.31830989);
+	vec3 c = textureLod(pano, uv, lod).rgb;
+	return c * c * c * 6.0;
+}
+void vertex() {
+	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	pus = pus_al(CAMERA_POSITION_WORLD, wp);
+}
+void fragment() {
+	vec2 uv = UV * olcek;
+	vec4 a = texture(alb, uv) * renk;
+#ifdef KOSE_RENGI
+	a *= COLOR;
+#endif
+	vec3 m = texture(orm, uv).rgb;
+	vec3 n = NORMAL;
+#ifdef KABARTMA
+	vec3 t = texture(nor, uv).xyz * 2.0 - 1.0;
+	t.z = sqrt(max(0.0, 1.0 - dot(t.xy, t.xy)));
+	n = normalize(TANGENT * t.x + BINORMAL * t.y + NORMAL * t.z);
+#endif
+	float kaba = clamp(m.g * kabalik, 0.05, 1.0);
+	float mt = m.b * metal;
+	vec3 c = dogrusal(a.rgb);
+	vec3 nw = normalize((INV_VIEW_MATRIX * vec4(n, 0.0)).xyz);
+	vec3 v = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
+	vec3 uvw = hac_uv(wp + nw * 0.12);
+	vec4 h0 = texture(hacim_0, uvw);
+	vec4 h1 = texture(hacim_1, uvw);
+	vec4 h2 = texture(hacim_2, uvw);
+	vec3 bx = vec3(h0.a, h1.xy); vec3 by = vec3(h1.zw, h2.x); vec3 bz = h2.yzw;
+	const vec3 L = vec3(0.3, 0.5, 0.2);
+	vec3 yon = vec3(dot(bx, L), dot(by, L), dot(bz, L));
+	float yl = length(yon);
+	yon /= max(yl, 0.00001);
+	// baskın yön + renkli doğrusal kalan: bir yanı sıcak, öbür yanı soğuk ışık alabilir
+	vec3 I = max((bx * yon.x + by * yon.y + bz * yon.z) * 2.0, vec3(0.0));
+	vec3 kal = (bx * nw.x + by * nw.y + bz * nw.z) - I * 0.5 * dot(nw, yon);
+	vec3 gok = max(h0.rgb - I * 0.25 + kal, h0.rgb * 0.10);
+	vec3 isik = (gok + I * max(dot(nw, yon), 0.0)) * mix(1.0, m.r, 0.85);
+	isik += ek_isik * (0.35 + 0.65 * max(nw.y, 0.0));
+	float nv = max(dot(nw, v), 0.0);
+	vec3 r = reflect(-v, nw);
+	vec3 f0 = mix(vec3(0.04), c, mt);
+	vec3 fr = f0 + (max(vec3(1.0 - kaba), f0) - f0) * pow(1.0 - nv, 5.0);
+	float par = 1.0 - kaba;
+	vec3 cevre = max(h0.rgb + bx * r.x + by * r.y + bz * r.z, h0.rgb * 0.12);
+	cevre = mix(cevre, pano_al(r, 1.0 + kaba * 5.0), par * par);
+	vec3 h = normalize(yon + v);
+	float us = mix(8.0, 300.0, par * par);
+	vec3 parla = I * pow(max(dot(nw, h), 0.0), us) * (us + 8.0) * 0.04 * (0.25 + 0.75 * mt) * max(dot(nw, yon), 0.0) * m.r;
+	// kenar ışığı: arkadaki parlak hava ve lambalar silueti çizer
+	float k = pow(1.0 - nv, 3.2);
+	vec3 arka = max(h0.rgb - (bx * v.x + by * v.y + bz * v.z), vec3(0.0));
+	vec3 son = c * isik * (1.0 - mt) + (cevre * fr + parla * f0 * 14.0) * mix(0.35, 1.0, m.r) + arka * k * 0.16 * kenar_guc * m.r;
+#ifdef ISIMA
+	son += dogrusal(texture(isl, uv).rgb * isima) * isima_guc;
+#endif
+	ALBEDO = kodla(c * (1.0 - mt));
+	NORMAL = n;
+	ROUGHNESS = kaba;
+	SPECULAR = 0.4;
+	EMISSION = kodla(son);
+	FOG = pus;
+#ifdef SAYDAM
+	ALPHA = a.a;
+#endif
+#ifdef KESIK
+	ALPHA = a.a;
+	ALPHA_SCISSOR_THRESHOLD = kesim;
+#endif
+//TANI
+}
+void light() {
+	if (!LIGHT_IS_DIRECTIONAL) {
+		float nl = max(dot(NORMAL, LIGHT), 0.0);
+		vec3 h = normalize(LIGHT + VIEW);
+		float g = 1.0 - ROUGHNESS;
+		float p = mix(6.0, 260.0, g * g);
+		float s = pow(max(dot(NORMAL, h), 0.0), p) * (p + 8.0) * 0.04 * (0.05 + 0.3 * g);
+		DIFFUSE_LIGHT += LIGHT_COLOR * nl * ATTENUATION * 0.31830989;
+		SPECULAR_LIGHT += LIGHT_COLOR * nl * ATTENUATION * s * 0.31830989;
+	}
+}
+"""
+
+## Gök kubbesi: panorama ile haritanın pusu aynı çizimde (motorun kendi göğü pusu lambalardan alamaz).
+const KUBBE := """
+shader_type spatial;
+render_mode unshaded, cull_disabled, shadows_disabled, skip_vertex_transform;
+uniform sampler2D gok : source_color, filter_linear, repeat_enable;
+uniform float guc = 1.0;
+varying vec3 yon;
+%s
+void vertex() {
+	yon = VERTEX;
+	VERTEX = (VIEW_MATRIX * vec4(CAMERA_POSITION_WORLD + VERTEX * 190.0, 1.0)).xyz;
+}
+void fragment() {
+	vec3 d = normalize(yon);
+	vec2 uv = vec2(atan(d.x, -d.z) * 0.15915494 + 0.5, acos(clamp(d.y, -1.0, 1.0)) * 0.31830989);
+	ALBEDO = textureLod(gok, uv, 0.0).rgb * guc;
+	FOG = pus_al(CAMERA_POSITION_WORLD, CAMERA_POSITION_WORLD + d * 60.0);
+}
+"""
+
+static var aktif: Node
+static var _golgelik := {}
+static var _kubbe_golge: Shader
+
+var _set := []            # [acik, kapali] -> dört ImageTexture3D
+var _yer := Vector4.ZERO
+var _kat := Vector4.ZERO
+var _malzeme: Array[ShaderMaterial] = []
+var _cevrilen := {}       # BaseMaterial3D -> ShaderMaterial
+var _zemin: Array[ShaderMaterial] = []
+var _pano: Texture2D
+var _acik := true
+var _kubbe: ShaderMaterial
+var _taban := PUS_TABAN
+var _yogun := PUS
+var _govde := PackedVector4Array()
+
+static func var_mi(ad: String) -> bool:
+	return ResourceLoader.exists(DIR + ad + "_hacim.json") or FileAccess.file_exists(DIR + ad + "_hacim.json")
+
+func yukle(ad: String) -> bool:
+	name = "IsikHacmi"
+	var bilgi: Variant = JSON.parse_string(FileAccess.get_file_as_string(DIR + ad + "_hacim.json"))
+	var ham := FileAccess.get_file_as_bytes(DIR + ad + "_hacim.bin")
+	if not (bilgi is Dictionary) or ham.is_empty():
+		return false
+	var nx := int(bilgi.n[0])
+	var ny := int(bilgi.n[1])
+	var nz := int(bilgi.n[2])
+	var dilim := nx * nz * 8
+	if ham.size() != dilim * ny * 8:
+		push_error("ışık hacmi boyu tutmuyor: %s" % ad)
+		return false
+	_yer = Vector4(bilgi.min[0], bilgi.min[1], 1.0 / (float(bilgi.max[0]) - float(bilgi.min[0])), 1.0 / (float(bilgi.max[1]) - float(bilgi.min[1])))
+	_kat = Vector4(float(nx - 1) / nx, float(nz - 1) / nz, float(ny - 1) / ny, 1.0 / float(bilgi.tavan))
+	var at := 0
+	for durum in range(2):
+		var dort := []
+		for i in range(4):
+			var resimler: Array[Image] = []
+			for y in range(ny):
+				resimler.append(Image.create_from_data(nx, nz, false, Image.FORMAT_RGBAH, ham.slice(at, at + dilim)))
+				at += dilim
+			var doku := ImageTexture3D.new()
+			doku.create(Image.FORMAT_RGBAH, nx, nz, ny, false, resimler)
+			dort.append(doku)
+		_set.append(dort)
+	_pano = load(DIR + ad + "_pano_avlu.png") as Texture2D
+	aktif = self
+	_govde.resize(GOVDE)
+	return true
+
+func _enter_tree() -> void:
+	if not _set.is_empty():
+		aktif = self
+	get_tree().node_added.connect(_yeni_dugum)
+
+func _exit_tree() -> void:
+	if aktif == self:
+		aktif = null
+	if get_tree().node_added.is_connected(_yeni_dugum):
+		get_tree().node_added.disconnect(_yeni_dugum)
+
+## Havaya göre pus: sisli gecede çok daha yoğun.
+func hava(tur: String) -> void:
+	_yogun = PUS * float({"fog": 3.4, "rain": 1.35, "storm": 1.6}.get(tur, 1.0))
+	_param("pus_guc", _yogun)
+
+func bagla(mat: ShaderMaterial, zemin := false) -> void:
+	mat.set_shader_parameter("hac_yer", _yer)
+	mat.set_shader_parameter("hac_kat", _kat)
+	mat.set_shader_parameter("pus_guc", _yogun)
+	mat.set_shader_parameter("pus_alb", PUS_ALB)
+	mat.set_shader_parameter("pus_taban", _taban)
+	_dokula(mat)
+	_malzeme.append(mat)
+	if zemin:
+		_zemin.append(mat)
+
+func _dokula(mat: ShaderMaterial) -> void:
+	var dort: Array = _set[0 if _acik else 1]
+	mat.set_shader_parameter("hacim_p", dort[3])
+	if mat.has_meta("kisi"):
+		for i in range(3):
+			mat.set_shader_parameter("hacim_%d" % i, dort[i])
+
+func elektrik(acik: bool) -> void:
+	if acik == _acik:
+		return
+	_acik = acik
+	for mat in _malzeme:
+		_dokula(mat)
+
+func _param(ad: String, deger: Variant) -> void:
+	for mat in _malzeme:
+		mat.set_shader_parameter(ad, deger)
+
+## Şimşek ve şafak: her yere eklenen ışık.
+func ek_isik(renk: Vector3) -> void:
+	_param("ek_isik", renk)
+
+func safak() -> void:
+	_taban = Vector3(0.30, 0.215, 0.165)
+	_param("pus_taban", _taban)
+	ek_isik(Vector3(0.62, 0.50, 0.44))
+	if _kubbe != null:
+		_kubbe.set_shader_parameter("gok", load(DIR + "gok_safak.jpg"))
+
+func kubbe() -> void:
+	if _kubbe_golge == null:
+		_kubbe_golge = Shader.new()
+		_kubbe_golge.code = KUBBE % GLSL
+	_kubbe = ShaderMaterial.new()
+	_kubbe.shader = _kubbe_golge
+	_kubbe.set_shader_parameter("gok", load(DIR + "gok_gece.jpg"))
+	_kubbe.render_priority = 0
+	bagla(_kubbe)
+	var top := SphereMesh.new()
+	top.radius = 1.0
+	top.height = 2.0
+	top.radial_segments = 32
+	top.rings = 16
+	var mi := MeshInstance3D.new()
+	mi.name = "GokKubbesi"
+	mi.mesh = top
+	mi.material_override = _kubbe
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.custom_aabb = AABB(Vector3.ONE * -400.0, Vector3.ONE * 800.0)
+	mi.layers = 1 << 1
+	add_child(mi)
+
+# ------------------------------------------------------------------ kişi, araç ve eşyalar
+
+func _yeni_dugum(node: Node) -> void:
+	if node is MeshInstance3D:
+		_giydir_sonra.call_deferred(node.get_instance_id())
+
+func _giydir_sonra(kimlik: int) -> void:
+	var node := instance_from_id(kimlik) as MeshInstance3D
+	if node != null and node.is_inside_tree():
+		giydir(node)
+
+func giydir_hepsi(kok: Node) -> void:
+	for node in kok.find_children("*", "MeshInstance3D", true, false):
+		giydir(node as MeshInstance3D)
+
+func giydir(mi: MeshInstance3D) -> void:
+	if mi.material_override != null or mi.mesh == null or mi.has_meta("canli_isik"):
+		return
+	for s in range(mi.mesh.get_surface_count()):
+		var src := mi.get_active_material(s) as BaseMaterial3D
+		if src == null or src.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED or src.blend_mode != BaseMaterial3D.BLEND_MODE_MIX:
+			continue
+		mi.set_surface_override_material(s, cevir(src))
+
+func cevir(src: BaseMaterial3D) -> ShaderMaterial:
+	if _cevrilen.has(src):
+		return _cevrilen[src]
+	var bayrak := ""
+	var kip := ["cull_back", "cull_front", "cull_disabled"][clampi(src.cull_mode, 0, 2)] as String
+	match src.transparency:
+		BaseMaterial3D.TRANSPARENCY_DISABLED: pass
+		BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR, BaseMaterial3D.TRANSPARENCY_ALPHA_HASH: bayrak += "#define KESIK\n"
+		_:
+			bayrak += "#define SAYDAM\n"
+			kip += ", blend_mix"
+	if src.normal_enabled and src.normal_texture != null:
+		bayrak += "#define KABARTMA\n"
+	if src.emission_enabled:
+		bayrak += "#define ISIMA\n"
+	if src.vertex_color_use_as_albedo:
+		bayrak += "#define KOSE_RENGI\n"
+	var anahtar := kip + bayrak
+	if not _golgelik.has(anahtar):
+		var sh := Shader.new()
+		sh.code = KISI % [kip, bayrak + GLSL]
+		_golgelik[anahtar] = sh
+	var mat := ShaderMaterial.new()
+	mat.shader = _golgelik[anahtar]
+	mat.set_meta("kisi", true)
+	mat.set_shader_parameter("renk", src.albedo_color)
+	mat.set_shader_parameter("alb", src.albedo_texture)
+	if src.normal_enabled and src.normal_texture != null:
+		mat.set_shader_parameter("nor", src.normal_texture)
+	var orm: Texture2D = src.roughness_texture if src.roughness_texture != null else src.metallic_texture
+	if src is ORMMaterial3D:
+		orm = (src as ORMMaterial3D).orm_texture
+	if orm != null:
+		mat.set_shader_parameter("orm", orm)
+	mat.set_shader_parameter("kabalik", src.roughness)
+	mat.set_shader_parameter("metal", src.metallic)
+	mat.set_shader_parameter("olcek", Vector2(src.uv1_scale.x, src.uv1_scale.y))
+	mat.set_shader_parameter("kesim", src.alpha_scissor_threshold)
+	if src.emission_enabled:
+		mat.set_shader_parameter("isima", src.emission)
+		mat.set_shader_parameter("isima_guc", src.emission_energy_multiplier)
+		if src.emission_texture != null:
+			mat.set_shader_parameter("isl", src.emission_texture)
+	mat.set_shader_parameter("pano", _pano)
+	bagla(mat)
+	_cevrilen[src] = mat
+	return mat
+
+# ------------------------------------------------------------------ yerdeki gölgeler
+
+func _process(_delta: float) -> void:
+	if _zemin.is_empty():
+		return
+	var goz := get_viewport().get_camera_3d()
+	if goz == null:
+		return
+	var yer := goz.global_position - goz.global_basis.z * 5.0
+	var sira := []
+	for node in get_tree().get_nodes_in_group("golge_govde"):
+		var g := node as Node3D
+		if g == null or not g.is_visible_in_tree():
+			continue
+		var p := g.global_position
+		var uzak := p.distance_squared_to(yer)
+		if uzak < 900.0:
+			sira.append([uzak, p, float(g.call("golge_boyu")) if g.has_method("golge_boyu") else 1.65])
+	sira.sort_custom(func(a, b): return a[0] < b[0])
+	var n := mini(sira.size(), GOVDE)
+	for i in range(GOVDE):
+		_govde[i] = Vector4(sira[i][1].x, sira[i][1].y, sira[i][1].z, sira[i][2]) if i < n else Vector4(0, -100, 0, 1)
+	for mat in _zemin:
+		mat.set_shader_parameter("govde", _govde)
+		mat.set_shader_parameter("govde_n", n)

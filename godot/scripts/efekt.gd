@@ -11,7 +11,7 @@ uniform sampler2D kare : source_color, filter_linear_mipmap;
 uniform float evre = 0.0;
 uniform float kay = 0.0;
 uniform float hiz = 24.0;
-uniform float guc = 1.7;
+uniform float guc = 1.55;
 // kare numarası üçgen boyunca sabit: ara değerleme yuvarlamayı bozup alevi beneklendirir
 varying flat float faz;
 void vertex() {
@@ -34,7 +34,9 @@ void fragment() {
 	vec2 uv = clamp(UV, vec2(0.01), vec2(0.99));
 	float n = floor(faz);
 	vec3 c = mix(al(uv, n), al(uv, n + 1.0), faz - n);
-	ALBEDO = c * guc;
+	// AgX eğrisi parlak alevi pembeye çeker: mavi ve yeşil baştan kısılır, çekirdek sarı kalır
+	float cek = smoothstep(0.55, 1.0, c.g);
+	ALBEDO = c * vec3(1.0, mix(0.60, 0.86, cek), mix(0.10, 0.34, cek)) * guc;
 	ALPHA = 1.0;
 }
 """
