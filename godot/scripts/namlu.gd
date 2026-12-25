@@ -32,10 +32,9 @@ static var _shader: Shader
 var _mat: ShaderMaterial
 var _flame: MeshInstance3D
 var _lamp: OmniLight3D
-var _smoke: CPUParticles3D
 var _left := 0.0
-var _smoke_left := 0.0
 var _power := 1.0
+var _puffed := 0
 
 func _ready() -> void:
 	if _mesh == null:
@@ -80,8 +79,10 @@ func flash(power := 1.0, light := false) -> void:
 			_build_player_parts()
 		_lamp.visible = true
 		_lamp.light_energy = randf_range(4.5, 6.5) * power
-		_smoke.emitting = true
-		_smoke_left = 0.16
+		var layer: Node = preload("res://scripts/iz_katmani.gd").of(get_tree().current_scene)
+		if layer != null and Time.get_ticks_msec() - _puffed > 140:
+			_puffed = Time.get_ticks_msec()
+			layer.smoke(global_position, -global_basis.z.normalized(), power)
 	set_process(true)
 
 func _build_player_parts() -> void:
@@ -91,26 +92,6 @@ func _build_player_parts() -> void:
 	_lamp.omni_attenuation = 1.5
 	_lamp.position = Vector3(0, 0.05, -0.35)
 	add_child(_lamp)
-	_smoke = CPUParticles3D.new()
-	_smoke.amount = 10
-	_smoke.lifetime = 0.9
-	_smoke.local_coords = false
-	_smoke.mesh = preload("res://scripts/efekt.gd")._puff("duman.png", 0.6, 4, false)
-	_smoke.angle_min = -180.0
-	_smoke.angle_max = 180.0
-	_smoke.anim_offset_max = 1.0
-	_smoke.direction = Vector3.FORWARD
-	_smoke.spread = 16.0
-	_smoke.initial_velocity_min = 0.6
-	_smoke.initial_velocity_max = 1.8
-	_smoke.damping_min = 1.6
-	_smoke.damping_max = 2.6
-	_smoke.gravity = Vector3(0.1, 0.55, 0)
-	_smoke.scale_amount_curve = preload("res://scripts/efekt.gd")._grow(0.25, 1.0)
-	_smoke.color_ramp = preload("res://scripts/efekt.gd")._fade(Color(0.5, 0.48, 0.46, 0.16), Color(0.25, 0.25, 0.25, 0.0))
-	_smoke.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_smoke.emitting = false
-	add_child(_smoke)
 
 func _process(delta: float) -> void:
 	if _left > 0.0:
@@ -119,9 +100,5 @@ func _process(delta: float) -> void:
 			_flame.visible = false
 			if _lamp != null:
 				_lamp.visible = false
-	if _smoke_left > 0.0:
-		_smoke_left -= delta
-		if _smoke_left <= 0.0:
-			_smoke.emitting = false
-	if _left <= 0.0 and _smoke_left <= 0.0:
+	if _left <= 0.0:
 		set_process(false)

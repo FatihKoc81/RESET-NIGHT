@@ -5,6 +5,7 @@ extends Node
 ## Taret 16 m içindeki, görüş hattındaki en yakın düşmana ateş eder (80 mermi).
 ## Kayıt, kurulu savunmaların canını ve kalan taret mühimmatını da içerir.
 
+const UI := preload("res://scripts/arayuz.gd")
 const COSTS := {"sandbag": 1, "barrier": 2, "turret": 3}
 const NAMES := {"sandbag": "KUM TORBASI", "barrier": "BETON BARİYER", "turret": "TARET"}
 
@@ -37,10 +38,10 @@ func _ready() -> void:
 	box.anchor_right = 0.5
 	box.anchor_top = 1.0
 	box.anchor_bottom = 1.0
-	box.offset_left = -270
-	box.offset_right = 270
-	box.offset_top = -150
-	box.offset_bottom = -78
+	box.offset_left = -310
+	box.offset_right = 310
+	box.offset_top = -214
+	box.offset_bottom = -136
 	box.alignment = BoxContainer.ALIGNMENT_END
 	root.add_child(box)
 	_info = Label.new()
@@ -52,24 +53,15 @@ func _ready() -> void:
 	box.add_child(_info)
 	_bar = HBoxContainer.new()
 	_bar.alignment = BoxContainer.ALIGNMENT_CENTER
-	_bar.add_theme_constant_override("separation", 10)
+	_bar.add_theme_constant_override("separation", 14)
 	box.add_child(_bar)
 	for id in ["sandbag", "barrier", "turret"]:
 		var b := Button.new()
 		b.text = "%s  (%d)" % [NAMES[id], COSTS[id]]
-		b.custom_minimum_size = Vector2(160, 46)
+		b.custom_minimum_size = Vector2(186, 50)
 		b.focus_mode = Control.FOCUS_NONE
-		b.add_theme_font_size_override("font_size", 17)
-		var style := StyleBoxFlat.new()
-		style.bg_color = Color(0.05, 0.1, 0.18, 0.82)
-		style.border_color = Color(0.35, 0.6, 1.0, 0.9)
-		style.set_border_width_all(2)
-		style.set_corner_radius_all(6)
-		b.add_theme_stylebox_override("normal", style)
-		var pressed := style.duplicate() as StyleBoxFlat
-		pressed.bg_color = Color(0.15, 0.3, 0.55, 0.95)
-		b.add_theme_stylebox_override("pressed", pressed)
-		b.add_theme_stylebox_override("hover", style)
+		UI.style(b, "celik", 18)
+		UI.set_icon(b, {"sandbag": "kalkan", "barrier": "kilit", "turret": "nisan"}[id], 22)
 		b.pressed.connect(build.bind(id))
 		_bar.add_child(b)
 		_buttons[id] = b

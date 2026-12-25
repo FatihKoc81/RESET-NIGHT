@@ -19,7 +19,7 @@ const HOLD := {
 	"kalas": {"left": Vector3(0, 0.0614, -0.392), "muzzle": Vector3(0, 0.05, -0.702), "shell": Vector3(0.03, 0.06, -0.1)},
 	"durbunlu": {"left": Vector3(0, 0.0534, -0.392), "muzzle": Vector3(0, 0.056, -0.872), "shell": Vector3(0.03, 0.06, -0.08)},
 	"shotgun": {"left": Vector3(0.003, 0.033, -0.385), "muzzle": Vector3(0.003, 0.081, -0.72), "shell": Vector3(0.03, 0.06, -0.1)},
-	"pistol": {"muzzle": Vector3(0, 0.08, -0.2), "shell": Vector3(0.02, 0.09, -0.03)}
+	"pistol": {"muzzle": Vector3(0, 0.0127, -0.183), "shell": Vector3(0.02, 0.09, -0.03)}
 }
 
 static func gun(id: String) -> Dictionary:

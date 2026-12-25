@@ -1,111 +1,77 @@
 extends VBoxContainer
+## Oyun içindeki cephanelik: silah ve kıyafet alınır, kuşanılır (duraklatma ekranından açılır).
 
 signal closed
-const GOLD:= Color("#ffbf62")
-var balance:= Label.new()
-var buttons:= {}
-var profile: Node
+const UI := preload("res://scripts/arayuz.gd")
+const PARCA := preload("res://scripts/menu_parca.gd")
+const ARSENAL := preload("res://scripts/arsenal.gd")
+var _balance: Label
+var _buttons := {}
 
-const PLATE:= preload("res://scripts/night_plate.gd")
-const FONTS:= preload("res://scripts/ui_fonts.gd")
-
-static func style(button: Button, primary:= false) -> void :
-	var plate:= button.get_node_or_null("NightPlate") as PLATE
-	if plate == null:
-		plate = PLATE.new()
-		plate.name = "NightPlate"
-		button.add_child(plate)
-	plate.primary = primary
-	plate.queue_redraw()
-	var large:= primary and button.custom_minimum_size.y >= 56
-	button.add_theme_font_override("font", FONTS.title() if large else FONTS.body())
-	button.add_theme_font_size_override("font_size", 26 if large else 19)
-	button.add_theme_color_override("font_outline_color", Color("#110909"))
-	button.add_theme_constant_override("outline_size", 4 if large else 2)
-	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	for state in ["normal", "hover", "pressed", "disabled", "focus", "hover_pressed"]:
-		button.add_theme_stylebox_override(state, StyleBoxEmpty.new())
-	for key in ["font_color", "font_focus_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color"]:
-		button.add_theme_color_override(key, Color.WHITE)
-	button.add_theme_color_override("font_disabled_color", Color("#939ba1"))
-
-static func panel_skin() -> StyleBoxFlat:
-	var box:= StyleBoxFlat.new()
-	box.bg_color = Color("#090b0dfa")
-	box.border_color = Color("#626367")
-	box.set_border_width_all(1)
-	box.border_width_top = 3
-	box.border_color = Color("#944039")
-	box.set_corner_radius_all(4)
-	box.shadow_size = 17
-	box.shadow_color = Color(0, 0, 0, 0.75)
-	box.content_margin_left = 26
-	box.content_margin_right = 26
-	box.content_margin_top = 22
-	box.content_margin_bottom = 22
-	return box
-
-func _ready() -> void :
-	profile = get_node("/root/PlayerProfile")
-	add_theme_constant_override("separation", 8)
-	balance.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	balance.add_theme_color_override("font_color", GOLD)
-	balance.add_theme_font_size_override("font_size", 22)
-	add_child(balance)
-	var note:= Label.new()
-	note.text = "İmha başına 50 kredi  •  Her 5 imhada +150 kredi"
-	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	note.add_theme_font_size_override("font_size", 17)
+func _ready() -> void:
+	add_theme_constant_override("separation", 12)
+	var head := UI.line(14)
+	add_child(head)
+	head.add_child(UI.Rozet.new("ates", "", true, 50.0))
+	var title := UI.text("CEPHANELİK", 32, UI.INK, true, HORIZONTAL_ALIGNMENT_LEFT, false)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(title)
+	head.add_child(UI.picture(UI.icon("jeton"), Vector2(30, 30), UI.GOLD))
+	_balance = UI.text("", 26, UI.INK, false, HORIZONTAL_ALIGNMENT_RIGHT, false)
+	head.add_child(_balance)
+	var back := Button.new()
+	back.text = "GERİ"
+	back.custom_minimum_size = Vector2(130, 54)
+	UI.style(back)
+	UI.set_icon(back, "geri", 22)
+	back.pressed.connect(func() -> void: closed.emit())
+	head.add_child(back)
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.add_theme_constant_override("h_separation", 12)
+	grid.add_theme_constant_override("v_separation", 12)
+	add_child(grid)
+	for id in PlayerProfile.GEAR:
+		var item: Array = PlayerProfile.GEAR[id]
+		var card := UI.make_card("", 14, 10)
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		grid.add_child(card)
+		var box := UI.column(6)
+		card.add_child(box)
+		var top := UI.line(10)
+		box.add_child(top)
+		if item[0] == "outfit":
+			top.add_child(UI.Rozet.new("yelek", "", false, 44.0))
+		else:
+			top.add_child(UI.picture(UI.gun_icon(str(ARSENAL.gun(id).model)), Vector2(92, 40), Color("#efeae4")))
+		top.add_child(PARCA.words(str(item[1]), str(item[2]), 18, 14))
+		var button := Button.new()
+		button.custom_minimum_size = Vector2(0, 46)
+		button.pressed.connect(_choose.bind(id))
+		box.add_child(button)
+		_buttons[id] = [button, card]
+	var note := UI.text("İmha başına 50 kredi, her 5 imhada +150 kredi", 17, UI.SOFT, false, HORIZONTAL_ALIGNMENT_CENTER)
 	add_child(note)
-	for id in profile.GEAR:
-		var data: Array = profile.GEAR[id]
-		if id in ["standard", "plain"]:
-			var title:= Label.new()
-			title.text = "SİLAHLAR" if id == "standard" else "KIYAFETLER"
-			title.add_theme_color_override("font_color", Color("#92ccff"))
-			add_child(title)
-		var row:= HBoxContainer.new()
-		add_child(row)
-		var info:= Label.new()
-		info.text = data[1] + "\n" + data[2]
-		info.size_flags_horizontal = SIZE_EXPAND_FILL
-		info.add_theme_font_size_override("font_size", 17)
-		row.add_child(info)
-		var b:= Button.new()
-		b.custom_minimum_size = Vector2(174, 51)
-		b.pressed.connect(_choose.bind(id))
-		row.add_child(b)
-		buttons[id] = b
-	var back:= Button.new()
-	back.text = "‹   GERİ"
-	back.custom_minimum_size.y = 48
-	style(back)
-	back.pressed.connect( func(): closed.emit())
-	add_child(back)
 	_refresh()
 	back.call_deferred("grab_focus")
 
-func _choose(id: String) -> void :
-	if profile.equip_item(id):
-		var player:= get_tree().get_first_node_in_group("player")
-		if is_instance_valid(player):
-			player._apply_saved_character()
-		var focused: bool = buttons[id].has_focus()
-		_refresh()
-		if not focused:
-			return
-		for b in buttons.values():
-			if not b.disabled:
-				b.grab_focus()
-				break
+func _choose(id: String) -> void:
+	if not PlayerProfile.equip_item(id):
+		return
+	var player := get_tree().get_first_node_in_group("player")
+	if is_instance_valid(player):
+		player._apply_saved_character()
+	_refresh()
 
-func _refresh() -> void :
-	balance.text = "%s KREDİ    /    %d İMHA    /    BONUS İÇİN %d" % [profile.format_number(profile.credits), profile.stat("kills"), 5 - profile.stat("kills") % 5]
-	for id in buttons:
-		var b: Button = buttons[id]
-		var item: Array = profile.GEAR[id]
-		var active: bool = profile.loadout[item[0]] == id
-		var owned: bool = profile.owned.has(id)
-		b.disabled = active or ( not owned and profile.credits < int(item[3]))
-		b.text = ("KUŞANILDI" if active else "KUŞAN") if owned else ("%s KREDİ • AL" % profile.format_number(item[3]))
-		style(b, not owned)
+func _refresh() -> void:
+	_balance.text = PlayerProfile.format_number(PlayerProfile.credits)
+	for id in _buttons:
+		var button: Button = _buttons[id][0]
+		var item: Array = PlayerProfile.GEAR[id]
+		var worn: bool = str(PlayerProfile.loadout.get(item[0], "")) == id
+		var owned: bool = PlayerProfile.owned.has(id)
+		button.disabled = worn or (not owned and PlayerProfile.credits < int(item[3]))
+		button.text = "KUŞANILDI" if worn else ("KUŞAN" if owned else "%s   AL" % PlayerProfile.format_number(int(item[3])))
+		UI.style(button, "celik" if owned else "altin", 18)
+		(_buttons[id][1] as PanelContainer).add_theme_stylebox_override("panel", UI.card("secili" if worn else "", 14, 10))

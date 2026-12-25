@@ -5,3 +5,4 @@ godot/**/*.import
 !godot/assets/silahlar/*.import
 !godot/assets/gercek/**/*.import
 !godot/assets/audio/gercek/*.import
+!godot/assets/arayuz/*.import

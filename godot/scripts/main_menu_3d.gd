@@ -1,75 +1,67 @@
 extends Control
+## Ana menü ve bütün sayfaları. Sayfaların ortak düzeni: solda geri tuşu ve başlık, sağda kredi ve
+## elmas, altta içerik. Görünüş arayuz.gd ve menu_parca.gd'den, 3B modeller vitrin.gd'den gelir.
 
-const GAME_SCENE:= "res://scenes/Main3D.tscn"
-const BUILDER = preload("res://scripts/ui_asset_builder.gd")
-const ART_SCREEN:= preload("res://scripts/art_screen.gd")
-const ITEM_TILE:= preload("res://scripts/item_tile.gd")
-const HUMAN_MODEL:= preload("res://scripts/human_model.gd")
-const OUTPOST:= preload("res://scripts/menu_outpost.gd")
-const HOME:= preload("res://scripts/menu_home.gd")
-const ART:= {
-	"street": ["res://assets/reference/02-sokak-yakin-dovus.jpg", Vector2(1024, 572)],
-	"modes": ["res://assets/reference/03-mod-sahneleri.jpg", Vector2(1024, 572)],
-	"characters": ["res://assets/ui/menu/characters.jpg", Vector2(928, 398)],
-}
-
-const CHARACTERS:= [
-	{"id": "leader", "name": "LİDER", "model": "survivor", "slot": Rect2(51, 62, 92, 63)},
-	{"id": "sentinel", "name": "NÖBETÇİ", "model": "defender_f", "slot": Rect2(157, 62, 92, 63)},
-	{"id": "vanguard", "name": "ÖNCÜ", "model": "swat", "slot": Rect2(51, 133, 92, 63)},
-	{"id": "scout", "name": "İZCİ", "model": "raider_punk_f", "slot": Rect2(157, 133, 92, 63)},
+const GAME_SCENE := "res://scenes/Main3D.tscn"
+const UI := preload("res://scripts/arayuz.gd")
+const PARCA := preload("res://scripts/menu_parca.gd")
+const VITRIN := preload("res://scripts/vitrin.gd")
+const ARSENAL := preload("res://scripts/arsenal.gd")
+const OUTPOST := preload("res://scripts/menu_outpost.gd")
+const HOME := preload("res://scripts/menu_home.gd")
+const YEARS := preload("res://scripts/purge_years.gd")
+const YEAR_SCREEN := preload("res://scripts/year_screen.gd")
+const FONTS := preload("res://scripts/ui_fonts.gd")
+const PORTRAITS := "res://assets/ui/menu/characters.jpg"
+const CHARACTERS := [
+	{"id": "leader", "name": "LİDER", "model": "survivor", "slot": Rect2(51, 62, 92, 63), "story": "Karakolun komutanı. Her yıl 20 Temmuz'da nöbet onun."},
+	{"id": "sentinel", "name": "NÖBETÇİ", "model": "defender_f", "slot": Rect2(157, 62, 92, 63), "story": "Eski polis. Kapıyı kimseye bırakmaz."},
+	{"id": "vanguard", "name": "ÖNCÜ", "model": "swat", "slot": Rect2(51, 133, 92, 63), "story": "Özel harekâttan ayrıldı, ekibin önünde yürür."},
+	{"id": "scout", "name": "İZCİ", "model": "raider_punk_f", "slot": Rect2(157, 133, 92, 63), "story": "Sokakları ezbere bilir, çeteden kaçıp geldi."},
 ]
-const LOCKED_SLOTS:= [Rect2(51, 205, 92, 63), Rect2(157, 205, 92, 63)]
-const VERSION_NAME:= "1.28.0-test"
-const YEARS:= preload("res://scripts/purge_years.gd")
-const YEAR_SCREEN:= preload("res://scripts/year_screen.gd")
-const FONTS:= preload("res://scripts/ui_fonts.gd")
-const PORT:= 2456
+const CARS := [["polis", "POLİS ARACI"], ["devriye", "DEVRİYE KAMYONETİ"], ["polis_suv", "MÜDAHALE ARACI"], ["sedan", "SEDAN"], ["taksi", "TAKSİ"], ["station", "STATION"], ["minivan", "MİNİBÜS"], ["hatchback", "HATCHBACK"]]
+const VERSION_NAME := "1.29.0-test"
+const PORT := 2456
 const TEST_RELEASES := "https://github.com/FatihKoc81/RESET-NIGHT/releases"
 
 var _body: VBoxContainer
+var _header: HBoxContainer
 var _notice: Label
+var _notice_left := 0.0
 var _join_address: LineEdit
 var _lobby_status: Label
-var _selected_character:= "leader"
+var _selected_character := "leader"
 var _chapter := 1
-var _selected_side:= "defense"
-var _settings:= ConfigFile.new()
-var _back_action:= Callable()
+var _selected_side := "defense"
+var _settings := ConfigFile.new()
+var _back_action := Callable()
 var _scroll: ScrollContainer
-var _art: Control
-var _panel_wrap: CenterContainer
-var _panel: PanelContainer
+var _panel_wrap: MarginContainer
 var _version: Label
-var _preview_model: Node3D
 var _world: SubViewportContainer
-var _dim: ColorRect
+var _world_view: SubViewport
+var _shade: TextureRect
 var _home: Control
 var _years: Control
-var _year_mode:= "story"
+var _year_mode := "story"
 var _name_edit: LineEdit
+var _focus: Control
+var _weapon := ""
+var _market_tab := "silah"
+var _car := 0
 
-func _ready() -> void :
-
+func _ready() -> void:
 	DisplayServer.screen_set_orientation(DisplayServer.SCREEN_LANDSCAPE)
 	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
-	var builder := BUILDER.new()
-	theme = builder.setup_theme()
-	builder.free()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	get_tree().paused = false
+	get_tree().quit_on_go_back = false
 	_settings.load("user://settings.cfg")
 	_selected_character = str(_settings.get_value("player", "character", "leader"))
 	_selected_side = str(_settings.get_value("player", "side", "defense"))
-
-
-	var faction_manager:= get_node_or_null("/root/NetworkManager")
-	if is_instance_valid(faction_manager):
-		if not faction_manager.set_player_side(_selected_side):
-			_selected_side = "defense"
-			faction_manager.set_player_side(_selected_side)
-	else:
+	if not NetworkManager.set_player_side(_selected_side):
 		_selected_side = "defense"
+		NetworkManager.set_player_side(_selected_side)
 	_build_shell()
 	_show_home()
 	if Engine.has_meta("rn_lobby"):
@@ -78,35 +70,36 @@ func _ready() -> void :
 	get_viewport().size_changed.connect(_layout_menu)
 	_layout_menu()
 
-func _build_shell() -> void :
-
+func _build_shell() -> void:
 	_world = SubViewportContainer.new()
 	_world.name = "OutpostWorld"
 	_world.stretch = true
 	_world.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_world.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_world)
-	var viewport:= SubViewport.new()
-	viewport.own_world_3d = true
-	viewport.msaa_3d = Viewport.MSAA_DISABLED
-	_world.add_child(viewport)
-	var outpost:= Node3D.new()
+	_world_view = SubViewport.new()
+	_world_view.own_world_3d = true
+	_world_view.msaa_3d = Viewport.MSAA_DISABLED
+	_world.add_child(_world_view)
+	var outpost := Node3D.new()
 	outpost.set_script(OUTPOST)
-	viewport.add_child(outpost)
-	_dim = ColorRect.new()
-	_dim.color = Color(0, 0, 0, 0)
-	_dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_dim)
+	_world_view.add_child(outpost)
 
-
-
-	_art = Control.new()
-	_art.set_script(ART_SCREEN)
-	_art.name = "MenuArt"
-	add_child(_art)
-	_art.visible = false
-
+	# Sayfaların arkasındaki karartma: ortası biraz açık, kenarları koyu.
+	var ramp := Gradient.new()
+	ramp.set_color(0, Color(0.028, 0.03, 0.04, 0.84))
+	ramp.set_color(1, Color(0.008, 0.009, 0.012, 0.97))
+	var glow := GradientTexture2D.new()
+	glow.gradient = ramp
+	glow.fill = GradientTexture2D.FILL_RADIAL
+	glow.fill_from = Vector2(0.5, 0.35)
+	glow.fill_to = Vector2(1.05, 1.0)
+	_shade = TextureRect.new()
+	_shade.texture = glow
+	_shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_shade)
 
 	_home = Control.new()
 	_home.set_script(HOME)
@@ -118,193 +111,223 @@ func _build_shell() -> void :
 	_years.name = "YearLayer"
 	add_child(_years)
 	_years.visible = false
-	_years.chosen.connect(func(chapter: int): _choose_chapter(chapter, _year_mode))
-	_years.back.connect(func(): _show_home())
-	_years.resume.connect(func(): _continue_game())
+	_years.chosen.connect(func(chapter: int) -> void: _choose_chapter(chapter, _year_mode))
+	_years.back.connect(_show_home)
+	_years.resume.connect(_continue_game)
 
-
-	_panel_wrap = CenterContainer.new()
+	_panel_wrap = MarginContainer.new()
 	_panel_wrap.name = "PanelPage"
 	_panel_wrap.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_panel_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_panel_wrap)
-	_panel = PanelContainer.new()
-	_panel.add_theme_stylebox_override("panel", STORE.panel_skin())
-	_panel_wrap.add_child(_panel)
-
-	var scroll:= ScrollContainer.new()
-	scroll.name = "MenuScroll"
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.follow_focus = true
-	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	_panel.add_child(scroll)
-	_scroll = scroll
-
-	_body = VBoxContainer.new()
+	var page := UI.column(14)
+	_panel_wrap.add_child(page)
+	_header = UI.line(16)
+	_header.custom_minimum_size.y = 58
+	page.add_child(_header)
+	_scroll = ScrollContainer.new()
+	_scroll.name = "MenuScroll"
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.follow_focus = true
+	_scroll.scroll_deadzone = 12
+	_scroll.clip_contents = true
+	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	page.add_child(_scroll)
+	# Plakaların parıltısı kaydırma kutusunun kenarında kesilmesin.
+	var air := MarginContainer.new()
+	air.mouse_filter = Control.MOUSE_FILTER_PASS
+	air.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	air.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	for side in ["margin_left", "margin_right", "margin_top", "margin_bottom"]:
+		air.add_theme_constant_override(side, 14)
+	_scroll.add_child(air)
+	_body = UI.column(14)
 	_body.name = "MenuPage"
-	_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_body.alignment = BoxContainer.ALIGNMENT_CENTER
-	_body.add_theme_constant_override("separation", 8)
-	scroll.add_child(_body)
+	air.add_child(_body)
 
-
-	_notice = _label("", 15, "#f1d2c8")
-	_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_notice.anchor_left = 0.2
-	_notice.anchor_right = 0.8
+	_notice = UI.text("", 20, Color("#ffe2c4"), false, HORIZONTAL_ALIGNMENT_CENTER, false)
+	_notice.add_theme_stylebox_override("normal", UI.pill(26, 10))
+	_notice.anchor_left = 0.5
+	_notice.anchor_right = 0.5
 	_notice.anchor_top = 1.0
 	_notice.anchor_bottom = 1.0
-	_notice.offset_top = -44.0
-	_notice.offset_bottom = -12.0
-	_notice.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
-	_notice.add_theme_constant_override("shadow_offset_y", 2)
-	_notice.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_notice.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_notice.offset_top = -74.0
+	_notice.offset_bottom = -26.0
+	_notice.visible = false
 	add_child(_notice)
 
-	_version = _label("v" + VERSION_NAME, 12, "#a9a4a0")
-	_version.autowrap_mode = TextServer.AUTOWRAP_OFF
-	_version.position = Vector2(14, 8)
-	_version.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_version = UI.text("v" + VERSION_NAME, 13, Color("#a9a4a0"), false, HORIZONTAL_ALIGNMENT_RIGHT, false)
 	add_child(_version)
 
-func _layout_menu() -> void :
-	var view:= get_viewport_rect().size
+func _process(delta: float) -> void:
+	if _notice_left > 0.0:
+		_notice_left -= delta
+		_notice.modulate.a = clampf(_notice_left * 3.0, 0.0, 1.0)
+		if _notice_left <= 0.0:
+			_notice.visible = false
+
+## Altta kısa süre görünen bilgi satırı.
+func _say(message: String) -> void:
+	_notice.text = message
+	_notice.visible = message != ""
+	_notice.modulate.a = 1.0
+	_notice_left = 4.5
+	_notice.move_to_front()
+
+func _layout_menu() -> void:
+	var view := get_viewport_rect().size
 	if view.x <= 0.0 or view.y <= 0.0:
 		return
-	var panel_w:= clampf(view.x * 0.5, 420.0, 680.0)
+	# Kamera deliği ve yuvarlak köşe payı.
+	var left := 34.0
+	var right := 34.0
+	var window := Vector2(DisplayServer.window_get_size())
+	if DisplayServer.is_touchscreen_available() and window.x > 0.0:
+		var safe := Rect2(DisplayServer.get_display_safe_area())
+		left += clampf(safe.position.x / window.x * view.x, 0.0, 64.0)
+		right += clampf((window.x - safe.end.x) / window.x * view.x, 0.0, 64.0)
+	if is_instance_valid(_panel_wrap):
+		_panel_wrap.add_theme_constant_override("margin_left", int(left))
+		_panel_wrap.add_theme_constant_override("margin_right", int(right))
+		_panel_wrap.add_theme_constant_override("margin_top", 18)
+		_panel_wrap.add_theme_constant_override("margin_bottom", 8)
 	if is_instance_valid(_version):
-		_version.position = Vector2(view.x - 90.0, view.y - 22.0)
-	if is_instance_valid(_scroll):
-		_scroll.custom_minimum_size = Vector2(panel_w, minf(view.y * 0.82, 620.0))
+		_version.position = Vector2(view.x - 110.0, view.y - 22.0)
+		_version.size = Vector2(100, 18)
 
-
-func _use_art(key: String, show_all:= false) -> void :
-	var entry: Array = ART[key]
-	_art.setup(load(entry[0]) as Texture2D, entry[1], show_all)
-	_art.visible = true
-	_world.visible = false
-	_panel_wrap.visible = false
-	_version.visible = false
-
-
-func _use_panel(key: String, dim:= 0.62) -> void :
-	if ART.has(key):
-		var entry: Array = ART[key]
-		_art.setup(load(entry[0]) as Texture2D, entry[1], false)
-		_art.dim = dim
-		_art.visible = true
-		_world.visible = false
-	else:
-
-		_art.visible = false
-		_world.visible = true
-		_dim.color = Color(0, 0, 0, clampf(dim, 0.0, 0.85))
-	_panel_wrap.visible = true
-	_version.visible = false
-
-func _label(value: String, font_size: int, color: String) -> Label:
-	var label:= Label.new()
-	label.text = value
-	label.add_theme_font_size_override("font_size", font_size)
-	label.add_theme_color_override("font_color", Color(color))
-	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	return label
-
-func _clear_page() -> void :
-	for child in _body.get_children():
+## Boş sayfa açar; yalnız ana ekranda arkadaki 3B sahne canlı kalır, sayfalarda son karesi durur.
+func _clear_page() -> void:
+	for child in _body.get_children() + _header.get_children():
+		child.get_parent().remove_child(child)
 		child.queue_free()
 	_layout_menu()
-	_body.add_theme_constant_override("separation", 8)
-	_art.clear()
-	_preview_model = null
-	_notice.text = ""
+	_scroll.scroll_vertical = 0
+	_notice.visible = false
 	_back_action = Callable()
+	_focus = null
 	_home.visible = false
 	_years.visible = false
-	_use_panel("home")
-
+	_version.visible = false
+	_panel_wrap.visible = true
+	_shade.visible = true
+	_world_view.render_target_update_mode = SubViewport.UPDATE_ONCE
 	call_deferred("_focus_first")
 
-func _focus_first() -> void :
+## Sayfa başlığı: geri tuşu, başlık, alt yazı ve isteğe göre kredi/elmas.
+func _page(title: String, subtitle := "", back := Callable(), money := true) -> void:
+	_clear_page()
+	if not back.is_valid():
+		back = _show_home
+	_back_action = back
+	var button := Button.new()
+	button.text = "GERİ"
+	button.custom_minimum_size = Vector2(128, 54)
+	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	button.pressed.connect(back)
+	UI.style(button)
+	UI.set_icon(button, "geri", 22)
+	_header.add_child(button)
+	var mark := Control.new()
+	mark.custom_minimum_size = Vector2(16, 40)
+	mark.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	mark.draw.connect(func() -> void: mark.draw_colored_polygon(PackedVector2Array([Vector2(8, 0), Vector2(16, 0), Vector2(8, 40), Vector2(0, 40)]), Color("#e23a2b")))
+	_header.add_child(mark)
+	var names := UI.column(-6)
+	names.alignment = BoxContainer.ALIGNMENT_CENTER
+	_header.add_child(names)
+	names.add_child(UI.text(title, 32, UI.INK, true, HORIZONTAL_ALIGNMENT_LEFT, false))
+	if subtitle != "":
+		names.add_child(UI.text(subtitle, 17, UI.SOFT, false, HORIZONTAL_ALIGNMENT_LEFT, false))
+	if money:
+		_money("jeton", PlayerProfile.credits, UI.GOLD)
+		_money("elmas", PlayerProfile.diamonds, Color("#8fd0ff"))
+
+func _money(icon: String, value: int, color: Color) -> void:
+	var box := PanelContainer.new()
+	box.add_theme_stylebox_override("panel", UI.pill(16, 6))
+	box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var line := UI.line(10)
+	box.add_child(line)
+	line.add_child(UI.picture(UI.icon(icon), Vector2(28, 28), color))
+	line.add_child(UI.text(PlayerProfile.format_number(value), 24, UI.INK, false, HORIZONTAL_ALIGNMENT_RIGHT, false))
+	_header.add_child(box)
+
+func _focus_first() -> void:
 	if _home.visible:
 		_home.start_button.grab_focus()
 		return
 	if _years.visible:
 		return
-	var root: Control = _body if _panel_wrap.visible else _art
-	for child in root.find_children("*", "Control", true, false):
-		var control:= child as Control
-		if _is_freed_branch(control, root):
-			continue
-		if control.is_visible_in_tree() and control.focus_mode != Control.FOCUS_NONE and not (control is Label) and not (control is Container):
-			if control is BaseButton and (control as BaseButton).disabled:
-				continue
-			control.grab_focus()
-			return
+	if is_instance_valid(_focus) and _focus.is_visible_in_tree():
+		_focus.grab_focus()
+		return
+	for root in [_body, _header]:
+		for child in root.find_children("*", "BaseButton", true, false):
+			var button := child as BaseButton
+			if button.is_visible_in_tree() and not button.disabled and button.focus_mode != Control.FOCUS_NONE:
+				button.grab_focus()
+				return
 
-func _is_freed_branch(node: Node, root: Node) -> bool:
-	while node != null and node != root:
-		if node.is_queued_for_deletion():
-			return true
-		node = node.get_parent()
-	return false
-
-func _unhandled_input(event: InputEvent) -> void :
+func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel") and _back_action.is_valid():
 		get_viewport().set_input_as_handled()
 		_back_action.call()
 
-func _add_button(caption: String, action: Callable, min_height: int = 54) -> Button:
-	return _add_button_to(_body, caption, action, min_height)
+## Telefonun geri tuşu: sayfada bir önceki sayfaya döner, ana ekranda oyundan çıkar.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		if _back_action.is_valid():
+			_back_action.call()
+		else:
+			get_tree().quit()
 
-func _add_button_to(parent: Control, caption: String, action: Callable, min_height: int = 54) -> Button:
-	var button:= Button.new()
+## Düğme: kind "kizil", "altin" ya da "celik".
+func _button(parent: Control, caption: String, action: Callable, kind := "celik", box := Vector2(0, 54), icon := "") -> Button:
+	var button := Button.new()
 	button.text = caption
-	button.custom_minimum_size = Vector2(0, min_height)
-	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	button.custom_minimum_size = box
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL if box.x <= 0.0 else Control.SIZE_SHRINK_CENTER
+	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	button.pressed.connect(action)
-	STORE.style(button, caption.begins_with("GÖREVE BAŞLA") or caption.begins_with("CEPHANELİK"))
+	UI.style(button, kind)
+	if icon != "":
+		UI.set_icon(button, icon, int(clampf(box.y * 0.44, 20, 34)))
 	parent.add_child(button)
 	return button
 
-func _add_page_title(value: String) -> void :
-	var label:= _label(value, 30, "#f0e8e3")
-	FONTS.make_title(label, 30)
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_body.add_child(label)
+func _section(parent: Control, caption: String) -> void:
+	parent.add_child(PARCA.Baslik.new(caption))
 
-func _show_home() -> void :
+func _show_home() -> void:
 	_chapter = YEARS.open_until()
 	if NetworkManager.game_mode == "coop":
 		NetworkManager.close_session(false)
 	_clear_page()
 	_panel_wrap.visible = false
-	_dim.color = Color(0, 0, 0, 0)
+	_shade.visible = false
+	_world_view.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
 	_home.visible = true
 	_version.visible = true
 	_home.call("refresh")
 	_home.call("set_side", _selected_side, _chapter)
 
-
-func _on_home_action(id: String) -> void :
+func _on_home_action(id: String) -> void:
 	match id:
 		"start":
 			_show_briefing("solo", _show_home)
 		"story":
 			_show_chapters("story")
-		"attack":
-			_set_side("attack")
-			_show_briefing("solo", _show_home)
-		"defense":
-			_set_side("defense")
+		"attack", "defense":
+			_set_side(id)
 			_show_briefing("solo", _show_home)
 		"coop":
 			_show_coop()
 		"profile":
 			_show_profile()
 		"credits", "diamonds", "market":
-			_show_market()
+			_show_market("takas" if id == "diamonds" else "silah")
 		"messages":
 			_show_messages()
 		"settings":
@@ -328,28 +351,17 @@ func _on_home_action(id: String) -> void :
 		"rewards":
 			_show_rewards()
 
-func _set_side(value: String) -> void :
-	_selected_side = value
-	_settings.set_value("player", "side", value)
+func _set_side(value: String) -> void:
+	_selected_side = value if NetworkManager.set_player_side(value) else "defense"
+	_settings.set_value("player", "side", _selected_side)
 	_settings.save("user://settings.cfg")
-	var manager:= get_node_or_null("/root/NetworkManager")
-	if is_instance_valid(manager) and not manager.set_player_side(value):
-		_selected_side = "defense"
-		_settings.set_value("player", "side", _selected_side)
-		_settings.save("user://settings.cfg")
 
-func _start_solo() -> void :
-	_show_chapters("solo")
-
-func _start_story() -> void :
-	_show_chapters("story")
-
+# ------------------------------------------------------------------ yıl seçimi ve brifing
 
 ## Bölüm seçimi: her kart bir yılın 20 Temmuz gecesi (year_screen.gd).
-func _show_chapters(mode: String) -> void :
+func _show_chapters(mode: String) -> void:
 	_clear_page()
 	_panel_wrap.visible = false
-	_dim.color = Color(0, 0, 0, 0)
 	_year_mode = mode
 	_years.visible = true
 	_years.refresh(_saved_chapter())
@@ -363,46 +375,95 @@ func _saved_chapter() -> int:
 
 func _choose_chapter(year: int, mode: String) -> void:
 	_chapter = year
-	_show_briefing(mode,_show_chapters.bind(mode))
+	_show_briefing(mode, _show_chapters.bind(mode))
 
-func _show_briefing(mode: String, back: Callable = Callable()) -> void :
+func _show_briefing(mode: String, back: Callable = Callable()) -> void:
 	if not back.is_valid():
 		back = _show_home
-	_clear_page()
-	_use_panel("street", 0.32)
-	_scroll.custom_minimum_size.y = minf(452, get_viewport_rect().size.y - 100)
-	_body.add_theme_constant_override("separation", 12)
-	var defense:= _selected_side == "defense"
+	var defense := _selected_side == "defense"
 	var plan := YEARS.plan(_chapter)
-	var accent := "#4aa8ff" if defense else "#ff4a42"
-	var title:= _label("%s   •   %s" % [plan.date, plan.name], 30, "#f3ebe4")
-	FONTS.make_title(title, 30)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_body.add_child(title)
-	var kicker := _label("%d. BÖLÜM   •   %s   •   %s" % [_chapter, YEARS.map_name(_chapter), "SAVUNMA" if defense else "TAARRUZ"], 20, accent)
-	kicker.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_body.add_child(kicker)
-	_body.add_child(_label(str(plan.news), 19, "#eee8e0"))
-	for i in range(3):
-		var row:= HBoxContainer.new()
-		row.add_theme_constant_override("separation", 14)
-		_body.add_child(row)
-		var number:= _label("0%d" % (i + 1), 18, "#83caff" if defense else "#ff9587")
-		number.custom_minimum_size.x = 28
-		row.add_child(number)
-		var goal:= _label(_goals(plan, defense)[i], 19, "#e1ebf4")
-		goal.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(goal)
-	_body.add_child(_label(_enemy_line(plan), 17, "#f5b04a"))
-	_add_button("GÖREVE BAŞLA", func(): _start_map(mode), 78)
-	var other:= "attack" if defense else "defense"
-	var actions:= HBoxContainer.new()
-	actions.add_theme_constant_override("separation", 12)
-	_body.add_child(actions)
-	_add_button_to(actions, "‹   GERİ", back, 56)
-	var swap:= _add_button_to(actions, "SAVUNMAYA GEÇ" if not defense else "TAARRUZA GEÇ", func(): _switch_side_brief(other, mode, back), 56)
-	swap.size_flags_stretch_ratio = 2.0
-	_back_action = back
+	_page("GÖREV BRİFİNGİ", "%s   •   %s" % [plan.date, YEARS.map_name(_chapter)], back)
+	var row := UI.line(22)
+	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_body.add_child(row)
+	var poster := PARCA.Afis.new()
+	poster.plan = plan
+	poster.chapter = _chapter
+	poster.map_name = YEARS.map_name(_chapter)
+	poster.picture = _years._picture(_chapter)
+	poster.custom_minimum_size = Vector2(420, 380)
+	poster.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	poster.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	poster.size_flags_stretch_ratio = 0.86
+	row.add_child(poster)
+	var side := UI.column(12)
+	side.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	row.add_child(side)
+
+	var sides := UI.line(12)
+	side.add_child(sides)
+	for entry in [["defense", "SAVUNMA", "kalkan"], ["attack", "TAARRUZ", "nisan"]]:
+		var id: String = entry[0]
+		var pick := _button(sides, entry[1], func() -> void: _switch_side_brief(id, mode, back), "celik", Vector2(0, 54), entry[2])
+		pick.toggle_mode = true
+		pick.button_pressed = _selected_side == id
+		UI.style(pick, "celik", 23)
+		pick.add_theme_color_override("font_color", UI.SOFT)
+
+	var aims := UI.make_card("", 20, 12)
+	aims.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	side.add_child(aims)
+	var list := UI.column(8)
+	list.alignment = BoxContainer.ALIGNMENT_CENTER
+	aims.add_child(list)
+	_section(list, "HEDEFLER")
+	var goals := _goals(plan, defense)
+	for i in range(goals.size()):
+		var goal := UI.line(14)
+		list.add_child(goal)
+		goal.add_child(UI.Rozet.new("", str(i + 1), not defense, 40.0))
+		var words := UI.text(goals[i], 21)
+		words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		goal.add_child(words)
+
+	var foes := UI.make_card("", 16, 8)
+	side.add_child(foes)
+	var crowd := UI.line(8)
+	foes.add_child(crowd)
+	for foe in _enemies(plan):
+		var chip := UI.column(0)
+		chip.alignment = BoxContainer.ALIGNMENT_CENTER
+		crowd.add_child(chip)
+		var badge := UI.Rozet.new(foe[0], "", foe[0] == "tac", 48.0)
+		badge.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		badge.renk = Color("#ffd9cf") if foe[0] == "tac" else Color("#e8e4df")
+		chip.add_child(badge)
+		chip.add_child(UI.text(foe[1], 16, UI.GOLD if foe[0] == "tac" else UI.SOFT, false, HORIZONTAL_ALIGNMENT_CENTER, false))
+
+	var last := UI.line(14)
+	side.add_child(last)
+	var arms := Button.new()
+	arms.custom_minimum_size = Vector2(230, 78)
+	arms.pressed.connect(func() -> void: _show_weapons("", func() -> void: _show_briefing(mode, back)))
+	UI.style(arms)
+	last.add_child(arms)
+	var guns := UI.line(4)
+	guns.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	guns.offset_left = 14
+	guns.offset_right = -14
+	guns.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	arms.add_child(guns)
+	for id in [PlayerProfile.loadout.primary, PlayerProfile.loadout.weapon]:
+		var part := UI.column(-2)
+		part.alignment = BoxContainer.ALIGNMENT_CENTER
+		part.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		guns.add_child(part)
+		var view := UI.picture(UI.gun_icon(str(ARSENAL.gun(id).model)), Vector2(90, 34))
+		part.add_child(view)
+		part.add_child(UI.text(str(ARSENAL.gun(id).short), 15, UI.SOFT, false, HORIZONTAL_ALIGNMENT_CENTER, false))
+	var start := _button(last, "GÖREVE BAŞLA", func() -> void: _start_map(mode), "kizil", Vector2(0, 78), "oynat")
+	UI.style(start, "kizil", 31)
+	_focus = start
 
 func _goals(plan: Dictionary, defense: bool) -> Array[String]:
 	var waves: int = plan.waves.size()
@@ -419,248 +480,380 @@ func _goals(plan: Dictionary, defense: bool) -> Array[String]:
 		jobs + fight,
 		"Komuta noktasını %d saniye, şafağa kadar tut" % hold]
 
-## Bu gece karşına kimler çıkacak.
-func _enemy_line(plan: Dictionary) -> String:
-	var who: Array[String] = ["sopalı", "tabancalı"]
-	for row in [["shields", "kalkanlı"], ["throwers", "molotofçu"], ["snipers", "keskin nişancı"]]:
+## Bu gece karşına kimler çıkacak: [simge, ad].
+func _enemies(plan: Dictionary) -> Array:
+	var who := [["sopa", "SOPALI"], ["nisan", "TABANCALI"]]
+	for row in [["shields", "kalkan", "KALKANLI"], ["throwers", "molotof", "MOLOTOFÇU"], ["snipers", "durbun", "NİŞANCI"]]:
 		if plan[row[0]].max() > 0:
-			who.append(row[1])
-	var leader := "2 lider" if plan.bosses > 1 else "1 lider"
-	return "GELENLER:  %s  ve  %s" % [", ".join(who), leader]
+			who.append([row[1], row[2]])
+	who.append(["tac", "2 LİDER" if plan.bosses > 1 else "1 LİDER"])
+	return who
 
-func _switch_side_brief(side: String, mode: String, back: Callable) -> void :
+func _switch_side_brief(side: String, mode: String, back: Callable) -> void:
 	_set_side(side)
 	_show_briefing(mode, back)
 
-func _start_map(mode: String) -> void :
-
+func _start_map(mode: String) -> void:
 	DisplayServer.screen_set_orientation(DisplayServer.SCREEN_LANDSCAPE)
 	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
-	var manager:= get_node_or_null("/root/NetworkManager")
-	if is_instance_valid(manager):
-		manager.close_session(false)
-		manager.chapter = _chapter
-		manager.game_mode = mode
-		manager.player_side = _selected_side
-	var error:= get_tree().change_scene_to_file(GAME_SCENE)
+	NetworkManager.close_session(false)
+	NetworkManager.chapter = _chapter
+	NetworkManager.game_mode = mode
+	NetworkManager.player_side = _selected_side
+	var error := get_tree().change_scene_to_file(GAME_SCENE)
 	if error != OK:
-		_notice.text = "Oyun alanı açılamadı. Hata kodu: %d" % error
+		_say("Oyun alanı açılamadı. Hata kodu: %d" % error)
 
-func _show_coop() -> void :
-	_clear_page()
-	_add_page_title("EKİP LOBİSİ")
-	_body.add_child(_label("YEREL AĞ: 2–4 telefon aynı Wi-Fi'de. Biri oda kurar, diğerleri IP adresiyle katılır.", 17, "#d4c9c4"))
-	_body.add_child(_label("Haritayı ve tarafı oda sahibi seçer. Ekip arkadaşlarınla aynı sürümü kullan.", 16, "#f5c04a"))
+# ------------------------------------------------------------------ ekip
+
+func _show_coop() -> void:
+	_page("EKİP LOBİSİ", "2–4 telefon, aynı Wi-Fi. Herkeste aynı sürüm olmalı.")
 	_chapter = 1
-	var select := _add_button(_lobby_caption(), Callable(_toggle_lobby_chapter), 48)
+	var row := UI.line(22)
+	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_body.add_child(row)
+	var host := UI.make_card("", 24, 18)
+	host.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(host)
+	var left := UI.column(14)
+	host.add_child(left)
+	_section(left, "ODA KUR")
+	left.add_child(PARCA.words("Geceyi ve tarafı sen seç", "Diğer telefonlar senin adresini yazıp katılır.", 23, 18))
+	var select := _button(left, _lobby_caption(), _toggle_lobby_chapter, "celik", Vector2(0, 58), "takvim")
 	select.name = "MapPicker"
-	_add_button("ODA OLUŞTUR", _host_game, 58)
+	var sides := UI.line(12)
+	left.add_child(sides)
+	for entry in [["defense", "SAVUNMA", "kalkan"], ["attack", "TAARRUZ", "nisan"]]:
+		var id: String = entry[0]
+		var pick := _button(sides, entry[1], func() -> void: _lobby_side(id), "celik", Vector2(0, 54), entry[2])
+		pick.name = "Taraf_" + id
+		pick.toggle_mode = true
+		pick.button_pressed = _selected_side == id
+		UI.style(pick, "celik", 21)
+	_focus = _button(left, "ODA OLUŞTUR", _host_game, "kizil", Vector2(0, 72), "ag")
+	var guest := UI.make_card("", 24, 18)
+	guest.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(guest)
+	var right := UI.column(14)
+	guest.add_child(right)
+	_section(right, "ODAYA KATIL")
+	right.add_child(PARCA.words("Oda sahibinin adresini yaz", "Adres, odayı kuran telefonda bu sayfanın altında yazar.", 23, 18))
 	_join_address = LineEdit.new()
-	_join_address.placeholder_text = "Oda sahibinin IP adresi (örn. 192.168.1.10)"
-	_join_address.custom_minimum_size.y = 48
-	_body.add_child(_join_address)
-	_add_button("ODAYA KATIL", _join_game, 54)
-	_lobby_status = _label("Henüz bir lobiye bağlanmadın.", 17, "#d4c4bd")
-	_body.add_child(_lobby_status)
-	_add_button("GÖREVE BAŞLA   /   ODA SAHİBİ", _start_coop, 58)
-	_add_button("LOBİDEN AYRIL", _leave_lobby, 46)
-	_add_button("←  ANA MENÜ", _show_home, 46)
-	_back_action = _show_home
-	var manager:= get_node_or_null("/root/NetworkManager")
-	if is_instance_valid(manager):
-		if not manager.lobby_status_changed.is_connected(_on_lobby_status_changed):
-			manager.lobby_status_changed.connect(_on_lobby_status_changed)
-		_lobby_status.text = manager.status_text
+	_join_address.placeholder_text = "örn. 192.168.1.10"
+	_join_address.custom_minimum_size.y = 58
+	_join_address.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_NUMBER_DECIMAL
+	right.add_child(_join_address)
+	_button(right, "ODAYA KATIL", _join_game, "celik", Vector2(0, 62), "ileri")
+	var state := UI.make_card("", 20, 12)
+	_body.add_child(state)
+	var foot := UI.line(16)
+	state.add_child(foot)
+	foot.add_child(UI.Rozet.new("ag", "", false, 48.0))
+	_lobby_status = UI.text(NetworkManager.status_text, 20)
+	_lobby_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	foot.add_child(_lobby_status)
+	_button(foot, "LOBİDEN AYRIL", _leave_lobby, "celik", Vector2(210, 60), "cikis")
+	_button(foot, "GÖREVE BAŞLA", _start_coop, "kizil", Vector2(330, 66), "oynat")
+	if not NetworkManager.lobby_status_changed.is_connected(_on_lobby_status_changed):
+		NetworkManager.lobby_status_changed.connect(_on_lobby_status_changed)
+
+func _lobby_side(id: String) -> void:
+	_set_side(id)
+	for side in ["defense", "attack"]:
+		var pick := _body.find_child("Taraf_" + side, true, false) as Button
+		if pick != null:
+			pick.set_pressed_no_signal(side == _selected_side)
 
 func _toggle_lobby_chapter() -> void:
 	# İki harita ekipte hep açıktı, öyle kalır; sonraki yıllar kazanıldıkça eklenir.
 	_chapter = _chapter % maxi(2, YEARS.open_until()) + 1
-	_body.get_node("MapPicker").text = _lobby_caption()
+	(_body.find_child("MapPicker", true, false) as Button).text = _lobby_caption()
 
 func _lobby_caption() -> String:
-	return "GECE    /    %s   •   %s    ›" % [YEARS.date_of(_chapter), YEARS.map_name(_chapter)]
+	return "%s   •   %s   ›" % [YEARS.date_of(_chapter), YEARS.map_name(_chapter)]
 
-func _host_game() -> void :
-	var manager:= get_node_or_null("/root/NetworkManager")
-	if not is_instance_valid(manager):
-		_notice.text = "Ağ yöneticisi yüklenemedi."
-		return
-	var result: int = manager.host_game(PORT, 3)
-	if result == OK:
-		_lobby_status.text = manager.status_text
-	else:
-		_lobby_status.text = "Oda açılamadı. Hata kodu: %d" % result
+func _host_game() -> void:
+	var result: int = NetworkManager.host_game(PORT, 3)
+	_lobby_status.text = NetworkManager.status_text if result == OK else "Oda açılamadı. Hata kodu: %d" % result
 
-func _join_game() -> void :
-	var manager:= get_node_or_null("/root/NetworkManager")
-	if not is_instance_valid(manager):
-		_notice.text = "Ağ yöneticisi yüklenemedi."
-		return
-	var address:= _join_address.text.strip_edges()
+func _join_game() -> void:
+	var address := _join_address.text.strip_edges()
 	if address.is_empty():
-		_lobby_status.text = "Katılmak için oda sahibinin IP adresini yaz."
+		_lobby_status.text = "Katılmak için oda sahibinin adresini yaz."
 		return
-	var result: int = manager.join_game(address, PORT)
-	if result == OK:
-		_lobby_status.text = manager.status_text
-	else:
-		_lobby_status.text = "Bağlantı başlatılamadı. Hata kodu: %d" % result
+	var result: int = NetworkManager.join_game(address, PORT)
+	_lobby_status.text = NetworkManager.status_text if result == OK else "Bağlantı başlatılamadı. Hata kodu: %d" % result
 
-func _on_lobby_status_changed(message: String) -> void :
+func _on_lobby_status_changed(message: String) -> void:
 	if is_instance_valid(_lobby_status):
 		_lobby_status.text = message
-		var picker := _body.get_node_or_null("MapPicker") as Button
-		if picker:
+		var picker := _body.find_child("MapPicker", true, false) as Button
+		if picker != null:
 			picker.disabled = not NetworkManager.is_host and NetworkManager.game_mode == "coop"
 
-func _leave_lobby() -> void :
-	var manager:= get_node_or_null("/root/NetworkManager")
-	if is_instance_valid(manager):
-		manager.close_session()
-		_lobby_status.text = manager.status_text
+func _leave_lobby() -> void:
+	NetworkManager.close_session()
+	_lobby_status.text = NetworkManager.status_text
 
-func _start_coop() -> void :
-	var manager:= get_node_or_null("/root/NetworkManager")
-	if not is_instance_valid(manager) or not manager.is_host:
+func _start_coop() -> void:
+	if not NetworkManager.is_host:
 		_lobby_status.text = "Oyunu yalnızca oda sahibi başlatabilir."
 		return
-	manager.start_match(_chapter, _selected_side)
+	NetworkManager.start_match(_chapter, _selected_side)
 
-func _show_characters() -> void :
-	_clear_page()
-	_use_art("characters", true)
-	_art.hotspot(Rect2(20, 8, 42, 34), "GERİ", _show_home)
+# ------------------------------------------------------------------ silahlar, ekipman, karakter, garaj
+
+var _weapons_back := Callable()
+
+func _show_weapons(selected := "", back := Callable()) -> void:
+	if selected == "":
+		selected = str(PlayerProfile.loadout.primary)
+		_weapons_back = back
+	_weapon = selected
+	_page("SİLAHLAR", "Bir ana silah, bir ikinci silah ve sopa taşırsın", _weapons_back)
+	var row := UI.line(18)
+	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_body.add_child(row)
+	var list := UI.column(8)
+	list.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	row.add_child(list)
+	for id in PlayerProfile.GEAR:
+		if PlayerProfile.GEAR[id][0] in ["primary", "weapon"]:
+			_weapon_card(list, id)
+	_weapon_card(list, "bat")
+
+	var stage := Control.new()
+	stage.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	stage.size_flags_stretch_ratio = 1.5
+	stage.custom_minimum_size.x = 300
+	row.add_child(stage)
+	var show := VITRIN.new()
+	show.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	stage.add_child(show)
+	var bat := selected == "bat"
+	var data := ARSENAL.gun(selected)
+	var item: Array = PlayerProfile.GEAR.get(selected, ["melee", "Çivili sopa", "Yakın dövüş • sessiz • kalkan kırar", 0, 0])
+	show.gun("bat" if bat else str(data.model))
+	var name := UI.text("ÇİVİLİ SOPA" if bat else str(data.name), 38, UI.INK, true, HORIZONTAL_ALIGNMENT_CENTER, false)
+	name.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	name.offset_bottom = 54
+	stage.add_child(name)
+	var note := UI.text(str(item[2]), 20, UI.SOFT, false, HORIZONTAL_ALIGNMENT_CENTER, false)
+	note.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	note.offset_top = 54
+	note.offset_bottom = 82
+	stage.add_child(note)
+
+	var card := UI.make_card("", 22, 18)
+	card.custom_minimum_size.x = 350
+	row.add_child(card)
+	var info := UI.column(13)
+	card.add_child(info)
+	_section(info, "ÖZELLİKLER")
+	if bat:
+		var hit := roundi(30.0 * (1.0 + 0.15 * PlayerProfile.upgrade_level("bat")))
+		info.add_child(PARCA.meter("HASAR", 0.62 + 0.09 * PlayerProfile.upgrade_level("bat"), str(hit)))
+		info.add_child(PARCA.meter("HIZ", 0.55, "orta", "altin"))
+		info.add_child(PARCA.meter("MENZİL", 0.05, "2 m", "mavi"))
+	else:
+		var total := float(data.damage) * int(data.pellets)
+		var rate := 60.0 / float(data.interval)
+		var spare: int = int(data.reserve) + (0 if ARSENAL.is_primary(selected) else 8 * PlayerProfile.upgrade_level("ammo"))
+		info.add_child(PARCA.meter("HASAR", sqrt(total / 125.0), "%s%s" % [str(snappedf(float(data.damage), 0.5)).trim_suffix(".0"), " x %d" % int(data.pellets) if int(data.pellets) > 1 else ""]))
+		info.add_child(PARCA.meter("ATIŞ HIZI", sqrt(rate / 860.0), "%d / dk" % roundi(rate), "altin"))
+		info.add_child(PARCA.meter("İSABET", clampf(1.0 - float(data.spread) * 11.0, 0.12, 1.0), "%d" % roundi(clampf(1.0 - float(data.spread) * 11.0, 0.12, 1.0) * 100.0), "yesil"))
+		info.add_child(PARCA.meter("MENZİL", float(data.range) / 75.0, "%d m" % int(data.range), "mavi"))
+		var ammo := UI.line(10)
+		info.add_child(ammo)
+		ammo.add_child(PARCA.fact("sarjor", str(data.mag), "şarjör"))
+		ammo.add_child(PARCA.fact("ates", str(spare), "yedek"))
+	var gap := Control.new()
+	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	info.add_child(gap)
+	if bat:
+		_upgrade(info, "bat", func() -> void: _show_weapons("bat"))
+	else:
+		_focus = _gear_button(info, selected, func() -> void: _show_weapons(selected), Vector2(0, 66))
+
+func _weapon_card(parent: Control, id: String) -> void:
+	var bat := id == "bat"
+	var item: Array = PlayerProfile.GEAR.get(id, ["melee", "Çivili sopa", "", 0, 0])
+	var card := PARCA.Secim.new(Vector2(320, 72), id == _weapon, func() -> void: _show_weapons(id))
+	card.text = str(item[1])
+	parent.add_child(card)
+	card.body.add_child(UI.picture(UI.gun_icon("sopa" if bat else str(ARSENAL.gun(id).model)), Vector2(108, 42), Color("#e9e5e0")))
+	var kinds := {"primary": "ANA SİLAH", "weapon": "İKİNCİ SİLAH", "melee": "YAKIN DÖVÜŞ"}
+	var words := PARCA.words(str(item[1]), kinds[item[0]], 20, 15)
+	card.body.add_child(words)
+	var worn: bool = bat or str(PlayerProfile.loadout.get(item[0], "")) == id
+	if worn:
+		card.body.add_child(UI.picture(UI.icon("onay"), Vector2(24, 24), UI.GREEN))
+	elif not PlayerProfile.owned.has(id):
+		card.body.add_child(UI.picture(UI.icon("kilit"), Vector2(24, 24), UI.GOLD))
+
+## KUŞAN, KUŞANILDI ya da fiyatıyla AL.
+func _gear_button(parent: Control, id: String, after: Callable, box := Vector2(0, 54)) -> Button:
+	var item: Array = PlayerProfile.GEAR[id]
+	var owned: bool = PlayerProfile.owned.has(id)
+	var worn: bool = str(PlayerProfile.loadout.get(item[0], "")) == id
+	var price := int(item[3])
+	var button := _button(parent, "KUŞANILDI" if worn else ("KUŞAN" if owned else "%s   AL" % PlayerProfile.format_number(price)),
+		func() -> void: _wear(id, after), "celik" if owned else "altin", box, "onay" if worn else ("degistir" if owned else "jeton"))
+	button.disabled = worn or (not owned and PlayerProfile.credits < price)
+	return button
+
+func _wear(id: String, after: Callable) -> void:
+	var fresh: bool = not PlayerProfile.owned.has(id)
+	var done: bool = PlayerProfile.equip_item(id)
+	after.call()
+	var name := str(PlayerProfile.GEAR[id][1])
+	_say(("%s alındı ve kuşanıldı." if fresh else "%s kuşanıldı.") % name if done else "Yetersiz kredi.")
+
+## Geliştirme kartı: simge, ad, seviye çubuğu, fiyat.
+func _upgrade(parent: Control, id: String, after: Callable) -> void:
+	var info: Dictionary = PlayerProfile.UPGRADES[id]
+	var level: int = PlayerProfile.upgrade_level(id)
+	var cost: int = PlayerProfile.upgrade_cost(id)
+	var card := UI.make_card("", 16, 12)
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent.add_child(card)
+	var box := UI.column(9)
+	card.add_child(box)
+	var head := UI.line(12)
+	box.add_child(head)
+	var icons := {"armor": "yelek", "medkit": "ilkyardim", "molotov": "molotof", "ammo": "ates", "bat": "sopa"}
+	head.add_child(UI.Rozet.new(icons.get(id, "arti"), "", false, 54.0))
+	head.add_child(PARCA.words(str(info["name"]), str(info["desc"]), 20, 16))
+	var room := Control.new()
+	room.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	box.add_child(room)
+	box.add_child(UI.Cubuk.new(float(level) / float(info["max"]), "altin", 12.0, int(info["max"])))
+	var button := _button(box, "EN ÜST SEVİYE" if cost < 0 else "%s   GELİŞTİR" % PlayerProfile.format_number(cost),
+		func() -> void: _buy(id, after), "altin", Vector2(0, 50), "onay" if cost < 0 else "jeton")
+	button.disabled = cost < 0 or PlayerProfile.credits < cost
+
+func _buy(id: String, after: Callable) -> void:
+	var message: String = PlayerProfile.buy_upgrade(id)
+	after.call()
+	_say(message)
+
+func _stage(parent: Control, ratio := 1.0) -> VITRIN:
+	var show := VITRIN.new()
+	show.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	show.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	show.size_flags_stretch_ratio = ratio
+	show.custom_minimum_size.x = 240
+	parent.add_child(show)
+	return show
+
+func _show_equipment() -> void:
+	_page("EKİPMAN", "Göreve bunlarla başlarsın")
+	var row := UI.line(20)
+	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_body.add_child(row)
+	var show := _stage(row, 0.42)
+	show.person(str(_character_entry(_selected_character)["model"]), str(ARSENAL.gun(PlayerProfile.loadout.primary).model), str(PlayerProfile.loadout.outfit))
+	var side := UI.column(12)
+	row.add_child(side)
+	var facts := UI.line(10)
+	side.add_child(facts)
+	facts.add_child(PARCA.fact("kalp", str(100 + 20 * PlayerProfile.upgrade_level("armor")), "can", UI.GREEN))
+	facts.add_child(PARCA.fact("ilkyardim", str(1 + PlayerProfile.upgrade_level("medkit")), "ilk yardım"))
+	facts.add_child(PARCA.fact("molotof", str(3 + PlayerProfile.upgrade_level("molotov")), "molotof"))
+	facts.add_child(PARCA.fact("fener", "1", "el feneri"))
+	_section(side, "KIYAFET")
+	var clothes := UI.line(12)
+	side.add_child(clothes)
+	for id in PlayerProfile.GEAR:
+		if PlayerProfile.GEAR[id][0] == "outfit":
+			_outfit(clothes, id, _show_equipment)
+	_section(side, "GELİŞTİRME")
+	var upgrades := UI.line(12)
+	upgrades.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	side.add_child(upgrades)
+	for id in ["armor", "medkit", "molotov"]:
+		_upgrade(upgrades, id, _show_equipment)
+
+func _outfit(parent: Control, id: String, after: Callable) -> void:
+	var item: Array = PlayerProfile.GEAR[id]
+	var worn: bool = PlayerProfile.loadout.outfit == id
+	var card := UI.make_card("secili" if worn else "", 16, 12)
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent.add_child(card)
+	var box := UI.column(9)
+	card.add_child(box)
+	var head := UI.line(12)
+	box.add_child(head)
+	var badge := UI.Rozet.new("yelek", "", false, 54.0)
+	badge.renk = {"forest": Color("#9bc983"), "night": Color("#8fa9e8")}.get(id, Color("#d8d2ca"))
+	head.add_child(badge)
+	head.add_child(PARCA.words(str(item[1]), str(item[2]), 20, 16))
+	_gear_button(box, id, after, Vector2(0, 50))
+
+func _show_characters() -> void:
+	_page("KARAKTER", "Parmağınla çevirebilirsin")
+	var row := UI.line(20)
+	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_body.add_child(row)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 14)
+	grid.add_theme_constant_override("v_separation", 14)
+	grid.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(grid)
+	var sheet: Texture2D = load(PORTRAITS)
 	for entry in CHARACTERS:
 		var id: String = entry["id"]
+		var card := PARCA.Secim.new(Vector2(212, 190), id == _selected_character, func() -> void: _select_character(id))
+		card.text = str(entry["name"])
+		grid.add_child(card)
+		var box := UI.column(6)
+		box.alignment = BoxContainer.ALIGNMENT_CENTER
+		card.body.add_child(box)
+		var face := AtlasTexture.new()
+		face.atlas = sheet
 		var slot: Rect2 = entry["slot"]
-		var frame:= Panel.new()
-		frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var box:= StyleBoxFlat.new()
-		box.draw_center = false
-		var chosen:= id == _selected_character
-		box.border_color = Color("#ff3b30") if chosen else Color(0.7, 0.72, 0.75, 0.0)
-		box.set_border_width_all(3 if chosen else 0)
-		box.set_corner_radius_all(6)
-		box.shadow_color = Color(1.0, 0.15, 0.1, 0.55) if chosen else Color(0, 0, 0, 0)
-		box.shadow_size = 8 if chosen else 0
-		frame.add_theme_stylebox_override("panel", box)
-		_art.place(frame, slot.grow(1.0))
-		if chosen:
-			var check:= _label("✓", 14, "#ffffff")
-			check.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			check.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-			check.autowrap_mode = TextServer.AUTOWRAP_OFF
-			var dot:= StyleBoxFlat.new()
-			dot.bg_color = Color("#e0241c")
-			dot.set_corner_radius_all(4)
-			check.add_theme_stylebox_override("normal", dot)
-			_art.place(check, Rect2(slot.end.x - 22, slot.end.y - 20, 18, 16))
-		_art.hotspot(slot, str(entry["name"]), func(): _select_character(id))
-	for locked in LOCKED_SLOTS:
-		_art.hotspot(locked, "KİLİTLİ", func(): _notice.text = "Bu karakter sonraki bölümlerde açılacak.")
-	_build_character_preview()
-	_build_equipment_panel()
-	_art.hotspot(Rect2(635, 300, 277, 45), "SEÇ & DEVAM ET", _show_home)
-	_back_action = _show_home
+		face.region = Rect2(slot.position * 2.0, slot.size * 2.0).grow(-3.0)
+		box.add_child(UI.picture(face, Vector2(178, 120)))
+		var line := UI.line(8)
+		box.add_child(line)
+		var name := UI.text(str(entry["name"]), 22, UI.INK, true, HORIZONTAL_ALIGNMENT_LEFT, false)
+		name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		line.add_child(name)
+		if id == _selected_character:
+			line.add_child(UI.picture(UI.icon("onay"), Vector2(24, 24), UI.GREEN))
+			_focus = card
+	var chosen := _character_entry(_selected_character)
+	var show := _stage(row, 1.0)
+	show.person(str(chosen["model"]), str(ARSENAL.gun(PlayerProfile.loadout.primary).model), str(PlayerProfile.loadout.outfit))
+	var panel := UI.make_card("", 24, 20)
+	panel.custom_minimum_size.x = 360
+	row.add_child(panel)
+	var info := UI.column(12)
+	panel.add_child(info)
+	info.add_child(UI.text(str(chosen["name"]), 40, UI.INK, true, HORIZONTAL_ALIGNMENT_LEFT, false))
+	info.add_child(UI.text(str(chosen["story"]), 20, UI.SOFT))
+	_section(info, "ÜSTÜNDEKİLER")
+	for id in [PlayerProfile.loadout.primary, PlayerProfile.loadout.weapon]:
+		var line := UI.line(14)
+		info.add_child(line)
+		line.add_child(UI.picture(UI.gun_icon(str(ARSENAL.gun(id).model)), Vector2(104, 40), Color("#e9e5e0")))
+		line.add_child(UI.text(str(PlayerProfile.GEAR[id][1]), 20, UI.INK, false, HORIZONTAL_ALIGNMENT_LEFT, false))
+	var facts := UI.line(10)
+	info.add_child(facts)
+	facts.add_child(PARCA.fact("kalp", str(100 + 20 * PlayerProfile.upgrade_level("armor")), "can", UI.GREEN))
+	facts.add_child(PARCA.fact("yelek", str(PlayerProfile.GEAR[PlayerProfile.loadout.outfit][1]).split(" ")[0], "kıyafet"))
+	var gap := Control.new()
+	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	info.add_child(gap)
+	var pair := UI.line(12)
+	info.add_child(pair)
+	_button(pair, "SİLAH", func() -> void: _show_weapons("", _show_characters), "celik", Vector2(0, 54), "ates")
+	_button(pair, "EKİPMAN", _show_equipment, "celik", Vector2(0, 54), "yelek")
+	_button(info, "SEÇ VE DEVAM ET", _show_home, "kizil", Vector2(0, 70), "onay")
 
-	call_deferred("_focus_selected_character")
-
-func _focus_selected_character() -> void :
-	for child in _art.get_children():
-		if child is Button and (child as Button).text == _character_title(_selected_character):
-			(child as Button).grab_focus()
-			return
-
-
-func _build_character_preview() -> void :
-	var holder:= SubViewportContainer.new()
-	holder.stretch = true
-	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var viewport:= SubViewport.new()
-	viewport.transparent_bg = true
-	viewport.own_world_3d = true
-	viewport.msaa_3d = Viewport.MSAA_2X
-	holder.add_child(viewport)
-	var env:= WorldEnvironment.new()
-	var environment:= Environment.new()
-	environment.background_mode = Environment.BG_CLEAR_COLOR
-	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = Color(0.42, 0.45, 0.55)
-	environment.ambient_light_energy = 0.9
-	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.environment = environment
-	viewport.add_child(env)
-	var key:= DirectionalLight3D.new()
-	key.rotation_degrees = Vector3(-28, 30, 0)
-	key.light_energy = 1.1
-	key.light_color = Color(1.0, 0.86, 0.7)
-	viewport.add_child(key)
-	var rim:= DirectionalLight3D.new()
-	rim.rotation_degrees = Vector3(-10, 200, 0)
-	rim.light_energy = 1.4
-	rim.light_color = Color(0.5, 0.65, 1.0)
-	viewport.add_child(rim)
-	var camera:= Camera3D.new()
-	camera.fov = 30.0
-	camera.position = Vector3(0, 1.0, 4.6)
-	camera.rotation_degrees = Vector3(-3, 0, 0)
-	viewport.add_child(camera)
-	var entry:= _character_entry(_selected_character)
-	var model:= Node3D.new()
-	model.set_script(HUMAN_MODEL)
-	model.set("model", entry["model"])
-	model.set("weapon", "shotgun")
-	model.rotation.y = PI - 0.35
-	viewport.add_child(model)
-	_preview_model = model
-	_art.place(holder, Rect2(350, 6, 180, 372))
-	var name_label:= _label(str(entry["name"]), 30, "#f3ede6")
-	FONTS.make_title(name_label, 30)
-	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	name_label.autowrap_mode = TextServer.AUTOWRAP_OFF
-	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_art.place(name_label, Rect2(350, 356, 180, 30))
-
-
-func _build_equipment_panel() -> void :
-	var cover:= Panel.new()
-	cover.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var box:= StyleBoxFlat.new()
-	box.bg_color = Color(0.045, 0.047, 0.055, 1.0)
-	box.set_corner_radius_all(4)
-	cover.add_theme_stylebox_override("panel", box)
-	_art.place(cover, Rect2(646, 62, 258, 222))
-	var tiles:= [
-		["bat", "Çivili sopa", "", Rect2(650, 66, 124, 60)],
-		["shotgun", "Pompalı", "2/20", Rect2(778, 66, 122, 60)],
-		["medkit", "İlk yardım", "x1", Rect2(650, 130, 81, 58)],
-		["molotov", "Molotof", "x2", Rect2(735, 130, 81, 58)],
-		["flashlight", "Fener", "", Rect2(820, 130, 80, 58)],
-	]
-	for t in tiles:
-		var tile:= Control.new()
-		tile.set_script(ITEM_TILE)
-		tile.set("icon", t[0])
-		tile.set("caption", t[1])
-		tile.set("count", t[2])
-		_art.place(tile, t[3])
-	var stats:= [["Can", 100, Color("#4fbf5a")], ["Dayanıklılık", 100, Color("#3aa8e0")], ["Hız", 100, Color("#3aa8e0")]]
-	for i in range(stats.size()):
-		var row:= _label("%s" % stats[i][0], 18, "#f0ece6")
-		row.autowrap_mode = TextServer.AUTOWRAP_OFF
-		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_art.place(row, Rect2(656, 196 + i * 29, 150, 16))
-		var value:= _label(str(stats[i][1]), 18, "#f0ece6")
-		value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		value.autowrap_mode = TextServer.AUTOWRAP_OFF
-		value.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_art.place(value, Rect2(840, 196 + i * 29, 58, 16))
-		var bar:= ColorRect.new()
-		bar.color = stats[i][2]
-		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_art.place(bar, Rect2(656, 214 + i * 29, 240.0 * float(stats[i][1]) / 100.0, 3))
-
-func _select_character(value: String) -> void :
+func _select_character(value: String) -> void:
 	_selected_character = value
 	_settings.set_value("player", "character", value)
 	_settings.save("user://settings.cfg")
@@ -672,286 +865,383 @@ func _character_entry(value: String) -> Dictionary:
 			return entry
 	return CHARACTERS[0]
 
-func _character_title(value: String) -> String:
-	return str(_character_entry(value)["name"])
+func _show_garage() -> void:
+	_page("GARAJ", "Gecenin araçları. Oyunda siper olurlar, sürülmezler.")
+	var row := UI.line(18)
+	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_body.add_child(row)
+	var prev := _button(row, "", func() -> void: _turn_garage(-1), "celik", Vector2(76, 96), "geri")
+	var stage := UI.column(0)
+	stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	row.add_child(stage)
+	var show := _stage(stage)
+	show.car(str(CARS[_car][0]))
+	stage.add_child(UI.text(str(CARS[_car][1]), 40, UI.INK, true, HORIZONTAL_ALIGNMENT_CENTER, false))
+	stage.add_child(UI.text("%d / %d" % [_car + 1, CARS.size()], 19, UI.SOFT, false, HORIZONTAL_ALIGNMENT_CENTER, false))
+	_focus = _button(row, "", func() -> void: _turn_garage(1), "celik", Vector2(76, 96), "ileri")
+	prev.focus_neighbor_right = prev.get_path_to(_focus)
 
-func _show_settings() -> void :
-	_clear_page()
-	_add_page_title("AYARLAR")
-	_body.add_child(_label("SES", 15, "#e6d8cf"))
-	var volume:= HSlider.new()
-	volume.min_value = 0.0
-	volume.max_value = 1.0
-	volume.step = 0.05
-	volume.value = float(_settings.get_value("audio", "master", 0.8))
-	volume.value_changed.connect(_set_master_volume)
-	_body.add_child(volume)
-	_body.add_child(_label("DOKUNMATİK HASSASİYET", 15, "#e6d8cf"))
-	var sensitivity:= HSlider.new()
-	sensitivity.min_value = 0.5
-	sensitivity.max_value = 2.0
-	sensitivity.step = 0.05
-	sensitivity.value = float(_settings.get_value("controls", "touch_sensitivity", 1.0))
-	sensitivity.value_changed.connect(_set_touch_sensitivity)
-	_body.add_child(sensitivity)
-	_body.add_child(_label("Grafik profili: Mobil uyumlu GL Compatibility (Godot proje ayarı).", 16, "#c4b9b4"))
-	_add_page_title("UYGULAMA")
-	_add_button("KAYITLI OYUNA DEVAM ET", _continue_game, 54)
-	_add_button("GITHUB  •  TEST SÜRÜMLERİ", func(): OS.shell_open(TEST_RELEASES), 60)
+func _turn_garage(step: int) -> void:
+	_car = posmod(_car + step, CARS.size())
+	_show_garage()
+
+# ------------------------------------------------------------------ market
+
+func _show_market(tab := "") -> void:
+	if tab != "":
+		_market_tab = tab
+	_page("MARKET", "Her şey oyunda kazanılan krediyle alınır, gerçek para yok")
+	var tabs := UI.line(12)
+	_body.add_child(tabs)
+	for entry in [["silah", "SİLAHLAR", "ates"], ["kiyafet", "KIYAFETLER", "yelek"], ["gelistir", "GELİŞTİRME", "arti"], ["takas", "TAKAS", "elmas"]]:
+		var id: String = entry[0]
+		var pick := _button(tabs, entry[1], func() -> void: _show_market(id), "celik", Vector2(0, 54), entry[2])
+		pick.toggle_mode = true
+		pick.button_pressed = id == _market_tab
+		UI.style(pick, "celik", 21)
+	var again := func() -> void: _show_market()
+	if _market_tab == "gelistir":
+		var grid := _grid(3)
+		for id in PlayerProfile.UPGRADES:
+			_upgrade(grid, id, again)
+	elif _market_tab == "takas":
+		var card := UI.make_card("", 30, 26)
+		_body.add_child(card)
+		var line := UI.line(26)
+		card.add_child(line)
+		line.add_child(UI.picture(UI.icon("elmas"), Vector2(96, 96), Color("#8fd0ff")))
+		line.add_child(UI.picture(UI.icon("ileri"), Vector2(44, 44), UI.SOFT))
+		line.add_child(UI.picture(UI.icon("jeton"), Vector2(96, 96), UI.GOLD))
+		var words := PARCA.words("100 elmas = 2.000 kredi", "Elması başarımlardan ve seviye atlayınca kazanırsın.", 30, 19)
+		line.add_child(words)
+		var swap := _button(line, "ÇEVİR", _exchange, "altin", Vector2(240, 74), "degistir")
+		swap.disabled = PlayerProfile.diamonds < 100
+	else:
+		var grid := _grid(3)
+		for id in PlayerProfile.GEAR:
+			var item: Array = PlayerProfile.GEAR[id]
+			if (_market_tab == "kiyafet") != (item[0] == "outfit"):
+				continue
+			if item[0] == "outfit":
+				_outfit(grid, id, again)
+				continue
+			var worn: bool = PlayerProfile.loadout[item[0]] == id
+			var card := UI.make_card("secili" if worn else "", 18, 14)
+			card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			grid.add_child(card)
+			var box := UI.column(8)
+			card.add_child(box)
+			box.add_child(UI.picture(UI.gun_icon(str(ARSENAL.gun(id).model)), Vector2(200, 76), Color("#efeae4")))
+			box.add_child(PARCA.words(str(item[1]), str(item[2]), 23, 17))
+			_gear_button(box, id, again, Vector2(0, 52))
+
+func _grid(columns: int) -> GridContainer:
+	var grid := GridContainer.new()
+	grid.columns = columns
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.mouse_filter = Control.MOUSE_FILTER_PASS
+	grid.add_theme_constant_override("h_separation", 14)
+	grid.add_theme_constant_override("v_separation", 14)
+	_body.add_child(grid)
+	return grid
+
+func _exchange() -> void:
+	var message: String = PlayerProfile.exchange_diamonds()
+	_show_market()
+	_say(message)
+
+# ------------------------------------------------------------------ ayarlar
+
+func _show_settings() -> void:
+	_page("AYARLAR", "Sürüm " + VERSION_NAME, _show_home, false)
+	var row := UI.line(22)
+	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_body.add_child(row)
+	var left := UI.make_card("", 24, 18)
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left.size_flags_stretch_ratio = 1.5
+	row.add_child(left)
+	var box := UI.column(8)
+	left.add_child(box)
+	_section(box, "SES")
+	_slider(box, "ses", "Genel ses", 0.0, 1.0, float(_settings.get_value("audio", "master", 0.8)), _set_master_volume)
+	_slider(box, "muzik", "Müzik", 0.0, 1.0, float(_settings.get_value("audio", "music", 0.8)), _set_music_volume)
+	_section(box, "KONTROL")
+	_slider(box, "parmak", "Kamera hassasiyeti", 0.4, 3.0, MobileInputManager.touch_sensitivity / 0.005, _set_touch_sensitivity)
+	_switch(box, "titresim", "Titreşim", "Ateş ederken ve vurulunca telefon titrer", MobileInputManager.vibration, func(on: bool) -> void: MobileInputManager.set_option("vibration", on))
+	_switch(box, "oto", "Otomatik ateş", "Nişan düşmanın üstündeyken kendisi ateş eder", MobileInputManager.auto_fire, func(on: bool) -> void: MobileInputManager.set_option("auto_fire", on))
+	var right := UI.make_card("", 24, 18)
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(right)
+	var tools := UI.column(12)
+	right.add_child(tools)
+	_section(tools, "OYUN")
+	_button(tools, "KAYITLI OYUNA DEVAM ET", _continue_game, "celik", Vector2(0, 58), "oynat")
+	_button(tools, "TEST SÜRÜMLERİ", func() -> void: OS.shell_open(TEST_RELEASES), "celik", Vector2(0, 58), "ileri")
 	# Yalnız test sürümünde: sahip ileri yılları kazanmadan da deneyebilsin.
 	if VERSION_NAME.ends_with("-test"):
-		_add_button("TEST   •   BÜTÜN YILLARI AÇ", _open_all_years, 54)
-	_add_page_title("EMEĞİ GEÇENLER")
-	_body.add_child(_label("Yazı tipleri: Anton ve Barlow Condensed (SIL Open Font License).\nMenü görselleri oyun sahibinin tasarımından.\nİnsanlar: Microsoft Rocketbox (MIT), DanlyVostok ve SpatialNeglect (CC BY 4.0). Hareketler: Mesh2Motion (CC0).\nSilahlar: r4m, wburton, Stein Games, Vintar (CC BY 4.0) ve Microsoft Rocketbox (MIT). Sesler: Freesound ve Kenney (CC0).\nAraçlar: Comrade1280 (CC BY 4.0). Çevre binaları: Daniel Zhabotinsky (CC BY 4.0).\nKaplama ve eşyalar: Poly Haven ve ambientCG (CC0). Modeller oyun için uyarlandı.\nCC BY 4.0: creativecommons.org/licenses/by/4.0", 15, "#c4b9b4"))
-	_add_button("OYUNDAN ÇIK", _exit_game, 50)
-	_add_button("←  ANA MENÜ", _show_home, 64)
-	_back_action = _show_home
+		_button(tools, "BÜTÜN YILLARI AÇ  (TEST)", _open_all_years, "celik", Vector2(0, 58), "kilit")
+	_button(tools, "EMEĞİ GEÇENLER", _show_credits, "celik", Vector2(0, 58), "yildiz")
+	var gap := Control.new()
+	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	tools.add_child(gap)
+	_button(tools, "OYUNDAN ÇIK", _exit_game, "kizil", Vector2(0, 58), "cikis")
 
-func _open_all_years() -> void :
+func _slider(parent: Control, icon: String, caption: String, low: float, high: float, value: float, action: Callable) -> void:
+	var line := UI.line(16)
+	parent.add_child(line)
+	line.add_child(UI.Rozet.new(icon, "", false, 48.0))
+	var name := UI.text(caption, 20, UI.INK, false, HORIZONTAL_ALIGNMENT_LEFT, false)
+	name.custom_minimum_size.x = 176
+	line.add_child(name)
+	var bar := UI.slider(low, high, 0.05, value)
+	line.add_child(bar)
+	var shown := UI.text("%d" % roundi(value * 100.0), 21, UI.GOLD, false, HORIZONTAL_ALIGNMENT_RIGHT, false)
+	shown.custom_minimum_size.x = 48
+	line.add_child(shown)
+	bar.value_changed.connect(func(now: float) -> void:
+		shown.text = "%d" % roundi(now * 100.0)
+		action.call(now))
+
+func _switch(parent: Control, icon: String, caption: String, desc: String, value: bool, action: Callable) -> void:
+	var line := UI.line(16)
+	parent.add_child(line)
+	line.add_child(UI.Rozet.new(icon, "", false, 48.0))
+	line.add_child(PARCA.words(caption, desc, 20, 16))
+	var toggle := UI.Salter.new(value)
+	toggle.toggled.connect(action)
+	line.add_child(toggle)
+
+func _show_credits() -> void:
+	_page("EMEĞİ GEÇENLER", "", _show_settings, false)
+	var card := UI.make_card("", 30, 24)
+	_body.add_child(card)
+	card.add_child(UI.text("Yazı tipleri: Anton ve Barlow Condensed (SIL Open Font License).\nMenü görselleri oyun sahibinin tasarımından; düğme, pencere ve simgeler oyun için çizildi.\nİnsanlar: Microsoft Rocketbox (MIT), DanlyVostok ve SpatialNeglect (CC BY 4.0). Hareketler: Mesh2Motion (CC0).\nSilahlar: r4m, wburton, Stein Games, Vintar (CC BY 4.0) ve Microsoft Rocketbox (MIT). Sesler: Freesound ve Kenney (CC0).\nAraçlar: Comrade1280 (CC BY 4.0). Çevre binaları: Daniel Zhabotinsky (CC BY 4.0).\nKaplama ve eşyalar: Poly Haven ve ambientCG (CC0). Modeller oyun için uyarlandı.\nCC BY 4.0: creativecommons.org/licenses/by/4.0", 20, Color("#ded7d0")))
+
+func _open_all_years() -> void:
 	YEARS.open_all()
 	_show_chapters("story")
 
-func _set_master_volume(value: float) -> void :
-	var bus:= AudioServer.get_bus_index("Master")
+func _set_master_volume(value: float) -> void:
+	var bus := AudioServer.get_bus_index("Master")
 	if bus >= 0:
 		AudioServer.set_bus_volume_db(bus, linear_to_db(maxf(value, 0.0001)))
 	_settings.set_value("audio", "master", value)
 	_settings.save("user://settings.cfg")
 
-func _set_touch_sensitivity(value: float) -> void :
+func _set_music_volume(value: float) -> void:
+	_settings.set_value("audio", "music", value)
+	_settings.save("user://settings.cfg")
+	var music: GDScript = load("res://scripts/muzik.gd")
+	music.ensure_bus()
+	music.set_level(value)
+
+func _set_touch_sensitivity(value: float) -> void:
 	_settings.set_value("controls", "touch_sensitivity", value)
 	_settings.save("user://settings.cfg")
-	var mobile_input:= get_node_or_null("/root/MobileInputManager")
-	if is_instance_valid(mobile_input) and mobile_input.has_method("set_touch_sensitivity"):
-		mobile_input.set_touch_sensitivity(0.005 * value)
-
-func _show_leaderboard() -> void :
-	_clear_page()
-	_add_page_title("LİDERLİK TABLOSU")
-	var records:= ConfigFile.new()
-	records.load("user://records.cfg")
-	_body.add_child(_label("BU TELEFONDAKİ REKORUN", 19, "#f5c04a"))
-	for chapter in range(1, YEARS.open_until(records) + 1):
-		_body.add_child(_label("%s  •  %s     %d    %s" % [YEARS.date_of(chapter), YEARS.plan(chapter).name, YEARS.best_of(chapter, records), "✓" if YEARS.is_done(chapter, records) else ""], 20, "#f0ece6"))
-	var p:= _profile()
-	if p != null:
-		_body.add_child(_label("%s  •  Seviye %d  •  %d düşman  •  %d zafer" % [p.player_name, p.level, p.stat("kills"), p.stat("wins")], 18, "#e6ded6"))
-	_body.add_child(_label("Çevrimiçi sıralama için sunucu henüz bağlanmadı; bağlandığında diğer oyuncuların skorları da burada görünecek.", 16, "#c4b9b4"))
-	_add_button("←  ANA MENÜ", _show_home, 46)
-	_back_action = _show_home
+	MobileInputManager.set_touch_sensitivity(0.005 * value)
 
 func _continue_game() -> void:
 	if not SaveManager.resume():
-		_notice.text = "Geçerli bir tek oyunculu kayıt bulunamadı."
+		_say("Geçerli bir tek oyunculu kayıt bulunamadı.")
 
-func _exit_game() -> void :
+func _exit_game() -> void:
 	get_tree().quit()
 
+# ------------------------------------------------------------------ profil, sıralama
 
-
-
-func _profile() -> Node:
-	return get_node_or_null("/root/PlayerProfile")
-
-func _money_line() -> Label:
-	var p:= _profile()
-	var text:= "KREDİ  %s     •     ELMAS  %s" % [p.format_number(p.credits), p.format_number(p.diamonds)] if p != null else ""
-	var label:= _label(text, 19, "#f5c04a")
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_body.add_child(label)
-	return label
-
-
-func _row(text: String, caption: String, action: Callable, enabled:= true) -> Button:
-	var row:= HBoxContainer.new()
-	row.add_theme_constant_override("separation", 12)
-	var label:= _label(text, 17, "#ece6df")
-	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(label)
-	var button:= Button.new()
-	button.text = caption
-	button.custom_minimum_size = Vector2(170, 50)
-	button.disabled = not enabled
-	button.pressed.connect(action)
-	STORE.style(button)
-	row.add_child(button)
+func _show_profile() -> void:
+	var p := PlayerProfile
+	_page("PROFİL", "Seviye %d" % p.level)
+	var row := UI.line(22)
+	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_body.add_child(row)
-	return button
-
-func _home_button() -> void :
-	_add_button("‹  ANA MENÜ", _show_home, 46)
-	_back_action = _show_home
-
-func _show_profile() -> void :
-	_clear_page()
-	var p:= _profile()
-	_add_page_title("PROFİL")
-	_body.add_child(_label("Oyuncu adı", 16, "#c4b9b4"))
+	var show := _stage(row, 0.45)
+	show.person(str(_character_entry(_selected_character)["model"]), str(ARSENAL.gun(p.loadout.primary).model), str(p.loadout.outfit))
+	var side := UI.column(16)
+	row.add_child(side)
+	var id_card := UI.make_card("", 24, 18)
+	side.add_child(id_card)
+	var top := UI.column(12)
+	id_card.add_child(top)
+	_section(top, "OYUNCU ADI")
+	var line := UI.line(12)
+	top.add_child(line)
 	_name_edit = LineEdit.new()
 	_name_edit.text = p.player_name
 	_name_edit.max_length = 18
-	_name_edit.custom_minimum_size.y = 48
-	_body.add_child(_name_edit)
-	_add_button("ADI KAYDET", func(): _save_name(), 50)
-	_body.add_child(_label("Seviye %d   •   %d / %d XP" % [p.level, p.xp, p.xp_to_next()], 19, "#f5c04a"))
-	_money_line()
-	_body.add_child(_label("Toplam: %d düşman  •  %d sandık  •  %d dalga  •  %d görev  •  %d zafer" % [p.stat("kills"), p.stat("crates"), p.stat("waves"), p.stat("games"), p.stat("wins")], 17, "#e6ded6"))
-	_home_button()
+	_name_edit.custom_minimum_size.y = 56
+	_name_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	line.add_child(_name_edit)
+	_focus = _button(line, "KAYDET", _save_name, "celik", Vector2(180, 56), "kalem")
+	var level := UI.line(14)
+	top.add_child(level)
+	level.add_child(UI.Rozet.new("", str(p.level), true, 56.0))
+	var bar := UI.column(6)
+	bar.alignment = BoxContainer.ALIGNMENT_CENTER
+	level.add_child(bar)
+	bar.add_child(UI.text("%d / %d XP" % [p.xp, p.xp_to_next()], 19, UI.SOFT, false, HORIZONTAL_ALIGNMENT_LEFT, false))
+	bar.add_child(UI.Cubuk.new(p.xp_ratio(), "altin", 16.0))
+	_section(side, "TOPLAM")
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 12)
+	grid.add_theme_constant_override("v_separation", 12)
+	side.add_child(grid)
+	for entry in [["kafa", "kills", "etkisiz düşman"], ["yildiz", "wins", "atlatılan gece"], ["simsek", "waves", "püskürtülen dalga"], ["sandik", "crates", "açılan sandık"], ["konum", "games", "oynanan görev"], ["elmas", "", "başarım"]]:
+		var value: int = p.stat(entry[1]) if entry[1] != "" else p.achievements_claimed.size()
+		grid.add_child(PARCA.fact(entry[0], p.format_number(value), entry[2]))
 
-func _save_name() -> void :
-	_profile().rename(_name_edit.text)
-	_notice.text = "Ad kaydedildi."
+func _save_name() -> void:
+	PlayerProfile.rename(_name_edit.text)
+	_say("Ad kaydedildi.")
 
-func _upgrade_rows(page: String) -> void :
-	var p:= _profile()
-	for id in p.UPGRADES:
-		var info: Dictionary = p.UPGRADES[id]
-		if page != "" and info["page"] != page:
-			continue
-		var lvl: int = p.upgrade_level(id)
-		var cost: int = p.upgrade_cost(id)
-		var text:= "%s  (seviye %d/%d)\n%s" % [info["name"], lvl, int(info["max"]), info["desc"]]
-		var caption:= "EN ÜST" if cost < 0 else "AL  %s" % p.format_number(cost)
-		_row(text, caption, func(): _buy(id, page), cost >= 0)
+func _show_leaderboard() -> void:
+	_page("SIRALAMA", "Bu telefondaki rekorların")
+	var records := ConfigFile.new()
+	records.load("user://records.cfg")
+	for chapter in range(1, YEARS.open_until(records) + 1):
+		var plan := YEARS.plan(chapter)
+		var done := YEARS.is_done(chapter, records)
+		var card := UI.make_card("", 18, 10)
+		_body.add_child(card)
+		var line := UI.line(18)
+		card.add_child(line)
+		line.add_child(UI.Rozet.new("", str(chapter), done, 50.0))
+		line.add_child(UI.picture(_years._picture(chapter), Vector2(112, 62)))
+		line.add_child(PARCA.words(str(plan.name), "%s   •   %s" % [plan.date, YEARS.map_name(chapter)], 23, 17))
+		var stars := UI.line(4)
+		stars.size_flags_horizontal = Control.SIZE_SHRINK_END
+		line.add_child(stars)
+		for i in range(3):
+			stars.add_child(UI.picture(UI.icon("yildiz"), Vector2(30, 30), UI.GOLD if i < YEARS.stars_of(chapter, records) else Color(1, 1, 1, 0.16)))
+		var best := UI.text(PlayerProfile.format_number(YEARS.best_of(chapter, records)), 32, UI.INK if done else UI.FAINT, true, HORIZONTAL_ALIGNMENT_RIGHT, false)
+		best.custom_minimum_size.x = 150
+		line.add_child(best)
+	_body.add_child(UI.text("Çevrimiçi sıralama yok; başka oyuncuların skorları görünmez.", 17, UI.FAINT, false, HORIZONTAL_ALIGNMENT_CENTER))
 
-func _buy(id: String, page: String) -> void :
-	var message: String = _profile().buy_upgrade(id)
-	match page:
-		"weapons":
-			_show_weapons()
-		"equipment":
-			_show_equipment()
-		_:
-			_show_market()
-	_notice.text = message
+# ------------------------------------------------------------------ mesajlar, görevler, ödüller
 
-func _show_market() -> void :
-	_clear_page()
-	_add_page_title("MARKET")
-	_money_line()
-	_body.add_child(_label("Her şey oyunda kazanılan kredilerle alınır; gerçek para yok. Alınanlar bir sonraki görevde etkili olur.", 15, "#c4b9b4"))
-	_add_button("CEPHANELİK   /   SİLAH VE KIYAFET AL", _show_store)
-	_upgrade_rows("")
-	_row("Elmas takası\n100 elmas = 2.000 kredi", "ÇEVİR", func(): _exchange(), true)
-	_home_button()
+func _show_messages() -> void:
+	_page("MESAJLAR")
+	if PlayerProfile.messages.is_empty():
+		_body.add_child(UI.text("Mesaj yok.", 22, UI.SOFT, false, HORIZONTAL_ALIGNMENT_CENTER))
+	for m in PlayerProfile.messages:
+		var fresh := not bool(m.get("read", false))
+		var card := UI.make_card("secili" if fresh else "", 20, 14)
+		_body.add_child(card)
+		var line := UI.line(18)
+		card.add_child(line)
+		line.add_child(UI.Rozet.new("mektup", "", fresh, 52.0))
+		line.add_child(PARCA.words(str(m.get("title", "")), str(m.get("body", "")), 23, 18))
+		line.add_child(UI.text(str(m.get("date", "")), 17, UI.FAINT, false, HORIZONTAL_ALIGNMENT_RIGHT, false))
+	PlayerProfile.mark_all_read()
 
-func _exchange() -> void :
-	var message: String = _profile().exchange_diamonds()
-	_show_market()
-	_notice.text = message
+## Ödüllü satır: simge, ad, ilerleme, ödül ve AL düğmesi.
+func _prize(parent: Control, icon: String, title: String, desc: String, value: int, goal: int, prize: Array, claimed: bool, action: Callable) -> void:
+	var done := value >= goal
+	var card := UI.make_card("kapali" if claimed else ("secili" if done else ""), 18, 12)
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent.add_child(card)
+	var line := UI.line(16)
+	card.add_child(line)
+	line.add_child(UI.Rozet.new(icon, "", done and not claimed, 56.0))
+	var middle := PARCA.words(title, desc, 22, 17, UI.FAINT if claimed else UI.INK)
+	line.add_child(middle)
+	var progress := UI.line(10)
+	middle.add_child(progress)
+	progress.add_child(UI.Cubuk.new(float(mini(value, goal)) / float(goal), "yesil" if done else "altin", 12.0))
+	progress.add_child(UI.text("%d / %d" % [mini(value, goal), goal], 17, UI.SOFT, false, HORIZONTAL_ALIGNMENT_RIGHT, false))
+	var gifts := UI.column(0)
+	gifts.size_flags_horizontal = Control.SIZE_SHRINK_END
+	gifts.alignment = BoxContainer.ALIGNMENT_CENTER
+	line.add_child(gifts)
+	for gift in prize:
+		var part := UI.line(6)
+		gifts.add_child(part)
+		part.add_child(UI.picture(UI.icon(gift[0]), Vector2(22, 22), gift[2]))
+		part.add_child(UI.text(gift[1], 19, UI.INK, false, HORIZONTAL_ALIGNMENT_LEFT, false))
+	var button := _button(line, "ALINDI" if claimed else ("AL" if done else "SÜRÜYOR"), action, "altin" if done and not claimed else "celik", Vector2(138, 54), "onay" if claimed else "")
+	button.disabled = claimed or not done
+	if done and not claimed and _focus == null:
+		_focus = button
 
-func _show_weapons() -> void :
-	_clear_page()
-	_add_page_title("SİLAHLAR")
-	_money_line()
-	var p:= _profile()
-	_body.add_child(_label("ÇİVİLİ SOPA  •  yakın dövüş  •  hasar %d" % roundi(30.0 * (1.0 + 0.15 * p.upgrade_level("bat"))), 18, "#ece6df"))
-	_body.add_child(_label("POMPALI TÜFEK  •  4 fişeklik şarjör  •  yedek %d" % (24 + 8 * p.upgrade_level("ammo")), 18, "#ece6df"))
-	_add_button("CEPHANELİK   /   SİLAHLAR", _show_store)
-	_upgrade_rows("weapons")
-	_home_button()
-
-func _show_equipment() -> void :
-	_clear_page()
-	_add_page_title("EKİPMAN")
-	_money_line()
-	var p:= _profile()
-	_body.add_child(_label("GÖREVE BAŞLARKEN:  can %d  •  ilk yardım %d  •  molotof %d  •  el feneri" % [100 + 20 * p.upgrade_level("armor"), 1 + p.upgrade_level("medkit"), 3 + p.upgrade_level("molotov")], 18, "#f5c04a"))
-	_add_button("CEPHANELİK   /   KIYAFETLER", _show_store)
-	_upgrade_rows("equipment")
-	_body.add_child(_label("Sahada: sandıklardan fişek, ilk yardım, molotof, tahta, hurda metal, dikenli tel, kumaş ve alkol çıkar. Çantadan molotof, ilk yardım ve tuzak üretebilirsin.", 15, "#c4b9b4"))
-	_home_button()
-
-func _show_garage() -> void :
-	_clear_page()
-	_add_page_title("GARAJ")
-	_body.add_child(_label("Arınma gecelerinde araç kullanılmıyor. Karakoldaki askerî kamyonlar sahnenin parçası.", 18, "#ece6df"))
-	_body.add_child(_label("Sürülebilir araçlar sonraki bölümlerle gelecek; geldiğinde burada seçilip geliştirilecek.", 16, "#c4b9b4"))
-	_home_button()
-
-func _show_messages() -> void :
-	_clear_page()
-	_add_page_title("MESAJLAR")
-	var p:= _profile()
-	if p.messages.is_empty():
-		_body.add_child(_label("Mesaj yok.", 18, "#c4b9b4"))
-	for m in p.messages:
-		var head:= _label(("●  " if not bool(m.get("read", false)) else "") + str(m.get("title", "")) + "   " + str(m.get("date", "")), 18, "#f5c04a")
-		_body.add_child(head)
-		_body.add_child(_label(str(m.get("body", "")), 16, "#e6ded6"))
-	p.mark_all_read()
-	_home_button()
-
-func _show_missions() -> void :
-	_clear_page()
-	_add_page_title("GÜNLÜK GÖREVLER")
-	var p:= _profile()
-	_body.add_child(_label("Her gün yenilenir. İlerleme bitirdiğin görevlerden sayılır.", 15, "#c4b9b4"))
-	for m in p.DAILY:
+func _show_missions() -> void:
+	_page("GÜNLÜK GÖREVLER", "Her gün yenilenir")
+	var icons := {"kills": "kafa", "crates": "sandik", "waves": "simsek"}
+	for m in PlayerProfile.DAILY:
 		var id: String = m["id"]
-		var value: int = mini(p.daily_value(id), int(m["goal"]))
-		var claimed: bool = p.daily_claimed.has(id)
-		var done:= value >= int(m["goal"])
-		var text:= "%s   (%d/%d)\nÖdül: %s kredi + %d XP" % [m["text"], value, int(m["goal"]), p.format_number(int(m["credits"])), int(m["xp"])]
-		_row(text, "ALINDI" if claimed else ("AL" if done else "DEVAM"), func(): _claim_mission(id), done and not claimed)
-	_home_button()
+		_prize(_body, icons.get(id, "yildiz"), str(m["text"]), "", PlayerProfile.daily_value(id), int(m["goal"]),
+			[["jeton", PlayerProfile.format_number(int(m["credits"])), UI.GOLD], ["simsek", "%d XP" % int(m["xp"]), UI.BLUE]], PlayerProfile.daily_claimed.has(id), func() -> void: _claim(PlayerProfile.claim_daily(id), _show_missions))
 
-func _claim_mission(id: String) -> void :
-	var message: String = _profile().claim_daily(id)
-	_show_missions()
-	_notice.text = message
-
-func _show_achievements() -> void :
-	_clear_page()
-	_add_page_title("BAŞARIMLAR")
-	var p:= _profile()
-	for a in p.ACHIEVEMENTS:
+func _show_achievements() -> void:
+	_page("BAŞARIMLAR", "Elmasın kaynağı")
+	var grid := _grid(2)
+	var icons := {"kills": "kafa", "crates": "sandik", "wins": "yildiz", "both_sides": "kalkan", "games": "kupa"}
+	for a in PlayerProfile.ACHIEVEMENTS:
 		var id: String = a["id"]
-		var done: bool = p.achievement_done(a)
-		var claimed: bool = p.achievements_claimed.has(id)
-		var text:= "%s%s\n%s  •  %d elmas" % ["✓ " if done else "", a["text"], a["desc"], int(a["diamonds"])]
-		_row(text, "ALINDI" if claimed else ("AL" if done else "KİLİTLİ"), func(): _claim_achievement(id), done and not claimed)
-	_home_button()
+		_prize(grid, icons.get(a["stat"], "kupa"), str(a["text"]), str(a["desc"]), PlayerProfile.stat(str(a["stat"])), int(a["goal"]),
+			[["elmas", str(int(a["diamonds"])), Color("#8fd0ff")]], PlayerProfile.achievements_claimed.has(id), func() -> void: _claim(PlayerProfile.claim_achievement(id), _show_achievements))
 
-func _claim_achievement(id: String) -> void :
-	var message: String = _profile().claim_achievement(id)
-	_show_achievements()
-	_notice.text = message
+func _claim(message: String, page: Callable) -> void:
+	page.call()
+	_say(message)
 
-func _show_event() -> void :
-	_clear_page()
-	_add_page_title("ETKİNLİK: KARAKOL HAFTASI")
-	_body.add_child(_label("Karakol gecesini iki taraftan da bitir: SAVUNMA ile karakolu şafağa kadar tut, TAARRUZ ile kontrol noktasını al.", 18, "#ece6df"))
-	var p:= _profile()
-	_body.add_child(_label("SAVUNMA zaferi: %s\nTAARRUZ zaferi: %s" % ["✓" if p.stat("win_defense") > 0 else "henüz yok", "✓" if p.stat("win_attack") > 0 else "henüz yok"], 18, "#f5c04a"))
-	_body.add_child(_label("Ödül: \"İki Cephe\" başarımı ile 80 elmas (Başarımlar sayfasından alınır).", 16, "#c4b9b4"))
-	_home_button()
+func _show_event() -> void:
+	_page("KARAKOL HAFTASI", "Geceyi iki taraftan da kazan")
+	var row := UI.line(18)
+	_body.add_child(row)
+	for entry in [["defense", "SAVUNMA", "Karakolu şafağa kadar tut", "kalkan", "win_defense"], ["attack", "TAARRUZ", "Karakolu çeteden geri al", "nisan", "win_attack"]]:
+		var won: bool = PlayerProfile.stat(entry[4]) > 0
+		var card := UI.make_card("secili" if won else "", 24, 20)
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(card)
+		var box := UI.column(14)
+		card.add_child(box)
+		var head := UI.line(16)
+		box.add_child(head)
+		head.add_child(UI.Rozet.new(entry[3], "", entry[0] == "attack", 72.0))
+		head.add_child(PARCA.words(entry[1], entry[2], 32, 19))
+		var state := UI.line(10)
+		box.add_child(state)
+		state.add_child(UI.picture(UI.icon("onay" if won else "saat"), Vector2(26, 26), UI.GREEN if won else UI.SOFT))
+		state.add_child(UI.text("Kazanıldı" if won else "Henüz kazanılmadı", 20, UI.GREEN if won else UI.SOFT, false, HORIZONTAL_ALIGNMENT_LEFT, false))
+		var side: String = entry[0]
+		_button(box, "OYNA", func() -> void: _switch_side_brief(side, "solo", _show_event), "celik" if won else "kizil", Vector2(0, 66), "oynat")
+	var gift := UI.make_card("", 24, 16)
+	_body.add_child(gift)
+	var line := UI.line(18)
+	gift.add_child(line)
+	line.add_child(UI.picture(UI.icon("elmas"), Vector2(60, 60), Color("#8fd0ff")))
+	line.add_child(PARCA.words("80 elmas", "İki tarafı da kazanınca \"İki Cephe\" başarımından alınır", 26, 18))
+	_button(line, "BAŞARIMLAR", _show_achievements, "altin", Vector2(230, 60), "kupa")
 
-func _show_rewards() -> void :
-	_clear_page()
-	_add_page_title("GÜNLÜK ÖDÜL")
-	var p:= _profile()
-	var next: int = p.next_reward_index()
-	var line:= ""
+func _show_rewards() -> void:
+	_page("GÜNLÜK ÖDÜL", "Her gün gel, seri bozulmasın")
+	var p := PlayerProfile
+	var ready: bool = p.reward_available()
+	var next: int = p.next_reward_index() if ready else p.reward_streak % p.DAILY_REWARD.size()
+	var row := UI.line(12)
+	_body.add_child(row)
 	for i in p.DAILY_REWARD.size():
-		line += "Gün %d: %s%s\n" % [i + 1, p.format_number(int(p.DAILY_REWARD[i])), " + 25 elmas" if i == p.DAILY_REWARD.size() - 1 else ""]
-	_body.add_child(_label(line.strip_edges(), 17, "#e6ded6"))
-	var available: bool = p.reward_available()
-	_body.add_child(_label(("Bugün: Gün %d ödülü hazır." % (next + 1)) if available else "Bugünün ödülü alındı. Seri bozulmasın diye yarın tekrar gel.", 18, "#f5c04a"))
-	var b:= _add_button("ÖDÜLÜ AL", func(): _claim_reward(), 56)
-	b.disabled = not available
-	_home_button()
-
-func _claim_reward() -> void :
-	var message: String = _profile().claim_reward()
-	_show_rewards()
-	_notice.text = message
-
-const STORE:= preload("res://scripts/field_store.gd")
-
-func _show_store() -> void :
-	_clear_page()
-	var shop:= STORE.new()
-	shop.closed.connect(_show_market)
-	_body.add_child(shop)
-	_back_action = _show_market
+		var taken := i < next
+		var today := i == next and ready
+		var card := UI.make_card("secili" if today else ("kapali" if taken else ""), 10, 16)
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(card)
+		var box := UI.column(8)
+		card.add_child(box)
+		box.add_child(UI.text("GÜN %d" % (i + 1), 22, UI.GOLD if today else UI.SOFT, true, HORIZONTAL_ALIGNMENT_CENTER, false))
+		var last := i == p.DAILY_REWARD.size() - 1
+		box.add_child(UI.picture(UI.icon("onay" if taken else "jeton"), Vector2(76, 76), UI.GREEN if taken else UI.GOLD))
+		box.add_child(UI.text(p.format_number(int(p.DAILY_REWARD[i])), 26, UI.INK, false, HORIZONTAL_ALIGNMENT_CENTER, false))
+		box.add_child(UI.text("+25 elmas" if last else "kredi", 17, Color("#8fd0ff") if last else UI.SOFT, false, HORIZONTAL_ALIGNMENT_CENTER, false))
+	var foot := UI.column(12)
+	foot.alignment = BoxContainer.ALIGNMENT_CENTER
+	foot.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_body.add_child(foot)
+	foot.add_child(UI.text("Gün %d ödülü hazır" % (next + 1) if ready else "Bugünün ödülü alındı, yarın yine gel", 22, UI.GOLD if ready else UI.SOFT, false, HORIZONTAL_ALIGNMENT_CENTER))
+	var button := _button(foot, "ÖDÜLÜ AL" if ready else "ALINDI", func() -> void: _claim(PlayerProfile.claim_reward(), _show_rewards), "altin", Vector2(420, 76), "jeton" if ready else "onay")
+	UI.style(button, "altin", 28)
+	button.disabled = not ready
+	_focus = button

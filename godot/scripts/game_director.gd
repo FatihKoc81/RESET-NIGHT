@@ -13,6 +13,7 @@ const SAVE_PATH:= "user://save_game.dat"
 const RECORD_PATH:= "user://records.cfg"
 const MENU_SCENE:= "res://scenes/ui/MainMenu3D.tscn"
 
+const END_SCREEN := preload("res://scripts/sonuc_ekrani.gd")
 const EFEKT := preload("res://scripts/efekt.gd")
 const Harbor := preload("res://scripts/harbor.gd")
 const Years := preload("res://scripts/purge_years.gd")
@@ -77,10 +78,9 @@ var _hud_items: Array[CanvasItem] = []
 var _ring_shader: Shader
 var _column_shader: Shader
 var _phase_label: Label
+var _phase_band: TextureRect
 var _flash: TextureRect
-var _end_root: Control
-var _end_title: Label
-var _end_text: Label
+var _end_root: END_SCREEN
 var _restart_button: Button
 var _fog_env: Environment
 var _beacons:= {}
@@ -89,8 +89,6 @@ var _subtitle: Label
 var _subtitle_timer:= 0.0
 var _lines: Array = []
 var _boss_root: Control
-var _boss_bar: ColorRect
-var _boss_label: Label
 var _vignette: TextureRect
 var _heart_timer:= 0.0
 var _letterbox: Array[ColorRect] = []
@@ -114,8 +112,6 @@ var boss_spawned:= false
 var boss_down:= false
 var _arrived_said:= false
 var _hold_root: Control
-var _hold_bar: ColorRect
-var _hold_label: Label
 var _contested:= false
 var _entered_said:= false
 var _alarm_on:= false
@@ -240,9 +236,8 @@ func _warm_up_shaders() -> void:
 	flash.position = Vector3(0.4, 1.1, 0.2)
 	flash.flash(0.4, true)
 	# Efekt gölgelendiricileri ilk atışta takılmasın diye ilk karelerde bir kez çizilir.
-	EFEKT.muzzle(holder, holder.global_position + Vector3(0, 1, 0), Vector3.UP, 0.4, false)
-	EFEKT.blood(holder, holder.global_position + Vector3(0.3, 1, 0))
-	EFEKT.impact(holder, holder.global_position + Vector3(-0.3, 1, 0), Vector3.UP)
+	EFEKT.blood(get_tree().current_scene, holder.global_position + Vector3(0.3, 1, 0))
+	EFEKT.impact(get_tree().current_scene, holder.global_position + Vector3(-0.3, 1, 0), Vector3.UP)
 	var flame := EFEKT.flame(0.6)
 	holder.add_child(flame)
 
@@ -496,8 +491,8 @@ func _story_process(delta: float) -> void:
 	if is_instance_valid(_boss_root):
 		_boss_root.visible = boss != null
 		if boss != null:
-			_boss_label.text = str(boss.get("display_name"))
-			_boss_bar.size.x = 356.0 * clampf(float(boss.get("health")) / maxf(1.0, float(boss.get("max_health"))), 0.0, 1.0)
+			_boss_root.set("title", str(boss.get("display_name")))
+			_boss_root.set("ratio", clampf(float(boss.get("health")) / maxf(1.0, float(boss.get("max_health"))), 0.0, 1.0))
 
 func _apply_dawn() -> void:
 	if _fog_env != null:
@@ -628,6 +623,7 @@ func _render_status(delta: float) -> void:
 	if _phase_timer > 0.0:
 		_phase_timer -= delta
 		_phase_label.modulate.a = clampf(_phase_timer, 0.0, 1.0)
+		_phase_band.modulate.a = _phase_label.modulate.a
 	if _fog_env != null:
 		var haze := Color(0.20, 0.21, 0.24) if plan.weather == "fog" else Color(0.10, 0.10, 0.13)
 		_fog_env.fog_light_color = haze.lerp(Color(0.17, 0.075, 0.065), get_intensity() * (0.45 if plan.weather == "fog" else 1.0))
@@ -1029,6 +1025,11 @@ func _show_phase(text: String, seconds: float) -> void:
 	_phase_label.text = text
 	_phase_timer = seconds
 	_phase_label.modulate.a = 1.0
+	# Uzun yazıda şerit de uzar.
+	var lines:= maxi(1, text.count("\n") + 1 + int(text.length() > 74))
+	_phase_label.offset_bottom = 16.0 + 38.0 * lines
+	_phase_band.offset_bottom = _phase_label.offset_bottom
+	_phase_band.modulate.a = 1.0
 
 func _end(victory: bool) -> void:
 	if is_instance_valid(_hold_root):
@@ -1065,8 +1066,7 @@ func _end(victory: bool) -> void:
 			stars += 1
 	var before:= Years.open_until()
 	var best:= _save_record(final_score, victory, stars)
-	var star_line:= "★".repeat(stars) + "☆".repeat(3 - stars)
-	var reward_line:= ""
+	var gains:= []
 	var profile:= get_node_or_null("/root/PlayerProfile")
 	if is_instance_valid(profile):
 		var side:= "defense"
@@ -1074,15 +1074,16 @@ func _end(victory: bool) -> void:
 		if is_instance_valid(session):
 			side = str(session.player_side)
 		var gained: Dictionary = profile.finish_match(kills, caches_found, wave if victory else maxi(wave - 1, 0), victory, side, 150 * (int(plan.chapter) - 1))
-		reward_line = "\n+%s KREDİ   •   +%d XP%s" % [profile.format_number(int(gained["credits"]) + kill_credits), int(gained["xp"]), "   •   SEVİYE %d!" % int(profile.level) if int(gained["levels"]) > 0 else ""]
-	_end_title.text = ("%s\nŞAFAK DOĞDU" % plan.date) if victory else ("%s\nARINMA SENİ ALDI" % plan.date)
-	_end_title.add_theme_color_override("font_color", Color("#7fd18b") if victory else Color("#ff5b55"))
-	_end_text.text = star_line + "\n\nSüre: %02d:%02d\nÖldürülen: %d\nSandıklar: %d/%d  •  Dalga: %d/%d\nSkor: %d\nREKOR: %d%s%s" % [floori(survived / 60.0), survived % 60, kills, caches_found, SUPPLY_CACHE_GOAL, wave, plan.waves.size(), final_score, best, reward_line, ("\n\n%s gecesi %s." % [Years.date_of(int(plan.chapter) + 1), "açıldı" if before <= int(plan.chapter) else "seni bekliyor"]) if victory else ""]
-	_end_root.visible = true
+		gains = [["jeton", "+" + profile.format_number(int(gained["credits"]) + kill_credits), Color("#ffc65a")], ["simsek", "+%d XP" % int(gained["xp"]), Color("#62b6ff")]]
+		if int(gained["levels"]) > 0:
+			gains.append(["yildiz", "SEVİYE %d" % int(profile.level), Color("#ffc65a")])
+	_end_root.present({"victory": victory, "date": str(plan.date), "stars": stars, "score": PlayerProfile.format_number(final_score), "best": PlayerProfile.format_number(best), "gains": gains,
+		"facts": [["saat", "%02d:%02d" % [floori(survived / 60.0), survived % 60], "süre"], ["kafa", str(kills), "etkisiz"], ["simsek", "%d / %d" % [wave, plan.waves.size()], "dalga"], ["sandik", "%d / %d" % [caches_found, SUPPLY_CACHE_GOAL], "sandık"]],
+		"news": ("%s gecesi %s." % [Years.date_of(int(plan.chapter) + 1), "açıldı" if before <= int(plan.chapter) else "seni bekliyor"]) if victory else "Şafak her yıl yeniden söker. Bir daha dene."})
 	if is_instance_valid(_restart_button):
 		_restart_button.text = "TEKRAR OYNA" if victory else "TEKRAR DENE"
 		_next_button.visible = victory and not NetworkManager.in_match
-		_next_button.text = "SIRADAKİ YIL   •   %s" % Years.date_of(int(plan.chapter) + 1)
+		_next_button.text = "SIRADAKİ YIL  •  %s" % Years.date_of(int(plan.chapter) + 1)
 		if NetworkManager.in_match:
 			_restart_button.text = "EKİP LOBİSİNE DÖN"
 		call_deferred("_focus_end")
@@ -1174,48 +1175,25 @@ func _build_ui() -> void:
 	_subtitle.anchor_top = 1.0
 	_subtitle.anchor_bottom = 1.0
 	# Kurma düğmelerinin üstünde kalsın, yazı onların içine girmesin.
-	_subtitle.offset_top = -236.0
-	_subtitle.offset_bottom = -158.0
+	_subtitle.offset_top = -300.0
+	_subtitle.offset_bottom = -222.0
 	_subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_subtitle.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	_subtitle.modulate.a = 0.0
-	_boss_root = Control.new()
-	_boss_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_boss_root.anchor_left = 0.5
-	_boss_root.anchor_right = 0.5
-	_boss_root.offset_left = -180.0
-	_boss_root.offset_right = 180.0
-	_boss_root.offset_top = 156.0
-	_boss_root.offset_bottom = 196.0
-	_boss_root.visible = false
-	root.add_child(_boss_root)
-	var back:= ColorRect.new()
-	back.color = Color(0.05, 0.02, 0.02, 0.85)
-	back.position = Vector2(0, 18)
-	back.size = Vector2(360, 14)
-	back.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_boss_root.add_child(back)
-	_boss_bar = ColorRect.new()
-	_boss_bar.color = Color("#c22a2a")
-	_boss_bar.position = Vector2(2, 20)
-	_boss_bar.size = Vector2(356, 10)
-	_boss_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_boss_root.add_child(_boss_bar)
-	_boss_label = _make_label(_boss_root, 14, Color("#ffb0a0"))
-	_boss_label.size = Vector2(360, 18)
-	_boss_label.text = "KASAP"
+	_boss_root = _bar_control(root, 420.0, 104.0)
+	_boss_root.set("icon", "kafa")
 	_build_hold_bar(root)
 
 
 	_timer_label = _make_label(root, 30, Color("#f5c04a"))
-	FONTS.make_title(_timer_label, 30)
+	FONTS.make_title(_timer_label, 23)
 	_timer_label.add_theme_color_override("font_color", Color("#f5c04a"))
 	_timer_label.anchor_left = 0.5
 	_timer_label.anchor_right = 0.5
 	_timer_label.offset_left = -170.0
 	_timer_label.offset_right = 170.0
-	_timer_label.offset_top = 8.0
-	_timer_label.offset_bottom = 48.0
+	_timer_label.offset_top = 40.0
+	_timer_label.offset_bottom = 70.0
 	_timer_label.text = "GECE  20:00"
 
 	_stats_label = _make_label(root, 15, Color(0.95, 0.93, 0.9, 0.95))
@@ -1223,41 +1201,65 @@ func _build_ui() -> void:
 	_stats_label.anchor_right = 0.5
 	_stats_label.offset_left = -170.0
 	_stats_label.offset_right = 170.0
-	_stats_label.offset_top = 46.0
-	_stats_label.offset_bottom = 66.0
+	_stats_label.offset_top = 70.0
+	_stats_label.offset_bottom = 90.0
 
 
 	_objective_title = _make_label(root, 19, Color("#f5c04a"))
 	_objective_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_objective_title.offset_left = 26.0
-	_objective_title.offset_right = 480.0
-	_objective_title.offset_top = 14.0
-	_objective_title.offset_bottom = 38.0
+	_objective_title.offset_left = 218.0
+	_objective_title.offset_right = 620.0
+	_objective_title.offset_top = 24.0
+	_objective_title.offset_bottom = 48.0
 	var rule:= ColorRect.new()
-	rule.color = Color(0.96, 0.75, 0.29, 0.85)
+	rule.color = Color(1.0, 0.71, 0.28, 0.9)
 	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	rule.position = Vector2(26, 40)
-	rule.size = Vector2(44, 2)
+	rule.position = Vector2(206, 27)
+	rule.size = Vector2(3, 48)
 	root.add_child(rule)
-	_objective_label = _make_label(root, 18, Color("#f2ece2"))
+	_objective_label = _make_label(root, 21, Color("#f6f2ea"))
 	_objective_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_objective_label.offset_left = 26.0
-	_objective_label.offset_right = 520.0
-	_objective_label.offset_top = 44.0
-	_objective_label.offset_bottom = 68.0
+	_objective_label.offset_left = 218.0
+	_objective_label.offset_right = 620.0
+	_objective_label.offset_top = 49.0
+	_objective_label.offset_bottom = 76.0
+	var shift_right:= func() -> void:
+		# Kamera deliği olan telefonda harita kayar; yazı da onunla kayar.
+		var hud:= get_tree().get_first_node_in_group("hud")
+		var shift: float = float(hud.inset_left) if hud != null else 0.0
+		for item in [_objective_title, rule, _objective_label]:
+			item.position.x += shift
+	shift_right.call_deferred()
 	_hud_items = [_timer_label, _stats_label, _objective_title, rule, _objective_label]
-	_phase_label = _make_label(root, 40, Color("#ff4a42"))
-	FONTS.make_title(_phase_label, 40)
-	_phase_label.anchor_left = 0.0
-	_phase_label.anchor_right = 1.0
-	_phase_label.anchor_top = 0.28
-	_phase_label.anchor_bottom = 0.28
+	_phase_band = TextureRect.new()
+	var fade:= Gradient.new()
+	fade.offsets = PackedFloat32Array([0.0, 0.3, 0.7, 1.0])
+	fade.colors = PackedColorArray([Color(0.08, 0.01, 0.01, 0), Color(0.08, 0.01, 0.01, 0.82), Color(0.08, 0.01, 0.01, 0.82), Color(0.08, 0.01, 0.01, 0)])
+	var strip:= GradientTexture2D.new()
+	strip.gradient = fade
+	strip.width = 256
+	strip.height = 4
+	_phase_band.texture = strip
+	_phase_band.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_phase_band.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_phase_band.anchor_left = 0.18
+	_phase_band.anchor_right = 0.82
+	_phase_band.anchor_top = 0.225
+	_phase_band.anchor_bottom = 0.225
+	_phase_band.offset_bottom = 54.0
+	_phase_band.modulate.a = 0.0
+	root.add_child(_phase_band)
+	_phase_label = _make_label(root, 28, Color("#ffd9c9"))
+	FONTS.make_title(_phase_label, 28)
+	_phase_label.anchor_left = 0.2
+	_phase_label.anchor_right = 0.8
+	_phase_label.anchor_top = 0.225
+	_phase_label.anchor_bottom = 0.225
 	_phase_label.offset_top = 0.0
-	_phase_label.offset_bottom = 60.0
+	_phase_label.offset_bottom = 54.0
+	_phase_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_phase_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_phase_label.modulate.a = 0.0
-
-
 	_build_broadcast(root)
 	_build_end_screen(root)
 
@@ -1391,32 +1393,21 @@ func _build_broadcast(root: Control) -> void:
 	_broadcast_count.anchor_bottom = 0.78
 	_broadcast_count.offset_bottom = 60.0
 
-func _build_hold_bar(root: Control) -> void:
+## Üst ortada, saatin altında duran şerit çubuk.
+func _bar_control(root: Control, wide: float, top: float) -> Control:
+	var bar: Control = preload("res://scripts/serit_cubuk.gd").new()
+	bar.anchor_left = 0.5
+	bar.anchor_right = 0.5
+	bar.offset_left = - wide * 0.5
+	bar.offset_right = wide * 0.5
+	bar.offset_top = top
+	bar.offset_bottom = top + 42.0
+	bar.visible = false
+	root.add_child(bar)
+	return bar
 
-	_hold_root = Control.new()
-	_hold_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_hold_root.anchor_left = 0.5
-	_hold_root.anchor_right = 0.5
-	_hold_root.offset_left = -200.0
-	_hold_root.offset_right = 200.0
-	_hold_root.offset_top = 74.0
-	_hold_root.offset_bottom = 116.0
-	_hold_root.visible = false
-	root.add_child(_hold_root)
-	var back:= ColorRect.new()
-	back.color = Color(0.02, 0.04, 0.03, 0.8)
-	back.position = Vector2(0, 22)
-	back.size = Vector2(400, 14)
-	back.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_hold_root.add_child(back)
-	_hold_bar = ColorRect.new()
-	_hold_bar.color = Color(0.4, 1.0, 0.55)
-	_hold_bar.position = Vector2(2, 24)
-	_hold_bar.size = Vector2(0, 10)
-	_hold_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_hold_root.add_child(_hold_bar)
-	_hold_label = _make_label(_hold_root, 15, Color("#bfffd0"))
-	_hold_label.size = Vector2(400, 20)
+func _build_hold_bar(root: Control) -> void:
+	_hold_root = _bar_control(root, 400.0, 104.0)
 
 func _update_hold_bar(inside: bool) -> void:
 	if not is_instance_valid(_hold_root):
@@ -1425,25 +1416,20 @@ func _update_hold_bar(inside: bool) -> void:
 	if not _hold_root.visible:
 		return
 	var progress:= clampf(1.0 - hold_left / float(plan.hold), 0.0, 1.0)
-	_hold_bar.size.x = 396.0 * progress
-	var pulse:= 0.75 + 0.25 * sin(elapsed * 8.0)
+	_hold_root.set("ratio", progress)
+	var tint:= Color("#66f08c")
+	var caption:= ("KOMUTA NOKTASI TUTULUYOR  %d%%" if _defense() else "KOMUTA NOKTASI ELE GEÇİRİLİYOR  %d%%") % int(progress * 100.0)
 	if harbor:
-		_hold_bar.color = Color("#ffad62") if not inside or _contested else Color("#68ece3")
-		_hold_label.text = "%s    %d%%" % [("İSKELEYE DÖN" if not inside else ("İSKELEDE DÜŞMAN VAR" if _contested else "FERİBOT KALKIYOR")), int(progress * 100)]
-		_hold_label.add_theme_color_override("font_color",_hold_bar.color)
-		return
-	if not inside:
-		_hold_bar.color = Color(0.95, 0.7, 0.2, pulse)
-		_hold_label.text = "BÖLGE BOŞ — KOMUTA NOKTASINA DÖN  %d%%" % int(progress * 100.0)
-		_hold_label.add_theme_color_override("font_color", Color("#ffd27a"))
+		tint = Color("#ffad62") if not inside or _contested else Color("#68ece3")
+		caption = "%s    %d%%" % [("İSKELEYE DÖN" if not inside else ("İSKELEDE DÜŞMAN VAR" if _contested else "FERİBOT KALKIYOR")), int(progress * 100)]
+	elif not inside:
+		tint = Color("#f5b84a")
+		caption = "BÖLGE BOŞ, KOMUTA NOKTASINA DÖN  %d%%" % int(progress * 100.0)
 	elif _contested:
-		_hold_bar.color = Color(1.0, 0.3, 0.25, pulse)
-		_hold_label.text = "ÇEKİŞMELİ — DÜŞMAN BÖLGEDE  %d%%" % int(progress * 100.0)
-		_hold_label.add_theme_color_override("font_color", Color("#ff9a8a"))
-	else:
-		_hold_bar.color = Color(0.4, 1.0, 0.55)
-		_hold_label.text = ("KOMUTA NOKTASI TUTULUYOR  %d%%" if _defense() else "KOMUTA NOKTASI ELE GEÇİRİLİYOR  %d%%") % int(progress * 100.0)
-		_hold_label.add_theme_color_override("font_color", Color("#bfffd0"))
+		tint = Color("#ff4a3a")
+		caption = "DÜŞMAN BÖLGEDE  %d%%" % int(progress * 100.0)
+	_hold_root.set("tint", tint)
+	_hold_root.set("title", caption)
 
 func _enemy_in_zone() -> bool:
 	for enemy in get_tree().get_nodes_in_group("enemies"):
@@ -1468,64 +1454,12 @@ func _make_label(parent: Control, font_size: int, color: Color) -> Label:
 	return label
 
 func _build_end_screen(root: Control) -> void:
-	_end_root = Control.new()
-	_end_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_end_root.mouse_filter = Control.MOUSE_FILTER_STOP
-	_end_root.visible = false
-	root.add_child(_end_root)
-	var dim:= ColorRect.new()
-	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	dim.color = Color(0.0, 0.0, 0.0, 0.72)
-	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_end_root.add_child(dim)
-	var center:= CenterContainer.new()
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_end_root.add_child(center)
-	var panel:= PanelContainer.new()
-	panel.custom_minimum_size = Vector2(440, 0)
-	var panel_style:= StyleBoxFlat.new()
-	panel_style.bg_color = Color("#0b0d11")
-	panel_style.border_color = Color("#8b2028")
-	panel_style.set_border_width_all(3)
-	panel_style.set_corner_radius_all(8)
-	panel_style.set_content_margin_all(22)
-	panel.add_theme_stylebox_override("panel", panel_style)
-	center.add_child(panel)
-	var column:= VBoxContainer.new()
-	column.add_theme_constant_override("separation", 14)
-	panel.add_child(column)
-	_end_title = Label.new()
-	_end_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_end_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	FONTS.make_title(_end_title, 40)
-	column.add_child(_end_title)
-	_end_text = Label.new()
-	_end_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_end_text.add_theme_font_size_override("font_size", 19)
-	_end_text.add_theme_color_override("font_color", Color("#e8dccf"))
-	column.add_child(_end_text)
-	_next_button = _make_button("SIRADAKİ YIL", _next_year)
-	_next_button.visible = false
-	column.add_child(_next_button)
-	_restart_button = _make_button("TEKRAR DENE", _restart)
-	column.add_child(_restart_button)
-	column.add_child(_make_button("ANA MENÜ", _to_menu))
-
-func _make_button(caption: String, action: Callable) -> Button:
-	var button:= Button.new()
-	button.text = caption
-	button.custom_minimum_size = Vector2(0, 62)
-	button.add_theme_font_size_override("font_size", 20)
-	button.add_theme_color_override("font_color", Color.WHITE)
-	for state in ["normal", "hover", "pressed", "focus"]:
-		var style:= StyleBoxFlat.new()
-		style.bg_color = Color("#3a1216") if state != "pressed" else Color("#6b1a20")
-		style.border_color = Color("#8b2028")
-		style.set_border_width_all(2)
-		style.set_corner_radius_all(6)
-		button.add_theme_stylebox_override(state, style)
-	button.pressed.connect(action)
-	return button
+	var screen := END_SCREEN.new()
+	root.add_child(screen)
+	screen.setup(_next_year, _restart, _to_menu)
+	_end_root = screen
+	_next_button = screen.next_button
+	_restart_button = screen.restart_button
 
 # Savaşın ortasında yalnızca hayatta kalan ve henüz doğmamış botları geri getir.
 func checkpoint() -> Dictionary:

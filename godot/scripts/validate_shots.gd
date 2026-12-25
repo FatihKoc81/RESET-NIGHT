@@ -395,10 +395,51 @@ func _screens() -> void:
 	await scene_changed
 	await create_timer(2.5).timeout
 	await shot("menu-ana")
-	current_scene._show_characters()
-	await create_timer(1.0).timeout
-	await shot("menu-karakter")
-	await _portraits()
+	# Her sayfa ve düğmelerin bütün halleri: hazır ödül, kilitli silah, alınmış geliştirme.
+	var profile := root.get_node("PlayerProfile")
+	profile.stats = {"kills": 128, "crates": 11, "waves": 26, "games": 9, "wins": 3, "win_defense": 1}
+	profile.daily_progress = {"kills": 15, "crates": 2, "waves": 3}
+	profile.daily_claimed = {"waves": true}
+	profile.upgrades = {"armor": 1, "ammo": 3, "bat": 1}
+	profile.owned["pistol"] = true
+	profile.owned["forest"] = true
+	profile.xp = 320
+	profile.level = 4
+	for page in ["weapons", "equipment", "character", "garage", "market", "messages", "settings", "profile", "missions", "achievements", "ranking", "event", "rewards", "coop"]:
+		current_scene._on_home_action(page)
+		await create_timer(1.6 if page in ["weapons", "equipment", "character", "garage", "profile"] else .5).timeout
+		await shot("menu-" + page)
+	current_scene._show_weapons("makineli")
+	await create_timer(1.2).timeout
+	await shot("menu-weapons-kilitli")
+	current_scene._show_weapons("bat")
+	await create_timer(1.2).timeout
+	await shot("menu-weapons-sopa")
+	for tab in ["kiyafet", "gelistir", "takas"]:
+		current_scene._show_market(tab)
+		await create_timer(.5).timeout
+		await shot("menu-market-" + tab)
+	current_scene._show_credits()
+	await create_timer(.5).timeout
+	await shot("menu-emek")
+	current_scene._say("Ad kaydedildi.")
+	# Basılı düğme.
+	current_scene._on_home_action("start")
+	await create_timer(.4).timeout
+	for b in current_scene._body.find_children("*", "Button", true, false):
+		if (b as Button).text == "GÖREVE BAŞLA":
+			var at: Vector2 = (b as Button).get_global_rect().get_center()
+			var press := InputEventMouseButton.new()
+			press.button_index = MOUSE_BUTTON_LEFT
+			press.pressed = true
+			press.position = at
+			root.push_input(press, true)
+	await create_timer(.2).timeout
+	await shot("brifing-basili")
+	var release := InputEventMouseButton.new()
+	release.button_index = MOUSE_BUTTON_LEFT
+	release.position = Vector2(5, 5)
+	root.push_input(release, true)
 	current_scene._show_home()
 	await create_timer(.3).timeout
 	current_scene._on_home_action("story")
@@ -426,6 +467,24 @@ func _screens() -> void:
 	d.wave = 3
 	d.caches_found = 3
 	d.score = 9100
+	var hud := get_first_node_in_group("hud")
+	var bag := (get_first_node_in_group("player") as Node).get_node("InventoryManager")
+	for item in [["cloth", 3], ["alcohol", 2], ["scrap_metal", 1], ["wood_plank", 6], ["molotov", 2]]:
+		bag.add_item(item[0], item[1])
+	await create_timer(1.0, true).timeout
+	await shot("oyun-hud")
+	hud.toggle_inventory()
+	await create_timer(.5, true).timeout
+	await shot("oyun-canta")
+	hud.toggle_inventory()
+	hud.toggle_pause()
+	await create_timer(.5, true).timeout
+	await shot("oyun-duraklat")
+	hud._open_store()
+	await create_timer(.5, true).timeout
+	await shot("oyun-cephanelik")
+	hud._close_store()
+	hud.toggle_pause()
 	d._end(true)
 	await create_timer(1.0, true).timeout
 	await shot("bitis")

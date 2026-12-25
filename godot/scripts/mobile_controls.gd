@@ -45,15 +45,23 @@ func _update_move(point: Vector2) -> void:
     _current = _origin + delta.limit_length(RADIUS)
 
 func _draw() -> void:
-    if not OS.has_feature("mobile"):
-        return
     var active := _touch_index != -1
     var center := _origin if active else _home()
     var knob := _current if active else center
-    # Boştayken de belirgin: koyu halka, ince parlak çerçeve ve gri topuz.
-    var a := 1.0 if active else 0.8
-    draw_circle(center, RADIUS, Color(0.03, 0.04, 0.06, 0.42 * a))
-    draw_arc(center, RADIUS, 0.0, TAU, 64, Color(0.9, 0.92, 0.95, 0.55 * a), 2.5, true)
-    draw_arc(center, RADIUS - 7.0, 0.0, TAU, 64, Color(0.9, 0.92, 0.95, 0.12 * a), 1.0, true)
-    draw_circle(knob, 28.0, Color(0.78, 0.8, 0.84, 0.62 * a))
-    draw_arc(knob, 28.0, 0.0, TAU, 48, Color(1.0, 1.0, 1.0, 0.85 * a), 2.0, true)
+    var a := 1.0 if active else 0.7
+    var plate: Texture2D = preload("res://scripts/touch_button.gd").plate("tus.png")
+    var wide := RADIUS / 0.8
+    draw_texture_rect(plate, Rect2(center - Vector2(wide, wide), Vector2(wide, wide) * 2.0), false, Color(1, 1, 1, 0.75 * a))
+    # Yön okları: basılan yöndeki parlar.
+    var push := (knob - center) / RADIUS
+    for i in range(4):
+        var dir := Vector2.UP.rotated(PI * 0.5 * float(i))
+        var side := Vector2(-dir.y, dir.x)
+        var tip := center + dir * (RADIUS - 9.0)
+        var lit := clampf(push.dot(dir), 0.0, 1.0)
+        draw_colored_polygon(PackedVector2Array([tip, tip - dir * 9.0 + side * 9.0, tip - dir * 6.0, tip - dir * 9.0 - side * 9.0]), Color(1.0, 0.9 - lit * 0.2, 0.82 - lit * 0.5, (0.35 + lit * 0.65) * a))
+    var sprint := push.length() >= 0.88
+    var ball: Texture2D = preload("res://scripts/touch_button.gd").plate("tus_basili.png" if sprint else "tus.png")
+    draw_texture_rect(ball, Rect2(knob - Vector2(37, 37), Vector2(74, 74)), false, Color(1, 1, 1, a))
+    if sprint:
+        preload("res://scripts/hud_icons.gd").draw_icon(self, "kos", knob, 17.0, Color("#ffd391"))

@@ -7,7 +7,7 @@ signal resume
 
 const YEARS := preload("res://scripts/purge_years.gd")
 const FONTS := preload("res://scripts/ui_fonts.gd")
-const STORE := preload("res://scripts/field_store.gd")
+const UI := preload("res://scripts/arayuz.gd")
 const PICTURES := "res://assets/ui/years/yil-%02d.jpg"
 const CARD := Vector2(264, 430)
 
@@ -45,24 +45,22 @@ class YearCard extends Button:
 		var w := size.x
 		var h := size.y
 		var hot := has_focus() or is_hovered()
-		var rim := Color("#ff5a45") if hot else (Color("#c9443a") if current else (Color("#5b636b") if open else Color("#30353a")))
-		draw_rect(Rect2(0, 0, w, h), Color("#0b0d10"))
-		# Oyunun kendi gecesinden kare.
+		draw_style_box(UI.card("secili" if hot or current else ("" if open else "kapali"), 0, 0), Rect2(0, 0, w, h))
+		# Oyunun kendi gecesinden kare, çerçevenin içinde.
 		var top := 168.0
 		if picture != null:
 			var ps := picture.get_size()
-			var crop := minf(ps.x / w, ps.y / top)
-			var part := Vector2(w, top) * crop
-			draw_texture_rect_region(picture, Rect2(0, 0, w, top), Rect2((ps - part) * 0.5, part), Color.WHITE if open else Color(0.34, 0.35, 0.38))
+			var crop := minf(ps.x / (w - 8), ps.y / (top - 34))
+			var part := Vector2(w - 8, top - 34) * crop
+			draw_texture_rect_region(picture, Rect2(4, 34, w - 8, top - 34), Rect2((ps - part) * 0.5, part), Color.WHITE if open else Color(0.34, 0.35, 0.38))
+		var night := Color("#1d120d") if hot or current else Color("#0f1116")
 		for i in range(12):
-			draw_rect(Rect2(0, top - 60 + i * 5, w, 5), Color(0.043, 0.051, 0.063, float(i) / 12.0))
+			draw_rect(Rect2(4, top - 60 + i * 5, w - 8, 5), Color(night, float(i) / 12.0))
 		# Takvim yaprağı: kırmızı bant ve yıl.
 		var red := Color("#b3221c") if open else Color("#4a2422")
-		draw_rect(Rect2(0, 0, w, 34), red)
-		draw_rect(Rect2(0, 34, w, 2), Color(0, 0, 0, 0.5))
-		_line(YEARS.NIGHT, 25, 21, Color.WHITE if open else Color("#b8a5a3"), false, 0, w, HORIZONTAL_ALIGNMENT_CENTER)
-		for x in [38.0, w - 38.0]:
-			draw_circle(Vector2(x, 17), 5, Color("#0b0d10"))
+		draw_colored_polygon(PackedVector2Array([Vector2(18, 4), Vector2(w - 9, 4), Vector2(w - 4, 9), Vector2(w - 4, 36), Vector2(4, 36), Vector2(4, 18)]), red)
+		draw_rect(Rect2(4, 36, w - 8, 2), Color(0, 0, 0, 0.5))
+		_line(YEARS.NIGHT, 27, 21, Color.WHITE if open else Color("#b8a5a3"), false, 0, w, HORIZONTAL_ALIGNMENT_CENTER)
 		var ink := Color("#f6efe8") if open else Color("#7d848b")
 		draw_string_outline(FONTS.title(), Vector2(0, top + 14), str(plan.year), HORIZONTAL_ALIGNMENT_CENTER, w, 78, 10, Color(0, 0, 0, 0.8))
 		draw_string(FONTS.title(), Vector2(0, top + 14), str(plan.year), HORIZONTAL_ALIGNMENT_CENTER, w, 78, ink)
@@ -87,7 +85,6 @@ class YearCard extends Button:
 		else:
 			_lock(Vector2(29, y + 27))
 			_line("Önce %d gecesini atlat" % (int(plan.year) - 1), y + 33, 17, Color("#8b9299"), false, 50)
-		draw_rect(Rect2(1, 1, w - 2, h - 2), rim, false, 3.0 if hot or current else 1.5)
 		if is_pressed():
 			draw_rect(Rect2(0, 0, w, h), Color(1, 0.3, 0.2, 0.12))
 
@@ -145,14 +142,14 @@ func _ready() -> void:
 	_strip.anchor_right = 1.0
 	_strip.anchor_top = 0.5
 	_strip.anchor_bottom = 0.5
-	_strip.offset_top = -238
-	_strip.offset_bottom = 204
+	_strip.offset_top = -240
+	_strip.offset_bottom = 222
 	add_child(_strip)
 	var pad := MarginContainer.new()
 	pad.mouse_filter = Control.MOUSE_FILTER_PASS
 	pad.add_theme_constant_override("margin_left", 48)
 	pad.add_theme_constant_override("margin_right", 48)
-	pad.add_theme_constant_override("margin_top", 6)
+	pad.add_theme_constant_override("margin_top", 14)
 	_strip.add_child(pad)
 	_row = HBoxContainer.new()
 	_row.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -210,7 +207,7 @@ func _foot_button(caption: String, action: Callable, width := 230) -> void:
 	button.text = caption
 	button.custom_minimum_size = Vector2(width, 54)
 	button.pressed.connect(action)
-	STORE.style(button)
+	UI.style(button)
 	_foot.add_child(button)
 
 func _show_current(chapter: int) -> void:

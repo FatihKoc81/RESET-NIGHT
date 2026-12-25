@@ -932,7 +932,10 @@ func _shot_look(to: Vector3) -> void:
 		NetworkManager.cue.rpc("foe", int(get_meta("net_id")), to)
 	show_shot(to)
 
+var last_shot_frame:= -9999
+
 func show_shot(to: Vector3) -> void:
+	last_shot_frame = Engine.get_physics_frames()
 	var visual:= _visual()
 	if visual == null or not visual.has_method("trigger_shoot"):
 		return

@@ -7,6 +7,7 @@ const HOLES := 72
 const POOLS := 36
 const SHELLS := 28
 const STREAKS := 28
+const PUFFS := 44
 const DECAL := """
 shader_type spatial;
 render_mode unshaded, blend_mix, cull_disabled, depth_draw_never, shadows_disabled;
@@ -33,12 +34,41 @@ void fragment() {
 	ALPHA = 1.0;
 }
 """
+## Duman, toz ve kan bulutu: kameraya dönen yüzler. Renk ayrı kanalda gelmez (bazı telefon
+## sürücülerinde parçacık rengi siyah çıkıyordu); ton ve saydamlık örnek verisinden okunur.
+const PUFF := """
+shader_type spatial;
+render_mode unshaded, blend_mix, cull_disabled, depth_draw_never, shadows_disabled;
+uniform sampler2D kare : source_color, filter_linear_mipmap, repeat_disable;
+uniform float dilim = 4.0;
+uniform vec3 acik : source_color = vec3(1.0);
+uniform vec3 koyu : source_color = vec3(0.3);
+varying flat vec2 hucre;
+varying flat vec2 hal;
+void vertex() {
+	float n = floor(INSTANCE_CUSTOM.x + 0.5);
+	hucre = vec2(mod(n, dilim), floor(n / dilim));
+	hal = INSTANCE_CUSTOM.yz;
+	float a = INSTANCE_CUSTOM.w;
+	vec2 k = vec2(cos(a) * VERTEX.x - sin(a) * VERTEX.y, sin(a) * VERTEX.x + cos(a) * VERTEX.y) * length(MODEL_MATRIX[1].xyz);
+	POSITION = PROJECTION_MATRIX * vec4((VIEW_MATRIX * vec4(MODEL_MATRIX[3].xyz, 1.0)).xyz + vec3(k, 0.05), 1.0);
+}
+void fragment() {
+	vec4 t = texture(kare, (clamp(UV, 0.01, 0.99) + hucre) / dilim);
+	ALBEDO = mix(koyu, acik, hal.y) * (0.45 + 0.75 * t.rgb);
+	ALPHA = clamp(t.a * hal.x, 0.0, 1.0);
+}
+"""
 
 var _holes: MultiMesh
 var _pools: MultiMesh
 var _shells: MultiMesh
 var _streaks: MultiMesh
+var _smokes: MultiMesh
+var _mists: MultiMesh
 var _hole_at := 0
+var _smoke_at := 0
+var _mist_at := 0
 var _pool_at := 0
 var _shell_at := 0
 var _streak_at := 0
@@ -46,6 +76,9 @@ var _streak_at := 0
 var _flying := []
 ## iz: [baş, bitiş, yön, hız, boy, kalınlık]
 var _lines := []
+## bulut: [konum, hız, yavaşlama, yerçekimi, ilk boy, son boy, geçen süre, ömür, saydamlık, ton, kare, açı, dönüş]
+var _clouds := []
+var _drops := []
 static var _layer: Node
 
 static func of(scene: Node) -> Node:
@@ -93,7 +126,89 @@ func _ready() -> void:
 		_flying.append([])
 	for i in range(STREAKS):
 		_lines.append([])
+	var face := QuadMesh.new()
+	face.size = Vector2(1, 1)
+	_smokes = _pool(face, PUFFS, _cloud_skin("duman.png", 4.0, Color(0.78, 0.74, 0.68), Color(0.36, 0.32, 0.27)), true)
+	_mists = _pool(face, PUFFS / 2, _cloud_skin("kan.png", 2.0, Color(1.35, 1.0, 1.0), Color(0.7, 0.55, 0.55)), true)
+	for i in range(PUFFS):
+		_clouds.append([])
+	for i in range(PUFFS / 2):
+		_drops.append([])
 	set_process(false)
+
+func _cloud_skin(texture: String, cells: float, light: Color, dark: Color) -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	var code := Shader.new()
+	code.code = PUFF
+	mat.shader = code
+	mat.set_shader_parameter("kare", load(DIR + texture))
+	mat.set_shader_parameter("dilim", cells)
+	mat.set_shader_parameter("acik", light)
+	mat.set_shader_parameter("koyu", dark)
+	return mat
+
+## Namlu dumanı: ince, öne doğru süzülür.
+func smoke(at: Vector3, dir: Vector3, power := 1.0) -> void:
+	for i in range(2):
+		_cloud(at + dir * 0.12 * i, _spray(dir, 0.22) * randf_range(0.7, 1.9), 2.4, 0.5, 0.12 * power, randf_range(0.5, 0.75) * power, randf_range(0.5, 0.85), 0.17, 1.0)
+
+## Merminin çarptığı yer: toz bulutu ve sıçrayan kıvılcım.
+func dust(at: Vector3, normal: Vector3) -> void:
+	for i in range(3):
+		_cloud(at + normal * 0.05, _spray(normal, 0.55) * randf_range(0.5, 1.9), 2.6, -0.3, 0.1, randf_range(0.45, 0.8), randf_range(0.45, 0.8), 0.5, randf_range(0.15, 0.55))
+	for i in range(2):
+		_spark(at, _spray(normal, 0.8))
+
+## İsabet: ince kan bulutu.
+func mist(at: Vector3, dir: Vector3, amount := 1.0) -> void:
+	for i in range(roundi(3.0 * amount)):
+		var k := _mist_at
+		_mist_at = (_mist_at + 1) % _drops.size()
+		_drops[k] = [at, _spray(dir, 0.7) * randf_range(0.6, 2.3), 1.6, -4.5, 0.12, randf_range(0.35, 0.62) * amount, 0.0, randf_range(0.28, 0.45), 0.9, randf_range(0.3, 1.0), float(randi() % 4), randf() * TAU, randf_range(-1.5, 1.5)]
+		_mists.visible_instance_count = maxi(_mists.visible_instance_count, k + 1)
+	set_process(true)
+
+func _cloud(at: Vector3, speed: Vector3, drag: float, pull: float, small: float, big: float, life: float, alpha: float, tone: float) -> void:
+	var k := _smoke_at
+	_smoke_at = (_smoke_at + 1) % PUFFS
+	_clouds[k] = [at, speed, drag, pull, small, big, 0.0, life, alpha, tone, float(randi() % 16), randf() * TAU, randf_range(-0.9, 0.9)]
+	_smokes.visible_instance_count = maxi(_smokes.visible_instance_count, k + 1)
+	set_process(true)
+
+static func _spray(dir: Vector3, wide: float) -> Vector3:
+	return (dir + Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * wide).normalized()
+
+func _spark(at: Vector3, dir: Vector3) -> void:
+	var i := _streak_at
+	_streak_at = (_streak_at + 1) % STREAKS
+	_streaks.visible_instance_count = maxi(_streaks.visible_instance_count, i + 1)
+	_streaks.set_instance_color(i, Color(1.0, 0.62, 0.22))
+	_lines[i] = [at, at + dir * randf_range(0.5, 1.1), dir, 6.5, 0.22, 0.012]
+	_draw_line(i)
+	set_process(true)
+
+func _drift(list: Array, many: MultiMesh, delta: float) -> bool:
+	var busy := false
+	for i in range(list.size()):
+		var c: Array = list[i]
+		if c.is_empty():
+			continue
+		c[6] = float(c[6]) + delta
+		var k := float(c[6]) / float(c[7])
+		if k >= 1.0:
+			list[i] = []
+			many.set_instance_transform(i, _hidden())
+			continue
+		busy = true
+		var speed: Vector3 = c[1]
+		speed *= maxf(0.0, 1.0 - float(c[2]) * delta)
+		speed.y += float(c[3]) * delta
+		c[1] = speed
+		c[0] = (c[0] as Vector3) + speed * delta
+		var size := lerpf(c[4], c[5], sqrt(k))
+		many.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * size), c[0]))
+		many.set_instance_custom_data(i, Color(c[10], float(c[8]) * (1.0 - k) * minf(1.0, k * 12.0 + 0.4), c[9], float(c[11]) + float(c[12]) * k))
+	return busy
 
 func _decal(texture: String, tint: Color) -> ShaderMaterial:
 	var mat := ShaderMaterial.new()
@@ -178,7 +293,8 @@ func _draw_line(i: int) -> void:
 	_streaks.set_instance_transform(i, Transform3D(Basis.looking_at(dir, up) * Basis.from_scale(Vector3(line[5], line[5], length)), line[0]))
 
 func _process(delta: float) -> void:
-	var busy := false
+	var busy := _drift(_clouds, _smokes, delta)
+	busy = _drift(_drops, _mists, delta) or busy
 	for i in range(STREAKS):
 		if (_lines[i] as Array).is_empty():
 			continue

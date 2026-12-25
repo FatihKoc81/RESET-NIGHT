@@ -561,7 +561,8 @@ static func grip(kind: String) -> Transform3D:
 		"shotgun", "tufek", "makineli", "kalas", "durbunlu":
 			return Transform3D(Vector3(0.9878, 0.156, 0.0), Vector3(0.0392, -0.2485, 0.9678), Vector3(0.1509, -0.956, -0.2516), Vector3(-0.036, 0.088, 0.012))
 		"pistol":
-			return Transform3D(Vector3(0.9996, 0.03, 0.0), Vector3(0.0021, -0.0698, 0.9976), Vector3(0.0299, -0.9971, -0.0698), Vector3(-0.034, 0.088, 0.022))
+			# Model 30 derece aşağı bakıyor; elde düz dursun.
+			return Transform3D(Vector3(0.9996, 0.03, 0.0), Vector3(0.0021, -0.0698, 0.9976), Vector3(0.0299, -0.9971, -0.0698), Vector3(-0.034, 0.088, 0.022)) * Transform3D(Basis(Vector3.RIGHT, 0.524), Vector3.ZERO)
 	return Transform3D(Vector3(0.9988, 0.0059, 0.0492), Vector3(-0.0496, 0.119, 0.9917), Vector3(0.0, -0.9929, 0.1191), Vector3(-0.036, 0.09, 0.01 if kind == "bottle" else 0.0))
 
 func _hand_item(kind: String) -> Node3D:

@@ -12,6 +12,7 @@ static var _body: Font
 func _enter_tree() -> void:
 	title()
 	body()
+	(load("res://scripts/arayuz.gd") as GDScript).install()
 
 static func title() -> Font:
 	if _title == null:

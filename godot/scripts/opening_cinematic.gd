@@ -47,7 +47,7 @@ func _ready() -> void:
 	_layer.add_child(_video)
 	_skip = Button.new()
 	_skip.text = "ATLA  ›"
-	_skip.add_theme_font_size_override("font_size", 22)
+	preload("res://scripts/arayuz.gd").style(_skip, "celik", 22)
 	_skip.anchor_left = 1.0
 	_skip.anchor_right = 1.0
 	_skip.offset_left = -150

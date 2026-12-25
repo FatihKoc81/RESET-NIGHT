@@ -303,7 +303,11 @@ static func format_number(value: int) -> String:
         text = text.substr(0, text.length() - 3)
     return ("-" if value < 0 else "") + text + out
 
+## [bölüm, ad, açıklama, kredi, ek kredi yüzdesi]
 const GEAR := {
+    "tufek": ["primary", "Hücum tüfeği", "Dengeli • 30 mermi", 0, 0],
+    "makineli": ["primary", "Makineli tabanca", "Çok hızlı • yakın mesafe", 2500, 0],
+    "kalas": ["primary", "Ağır tüfek", "Sert vuruş • çok teper", 4500, 0],
     "standard": ["weapon", "Pompalı", "6 saçma • yakın mesafe", 0, 0],
     "pistol": ["weapon", "Hizmet tabancası", "Hızlı atış • 46 hasar", 1500, 0],
     "breach": ["weapon", "Taarruz pompalısı", "8 saçma • dar dağılım", 3500, 0],
@@ -311,8 +315,8 @@ const GEAR := {
     "forest": ["outfit", "Orman devriyesi", "+%20 imha skoru ve kredi", 2000, 20],
     "night": ["outfit", "Gece timi", "+%40 imha skoru ve kredi", 5000, 40],
 }
-var loadout := {"weapon": "standard", "outfit": "plain"}
-var owned := {"standard": true, "plain": true}
+var loadout := {"primary": "tufek", "weapon": "standard", "outfit": "plain"}
+var owned := {"tufek": true, "standard": true, "plain": true}
 
 func equip_item(id: String) -> bool:
     if not GEAR.has(id):
