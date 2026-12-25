@@ -18,12 +18,9 @@ const CHARACTERS := [
     {"id": "scout", "name": "İZCİ", "model": "raider_punk_f", "slot": Rect2(157, 133, 92, 63)},
 ]
 const LOCKED_SLOTS := [Rect2(51, 205, 92, 63), Rect2(157, 205, 92, 63)]
-const VERSION_NAME := "1.21.0"
+const VERSION_NAME := "1.21.1"
 const FONTS := preload("res://scripts/ui_fonts.gd")
 const PORT := 2456
-const UPDATE_RELEASE_API := "https://api.github.com/repos/FatihKoc81/RESET-NIGHT/releases/tags/godot-android-latest"
-const CURRENT_VERSION_CODE := 47
-const UPDATE_FILE := "user://reset-night-update.apk"
 
 var _body: VBoxContainer
 var _notice: Label
@@ -31,10 +28,7 @@ var _join_address: LineEdit
 var _lobby_status: Label
 var _selected_character := "leader"
 var _selected_side := "defense"
-var _update_request: HTTPRequest
-var _download_request: HTTPRequest
 var _update_button: Button
-var _update_asset_url := ""
 var _settings := ConfigFile.new()
 var _back_action := Callable()
 var _scroll: ScrollContainer
@@ -68,15 +62,6 @@ func _ready() -> void:
     else:
         _selected_side = "defense"
     _build_shell()
-    _update_request = HTTPRequest.new()
-    _update_request.timeout = 30.0
-    _update_request.request_completed.connect(_on_update_check_completed)
-    add_child(_update_request)
-    _download_request = HTTPRequest.new()
-    _download_request.timeout = 180.0
-    _download_request.download_file = UPDATE_FILE
-    _download_request.request_completed.connect(_on_update_download_completed)
-    add_child(_download_request)
     _show_home()
     get_viewport().size_changed.connect(_layout_menu)
     _layout_menu()
@@ -324,69 +309,13 @@ func _on_home_action(id: String) -> void:
             _show_rewards()
 
 func _check_for_updates() -> void:
-    if not is_instance_valid(_update_request) or _update_request.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED:
-        _notice.text = "Güncelleme kontrolü zaten sürüyor."
+    if OS.get_name() != "Android":
+        _notice.text = "Uygulama güncellemeleri Android sürümü içindir."
         return
-    _update_button.disabled = true
-    _update_button.text = "GÜNCELLEME KONTROL EDİLİYOR..."
-    _notice.text = "Sunucu sürümü kontrol ediliyor."
-    var headers := PackedStringArray(["Accept: application/vnd.github+json", "User-Agent: RESET-NIGHT-Android"])
-    var error := _update_request.request(UPDATE_RELEASE_API, headers)
-    if error != OK:
-        _finish_update_check("Güncelleme sunucusuna bağlanılamadı.")
-
-func _on_update_check_completed(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
-    if result != HTTPRequest.RESULT_SUCCESS or response_code != 200:
-        _finish_update_check("Güncelleme kontrolü başarısız. İnternet bağlantını kontrol et.")
+    if not Engine.has_singleton("ResetUpdater"):
+        _notice.text = "Güncelleme bileşeni bulunamadı. Resmî APK sürümünü kullanın."
         return
-    var release = JSON.parse_string(body.get_string_from_utf8())
-    if not release is Dictionary:
-        _finish_update_check("Sunucudan geçerli sürüm bilgisi alınamadı.")
-        return
-    var version_text := str(release.get("body", ""))
-    var version_regex := RegEx.new()
-    version_regex.compile("Version\\s+([0-9.]+)\\s*\\(([0-9]+)\\)")
-    var version_match := version_regex.search(version_text)
-    if version_match == null:
-        _finish_update_check("Sürüm bilgisi eksik; güvenlik için indirme başlatılmadı.")
-        return
-    var remote_code := int(version_match.get_string(2))
-    if remote_code <= CURRENT_VERSION_CODE:
-        _finish_update_check("Uygulama güncel. (Sürüm %s)" % version_match.get_string(1))
-        return
-    var assets: Array = release.get("assets", [])
-    for asset in assets:
-        if str(asset.get("name", "")) == "RESET-NIGHT-GODOT-Android.apk":
-            _update_asset_url = str(asset.get("browser_download_url", ""))
-            break
-    if _update_asset_url.is_empty():
-        _finish_update_check("Yeni sürüm bulundu ancak APK dosyası henüz yayınlanmamış.")
-        return
-    _update_button.text = "GÜNCELLEME İNDİRİLİYOR..."
-    _notice.text = "Yeni sürüm %s bulundu. İndiriliyor..." % version_match.get_string(1)
-    var error := _download_request.request(_update_asset_url)
-    if error != OK:
-        _finish_update_check("Güncelleme indirmesi başlatılamadı.")
-
-func _on_update_download_completed(result: int, response_code: int, _headers: PackedStringArray, _body: PackedByteArray) -> void:
-    if result != HTTPRequest.RESULT_SUCCESS or response_code != 200 or not FileAccess.file_exists(UPDATE_FILE):
-        _finish_update_check("APK indirilemedi. Daha sonra tekrar deneyebilirsin.")
-        return
-    _notice.text = "İndirme tamamlandı. Android güvenlik kısıtlamaları nedeniyle APK'yı dosya yöneticisinden manuel kurman gerekebilir."
-    _update_button.text = "YÜKLEME BAŞLATILIYOR..."
-    # NOT: OS.shell_open(file://) Android 10+ üzerinde kısıtlıdır. 
-    # Gerçek cihaz testi yapılmamıştır; sistem paket yükleyicisi için 'android.intent.action.VIEW' 
-    # gereklidir. Godot 4.3'te bu, özel bir Android eklentisi (Plugin) gerektirir.
-    # Güvenli sınır: Dosya yolunu kullanıcıya bildir.
-    OS.shell_open(ProjectSettings.globalize_path(UPDATE_FILE).get_base_dir())
-    _update_button.disabled = false
-    _update_button.text = "GÜNCELLEMEYİ TEKRAR KONTROL ET"
-
-func _finish_update_check(message: String) -> void:
-    _notice.text = message
-    if is_instance_valid(_update_button):
-        _update_button.disabled = false
-        _update_button.text = "GÜNCELLEMEYİ TEKRAR KONTROL ET"
+    Engine.get_singleton("ResetUpdater").check()
 
 func _set_side(value: String) -> void:
     _selected_side = value

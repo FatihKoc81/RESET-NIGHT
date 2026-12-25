@@ -65,20 +65,12 @@ jobs:
           path: ~/.android/resetnight-debug.keystore
           key: reset-night-godot-pkcs12-debug-v4
 
-      - name: Create stable PKCS12 signing key
+      - name: Require existing stable PKCS12 signing key
         shell: bash
         run: |
-          mkdir -p ~/.android
-          if [ ! -s ~/.android/resetnight-debug.keystore ]; then
-            keytool -genkeypair -v -storetype PKCS12 \
-              -keystore ~/.android/resetnight-debug.keystore \
-              -storepass resetnight-ci-debug \
-              -alias resetnightdebug -keypass resetnight-ci-debug \
-              -dname "CN=RESET NIGHT Debug,O=RESET NIGHT,C=TR" \
-              -keyalg RSA -keysize 2048 -validity 10000
-          fi
+          test -s ~/.android/resetnight-debug.keystore || { echo "Existing signing key unavailable; refusing to rotate automatically." >&2; exit 1; }
           keytool -list -keystore ~/.android/resetnight-debug.keystore \
-            -storetype PKCS12 -storepass resetnight-ci-debug -alias resetnightdebug
+            -storetype PKCS12 -storepass resetnight-ci-debug -alias resetnightdebug >/dev/null
 
       - name: Prepare Godot export signing key
         run: cp ~/.android/resetnight-debug.keystore godot/resetnight-debug.keystore
@@ -98,14 +90,18 @@ jobs:
           chmod +x godot/build_android.sh
           GODOT_BIN=godot ANDROID_HOME="$ANDROID_HOME" RUNNER_TEMP="$RUNNER_TEMP" godot/build_android.sh
           cp RESET-NIGHT-GODOT.apk RESET-NIGHT-GODOT-Android.apk
+          python3 tools/make_update_metadata.py RESET-NIGHT-GODOT-Android.apk "$ANDROID_HOME/build-tools/34.0.0/aapt" com.fatihkoc.resetnight.godot3d
 
       - name: Publish direct Godot APK release
+        if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: godot-android-latest
           name: RESET NIGHT Godot 3D Android
-          body: "Godot 4.3 native 3D Android APK. Package: com.fatihkoc.resetnight.godot3d. Version 1.9.1 (29)."
-          files: RESET-NIGHT-GODOT-Android.apk
+          body: "Godot 4.3 native 3D Android APK. Package: com.fatihkoc.resetnight.godot3d. Version 1.21.1 (48)."
+          files: |
+            RESET-NIGHT-GODOT-Android.apk
+            update.json
           make_latest: false
           fail_on_unmatched_files: true
 
@@ -113,5 +109,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: RESET-NIGHT-Godot-3D-Android
-          path: RESET-NIGHT-GODOT-Android.apk
+          path: |
+            RESET-NIGHT-GODOT-Android.apk
+            update.json
           if-no-files-found: error
