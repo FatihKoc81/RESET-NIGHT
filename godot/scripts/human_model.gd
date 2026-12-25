@@ -321,7 +321,7 @@ func _swap_magazine() -> void:
 	if not is_instance_valid(weapon_node):
 		return
 	var part := weapon_node.find_child("Sarjor", true, false) as MeshInstance3D
-	var on := _layer_left > 0.0 and _beden.clip == "Reload_Gun"
+	var on: bool = _layer_left > 0.0 and _beden.clip == "Reload_Gun"
 	var out: bool = on and _beden.time > _mag_from and _beden.time < _mag_to
 	if part != null:
 		part.visible = not out
