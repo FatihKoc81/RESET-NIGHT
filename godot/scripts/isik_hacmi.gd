@@ -29,16 +29,16 @@ vec4 pus_al(vec3 goz, vec3 p) {
 	float uzak = length(d);
 	d /= max(uzak, 0.001);
 	float T = 1.0;
-	vec3 R = vec3(0.0);
+	vec3 sac = vec3(0.0);
 	for (int i = 0; i < 6; i++) {
 		float w = min(uzak, PUS_ARA[i + 1]) - PUS_ARA[i];
 		if (w <= 0.0) { break; }
 		vec3 q = goz + d * (PUS_ARA[i] + PUS_ARA[i + 1]) * 0.5;
 		float k = exp(-pus_guc * exp(-max(q.y, 0.0) * 0.0625) * w);
-		R += T * (1.0 - k) * (textureLod(hacim_p, hac_uv(q), 0.0).rgb * pus_alb + pus_taban);
+		sac += T * (1.0 - k) * (textureLod(hacim_p, hac_uv(q), 0.0).rgb * pus_alb + pus_taban);
 		T *= k;
 	}
-	return vec4(R / max(1.0 - T, 0.0001), 1.0 - T);
+	return vec4(sac / max(1.0 - T, 0.0001), 1.0 - T);
 }
 """
 

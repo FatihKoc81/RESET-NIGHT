@@ -95,10 +95,10 @@ func build(map_name: String, weather: String, from_z := -999.0) -> void:
 		var tone := Color(r.c[0], r.c[1], r.c[2])
 		if str(r.t) == "spot":
 			var strong := clampf(sqrt(float(r.e) / 52.0), 0.6, 1.2)
-			_rows.append([at, 2.5 * strong, tone, 0.85 * strong])
+			_rows.append([at, 1.7 * strong, tone, 0.62 * strong])
 			cones.append([at, Vector3(r.d[0], r.d[1], r.d[2]).normalized(), float(r.a), tone])
 		else:
-			_rows.append([at, clampf(0.9 + float(r.e) * 0.35, 0.9, 1.9), tone, clampf(0.3 + float(r.e) * 0.14, 0.3, 0.7)])
+			_rows.append([at, clampf(0.6 + float(r.e) * 0.2, 0.6, 1.3), tone, clampf(0.24 + float(r.e) * 0.10, 0.24, 0.5)])
 	if map_name == "karakol":
 		_garland()
 	var face := QuadMesh.new()

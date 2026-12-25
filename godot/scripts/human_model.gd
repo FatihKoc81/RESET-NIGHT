@@ -647,10 +647,11 @@ func sling(kinds: Array) -> void:
 			return
 		var item := scene(WEAPONS[kind]).instantiate() as Node3D
 		attach.add_child(item)
-		var muzzle := Vector3(0.5, 0.86, 0).normalized()
+		# Dipçik sağ omuzda, namlu sol kalçaya: sırta yapışık durur, karenin üstüne taşmaz.
+		var muzzle := Vector3(0.36, -0.93, 0).normalized()
 		var flat := Basis(Vector3.BACK, (-muzzle).cross(Vector3.BACK), -muzzle)
 		var rest := skeleton.get_bone_global_rest(skeleton.find_bone("spine_03"))
-		item.transform = rest.affine_inverse() * Transform3D(flat, rest.origin + Vector3(-0.07, -0.11, -0.2))
+		item.transform = rest.affine_inverse() * Transform3D(flat.scaled(Vector3.ONE * 0.9), rest.origin + Vector3(-0.07, 0.0, -0.185))
 		for mesh in item.find_children("*", "MeshInstance3D", true, false):
 			(mesh as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		item.visible = kind != weapon

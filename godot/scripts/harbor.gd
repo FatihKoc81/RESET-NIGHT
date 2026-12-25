@@ -1,5 +1,6 @@
 extends RefCounted
 ## İkinci yıl • Son Feribot. Aynı bilgiler harita, görev ve botlar için kullanılır.
+const HACIM := preload("res://scripts/isik_hacmi.gd")
 const BERTH := Vector3(0, 0, -22)
 const RELAYS := [Vector3(-18, 0, -6), Vector3(18, 0, -6), Vector3(4, 0, 22)]
 const RELAY_NAMES := ["BATI", "DOĞU", "GÜNEY"]
@@ -52,6 +53,7 @@ void fragment() {
 	ROUGHNESS = 0.12;
 	SPECULAR = 0.6;
 	EMISSION = kodla(vec3(0.0016, 0.0045, 0.0062) * (0.6 + h) + c * f + vec3(0.02, 0.024, 0.028) * smoothstep(0.71, 0.80, h) * kabar);
+	//PUS
 }
 """
 
@@ -96,6 +98,10 @@ func build(map: Node3D) -> void:
 	m._vehicle(deck, "patrol", Vector3(-7,0,24),.38,false)
 	m._car(Vector3(18,0,6),-.47,0,true)
 	m._vehicle(deck, "police", Vector3(5.8,0,-15.5),.4,false)
+	for row in [["polis_suv",Vector3(-9.6,0,-18.4),84.0],["sedan",Vector3(-20.5,0,30.4),4.0],["minivan",Vector3(21,0,30.8),177.0],["station",Vector3(-9,0,31),183.0],["sedan_bordo",Vector3(27.6,0,12.4),92.0],["yanik_minivan",Vector3(-27.4,0,-9.2),74.0]]:
+		m._vehicle(deck,row[0],row[1],deg_to_rad(row[2]),false)
+		m.cover_points.append(row[1])
+	m._ek_engeller("liman")
 	for p in [Vector3(-7,0,24),Vector3(18,0,6),Vector3(5.8,0,-15.5)]:
 		m.cover_points.append(p)
 	_sea()
@@ -115,7 +121,11 @@ func _sea() -> void:
 	plane.subdivide_depth = 40
 	var mat := ShaderMaterial.new()
 	mat.shader = Shader.new()
+	var pus: Node = m.gercek.hacim
 	mat.shader.code = WATER
+	if pus != null:
+		mat.shader.code = WATER.replace("varying vec3 p;", "varying vec3 p;\n" + HACIM.GLSL).replace("//PUS", "FOG = pus_al(CAMERA_POSITION_WORLD, p);")
+		pus.bagla(mat)
 	mat.set_shader_parameter("pano", load("res://assets/gercek/harita/liman_pano_avlu.png"))
 	mat.set_shader_parameter("gurultu", load("res://assets/gercek/harita/dokular/gurultu.png"))
 	mat.set_shader_parameter("kabar", 1.7 if str(m.plan.weather) == "storm" else 1.0)
