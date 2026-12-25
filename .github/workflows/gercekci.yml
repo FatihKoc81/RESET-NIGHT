@@ -113,7 +113,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        is: ${{ fromJSON(contains(github.event.head_commit.message, '[savas]') && '["savas 1", "savas 2"]' || contains(github.event.head_commit.message, '[ekran]') && '["ekran 0"]' || '["kart 1,2,3", "kart 4,5,6,7", "kart 8,9,10", "oyun 1", "oyun 3", "oyun 4,5", "oyun 6,7", "oyun 9,10", "ekran 0", "gez 1,3", "gez 2,4", "savas 1", "savas 2"]') }}
+        is: ${{ fromJSON(contains(github.event.head_commit.message, '[savas]') && contains(github.event.head_commit.message, '[ekran]') && '["savas 1", "savas 2", "ekran 0"]' || contains(github.event.head_commit.message, '[savas]') && '["savas 1", "savas 2"]' || contains(github.event.head_commit.message, '[ekran]') && '["ekran 0"]' || '["kart 1,2,3", "kart 4,5,6,7", "kart 8,9,10", "oyun 1", "oyun 3", "oyun 4,5", "oyun 6,7", "oyun 9,10", "ekran 0", "gez 1,3", "gez 2,4", "savas 1", "savas 2"]') }}
     steps:
       - uses: actions/download-artifact@v4
         with: { name: proje }
