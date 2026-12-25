@@ -2,6 +2,7 @@ extends Node3D
 
 
 signal fired
+const EFEKT := preload("res://scripts/efekt.gd")
 @export var damage_per_pellet:= 14.0
 @export var pellet_count:= 6
 @export var max_distance:= 32.0
@@ -44,6 +45,7 @@ func fire_from(shooter: CharacterBody3D, origin: Vector3, aim: Basis, focused: b
 		forward = _assist_direction(origin, forward)
 	var cone:= spread * (0.38 if focused else 1.0)
 	var sounded:= false
+	var splashes := 0
 	for pellet in range(pellet_count):
 		var jitter:= Vector3(randf_range( - cone, cone), randf_range( - cone * 0.7, cone * 0.7), 0.0)
 		var direction:= (forward + aim * jitter).normalized()
@@ -55,9 +57,14 @@ func fire_from(shooter: CharacterBody3D, origin: Vector3, aim: Basis, focused: b
 			if not sounded:
 				Sfx.play_at("hit", hit.position, -4.0, 28.0)
 				sounded = true
+			if splashes < 2:
+				EFEKT.blood(get_tree().current_scene, hit.position, -direction * 0.4 + Vector3.UP * 0.3)
+				splashes += 1
 			hit.collider.take_damage(damage_per_pellet, true, shooter.global_position)
 			if hit.collider.has_method("knockback"):
 				hit.collider.knockback(shooter.global_position, 2.5)
+		elif not hit.is_empty() and pellet % 3 == 0:
+			EFEKT.impact(get_tree().current_scene, hit.position, hit.normal)
 	_muzzle_flash()
 	fired.emit()
 	return true
@@ -77,10 +84,5 @@ func _assist_direction(origin: Vector3, forward: Vector3) -> Vector3:
 	return best
 
 func _muzzle_flash() -> void:
-	var flash:= OmniLight3D.new()
-	flash.light_color = Color(1.0, 0.7, 0.35)
-	flash.light_energy = 6.0
-	flash.omni_range = 9.0
-	add_child(flash)
-	flash.position = Vector3(0, 0.02, -0.8)
-	get_tree().create_timer(0.07).timeout.connect(flash.queue_free)
+	var dir := -global_transform.basis.z
+	EFEKT.muzzle(get_tree().current_scene, global_transform * Vector3(0, 0.02, -0.8), dir)

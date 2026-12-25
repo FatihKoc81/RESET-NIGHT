@@ -7,6 +7,7 @@ extends Node3D
 const HARBOR := preload("res://scripts/harbor.gd")
 const YEARS := preload("res://scripts/purge_years.gd")
 const WEATHER := preload("res://scripts/night_weather.gd")
+const EFEKT := preload("res://scripts/efekt.gd")
 const GERCEK := preload("res://scripts/gercek_harita.gd")
 var plan := {}
 ## Sabit görüntü (şekil + ışık haritası). Açıkken aşağıdaki kurucular yalnız çarpışma kutularını koyar.
@@ -16,7 +17,6 @@ var is_harbor := false
 const LOOT_SCENE := preload("res://scenes/interactables/LootContainer3D.tscn")
 const DIRECTOR_SCRIPT := preload("res://scripts/game_director.gd")
 const ALLY_SCRIPT := preload("res://scripts/ally.gd")
-const EXTRACT_POS := Vector3(-12.0, 0.0, -7.5)
 const GROUND_Y := -0.05
 const LAMP_SCALE := 5.6
 const CAR_MODELS := ["sedan", "station", "sedan_bordo", "hatchback", "minivan"]
@@ -95,8 +95,8 @@ func _process(delta: float) -> void:
 		pivot.rotation.y = float(s["base"]) + sin(float(s["sweep"]) + float(s["phase"])) * 1.1
 		var spot: SpotLight3D = s["spot"]
 		spot.light_color = Color(0.9, 0.94, 1.0).lerp(Color(1.0, 0.22, 0.16), _alarm_k)
-		var beam: StandardMaterial3D = s["beam"]
-		beam.albedo_color = Color(0.55, 0.65, 0.85, 0.06).lerp(Color(1.0, 0.25, 0.18, 0.08), _alarm_k)
+		var beam: ShaderMaterial = s["beam"]
+		beam.set_shader_parameter("renk", Vector3(0.55, 0.65, 0.85).lerp(Vector3(1.0, 0.25, 0.18), _alarm_k))
 	for i in range(_fire_lights.size()):
 		var fire := _fire_lights[i]
 		if is_instance_valid(fire):
@@ -124,10 +124,6 @@ func _make_materials() -> void:
 	trash_black = _mat(Color(0.03, 0.03, 0.035), 0.35)
 	tape_yellow = _glow(Color(1.0, 0.82, 0.05), 0.6)
 	wood = _mat(Color(0.34, 0.24, 0.15), 0.9)
-	_texture_material(concrete, 0.35, 0.05)
-	_texture_material(brick, 0.45, 0.09)
-	_texture_material(wood, 0.8, 0.35)
-	_texture_material(dumpster_green, 0.6, 0.2)
 
 func _mat(color: Color, rough: float, metallic: float = 0.0) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
@@ -190,94 +186,7 @@ func _build_ground() -> void:
 
 # ------------------------------------------------------------------ binalar
 
-func _build_buildings() -> void:
-	var props := _props()
-	# Kuzey sırası: ön cephe güneye (+Z).
-	_building(props, "Building_Medium_2_001", Vector3(-26.0, 0.0, -17.6), 0.0)
-	_building(props, "Building_Large_2", Vector3(-8.0, 0.0, -17.3), 0.0)
-	_building(props, "Building_Small_1", Vector3(10.5, 0.0, -19.3), 0.0)
-	# Güney sırası: ön cephe kuzeye (-Z).
-	_building(props, "Building_Small_1", Vector3(-26.0, 0.0, 21.8), 180.0)
-	_building(props, "Building_Large_2", Vector3(-5.0, 0.0, 19.8), 180.0)
-	_building(props, "Building_Medium_2_001", Vector3(13.0, 0.0, 20.1), 180.0)
-	_building(props, "Building_Medium_2_001", Vector3(29.0, 0.0, 20.1), 180.0)
-	_abandoned_house(Vector3(25, 0, -21))
-	# Gece pencereleri: aydınlık iç mekân dokularını parlat.
-	for piece in ["Building_Medium_2_001", "Building_Large_2", "Building_Small_1"]:
-		var m := CityKit.mesh(piece)
-		if m == null:
-			continue
-		for s in range(m.get_surface_count()):
-			var mat := m.surface_get_material(s) as StandardMaterial3D
-			if mat == null or mat.albedo_texture == null:
-				continue
-			var path := mat.albedo_texture.resource_path
-			if path.contains("lit_interior"):
-				mat.emission_enabled = true
-				mat.emission_texture = mat.albedo_texture
-				mat.emission = Color(1.0, 0.72, 0.42)
-				mat.emission_energy_multiplier = 0.7
-	# Çatı kenarı klimaları ve saksılar.
-	for item in [[Vector3(-20, 3.2, -16.2), 0.0], [Vector3(-2, 3.6, -16.0), 0.0], [Vector3(14, 4.0, -16.6), 0.0], [Vector3(-12, 3.4, 18.5), 180.0], [Vector3(20, 3.8, 18.6), 180.0]]:
-		CityKit.place(props, "Prop_ACUnit", item[0], item[1], 60.0)
-	for pos in [Vector3(-16, 0, -15.6), Vector3(0, 0, -15.6), Vector3(-14, 0, 18.4), Vector3(6, 0, 18.4), Vector3(22, 0, 18.4)]:
-		CityKit.place(props, "Prop_Planter_Single", pos, 0.0, 60.0)
-
-func _building(parent: Node3D, piece: String, pos: Vector3, yaw: float) -> void:
-	var node := CityKit.place(parent, piece, pos, yaw, 120.0)
-	node.name = "Building_%d_%s" % [parent.get_child_count(), piece]
-	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	var aabb := CityKit.world_aabb(piece, pos, yaw)
-	var body := StaticBody3D.new()
-	body.name = piece + "_Collision"
-	parent.add_child(body)
-	var shape_node := CollisionShape3D.new()
-	var shape := BoxShape3D.new()
-	# Merdivenler/çıkıntılar yürünebilir kalsın: kutuyu cepheden 1.2 m geri çek.
-	var size := aabb.size
-	var center := aabb.get_center()
-	var front_sign := 1.0 if yaw < 90.0 else -1.0
-	size.z = maxf(1.0, size.z - 1.2)
-	center.z -= front_sign * 0.6
-	shape.size = size
-	shape_node.shape = shape
-	shape_node.position = center
-	body.add_child(shape_node)
-
 # ------------------------------------------------------------------ sokak eşyası
-
-func _build_street_props() -> void:
-	_car(Vector3(-8, 0, -7.6), -0.12, 0, true)
-	_car(Vector3(11, 0, -9.5), 0.18, 1, false)
-	_car(Vector3(-20, 0, -8.5), 0.5, 2, false)
-	_car(Vector3(18, 0, -4.6), -0.4, 3, true)
-	_car(Vector3(1, 0, 12), 1.4, 4, false)
-	_car(Vector3(28, 0, -11.2), 0.0, 1, false)
-	_car(Vector3(-2, 0, -11.4), 3.14, 2, false)
-	for x in [-24.0, -12.0, 0.0, 12.0, 24.0]:
-		_street_lamp(Vector3(x, 0, -14.4), 1.0)
-	for x in [-18.0, -6.0, 6.0, 18.0, 30.0]:
-		_street_lamp(Vector3(x, 0, 0.4), -1.0)
-	_burning_barrel(Vector3(5, 0, 5))
-	_burning_barrel(Vector3(-12, 0, 3))
-	_burning_barrel(Vector3(20, 0, 6))
-	_burning_barrel(Vector3(-20, 0, -15))
-	_box(_props(), Vector3(-13, 0.65, -15.0), Vector3(2.2, 1.3, 1.2), dumpster_green, true)
-	_box(_props(), Vector3(13, 0.65, 8.5), Vector3(2.2, 1.3, 1.2), dumpster_green, true)
-	for crate in [Vector3(8, 0.5, 12), Vector3(9.1, 0.5, 12.2), Vector3(8.5, 1.5, 12.1), Vector3(-9, 0.5, -3), Vector3(-26, 0.5, 4)]:
-		var c := _box(_props(), crate, Vector3(1.0, 1.0, 1.0), wood, true)
-		c.rotation.y = randf_range(-0.3, 0.3)
-	for pos in [Vector3(-11.5, 0, -15.2), Vector3(-12, 0, -14.4), Vector3(14.6, 0, 8.7), Vector3(12.2, 0, 9.6), Vector3(-4, 0, 17.4)]:
-		_trash_bag(pos)
-	for pos in [Vector3(-30, 0, 1.8), Vector3(-24, 0, 1.8), Vector3(26, 0, 1.8), Vector3(32, 0, 1.8)]:
-		CityKit.place(_props(), "Prop_Bollard", pos, 0.0, 50.0)
-	_street_model("Sign_Stop", Vector3(-31.5, 0, -14.6), 90.0, 4.6)
-	_street_model("Sign_NoParking", Vector3(9.0, 0, 0.6), -90.0, 4.6)
-	_street_model("Sign_NoParking", Vector3(-15.0, 0, -14.6), 90.0, 4.6)
-	_street_model("TrafficLight", Vector3(33.0, 0, -14.6), 180.0, 5.0)
-	_bench(Vector3(-6, 0, 4.5), 0.0)
-	_bench(Vector3(16, 0, 15.5), PI)
-	_bus_stop(Vector3(-16, 0, 1.0))
 
 func _car(pos: Vector3, angle: float, color_index: int, burning: bool) -> void:
 	var kind: String = ("yanik_minivan" if color_index % 2 == 1 else "yanik") if burning else CAR_MODELS[color_index % CAR_MODELS.size()]
@@ -358,57 +267,6 @@ func _contact_shadow(parent: Node3D, footprint: Vector2) -> void:
 	blob.visibility_range_end = 60.0
 	parent.add_child(blob)
 
-## Quaternius Street Pack (CC0) fenerli sokak lambası; fener camı ışıldar, altına spot ışık.
-func _street_lamp(pos: Vector3, facing: float) -> void:
-	var root := _street_model("Streetlight_Single", pos, 0.0 if facing > 0.0 else 180.0, LAMP_SCALE)
-	var col := CollisionShape3D.new()
-	var cyl := CylinderShape3D.new()
-	cyl.radius = 0.22
-	cyl.height = 6.0
-	col.shape = cyl
-	col.position.y = 3.0
-	root.add_child(col)
-	var lamp := SpotLight3D.new()
-	lamp.position = Vector3(0, LAMP_SCALE * 1.0, 0)
-	lamp.rotation_degrees = Vector3(-90, 0, 0)
-	lamp.light_color = Color(1.0, 0.72, 0.42)
-	lamp.light_energy = 2.8
-	lamp.spot_range = 13.0
-	lamp.spot_angle = 62.0
-	lamp.spot_attenuation = 1.3
-	lamp.shadow_enabled = false
-	root.add_child(lamp)
-
-## Street Pack modeli (FBX): ölçeklenir, "Light"/"Glass" malzemeleri gece ışıldar.
-func _street_model(piece: String, pos: Vector3, yaw_deg: float, scale_factor: float) -> StaticBody3D:
-	var root := StaticBody3D.new()
-	root.name = "%s_%d" % [piece, _props().get_child_count()]
-	root.position = pos
-	root.rotation_degrees.y = yaw_deg
-	_props().add_child(root)
-	var model := (load("res://assets/street/%s.fbx" % piece) as PackedScene).instantiate() as Node3D
-	model.scale = Vector3.ONE * scale_factor
-	root.add_child(model)
-	for node in model.find_children("*", "MeshInstance3D", true, false):
-		var mesh := node as MeshInstance3D
-		mesh.visibility_range_end = 80.0
-		for i in range(mesh.mesh.get_surface_count()):
-			var src := mesh.mesh.surface_get_material(i) as StandardMaterial3D
-			if src == null:
-				continue
-			var m := src.duplicate() as StandardMaterial3D
-			var n := src.resource_name.to_lower()
-			if n.begins_with("light") or n.begins_with("glass"):
-				m.emission_enabled = true
-				m.emission = Color(1.0, 0.78, 0.45)
-				m.emission_energy_multiplier = 4.0 if n.begins_with("light") else 2.2
-			elif n.begins_with("pole") or n.begins_with("green") or n.begins_with("grey") or n.begins_with("darkgrey"):
-				m.albedo_color = src.albedo_color.darkened(0.45)
-				m.roughness = 0.45
-				m.metallic = 0.6
-			mesh.set_surface_override_material(i, m)
-	return root
-
 ## Yanan araç ve varillerin yakından duyulan çıtırtısı.
 func _fire_sound(node: Node3D, volume_db: float) -> void:
 	var sfx := get_node_or_null("/root/Sfx")
@@ -439,6 +297,52 @@ func _burning_barrel(pos: Vector3) -> void:
 	_fire_lights.append(light)
 	_fire_sound(fire, -12.0)
 
+func _flame_emitter(width: float) -> Node3D:
+	return EFEKT.flame(width)
+
+func _smoke_emitter() -> CPUParticles3D:
+	var smoke := CPUParticles3D.new()
+	smoke.amount = 16
+	smoke.lifetime = 5.0
+	smoke.position = Vector3(0, 0.9, 0)
+	smoke.direction = Vector3.UP
+	smoke.spread = 9.0
+	smoke.initial_velocity_min = 1.3
+	smoke.initial_velocity_max = 2.0
+	smoke.gravity = Vector3(0.30, 0.12, 0.1)
+	smoke.angle_min = -180.0
+	smoke.angle_max = 180.0
+	smoke.angular_velocity_min = -14.0
+	smoke.angular_velocity_max = 14.0
+	smoke.anim_offset_max = 1.0
+	var grow := Curve.new()
+	grow.add_point(Vector2(0, 0.30))
+	grow.add_point(Vector2(1, 1.0))
+	smoke.scale_amount_curve = grow
+	smoke.scale_amount_min = 0.8
+	smoke.scale_amount_max = 1.25
+	var quad := QuadMesh.new()
+	quad.size = Vector2(3.6, 3.6)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	mat.particles_anim_h_frames = 4
+	mat.particles_anim_v_frames = 4
+	mat.particles_anim_loop = false
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.vertex_color_use_as_albedo = true
+	mat.albedo_texture = load("res://assets/gercek/efekt/duman.png")
+	quad.material = mat
+	smoke.mesh = quad
+	var ramp := Gradient.new()
+	ramp.set_color(0, Color(0.55, 0.26, 0.12, 0.0))
+	ramp.add_point(0.10, Color(0.34, 0.20, 0.13, 0.55))
+	ramp.add_point(0.35, Color(0.105, 0.098, 0.10, 0.50))
+	ramp.set_color(ramp.get_point_count() - 1, Color(0.07, 0.07, 0.08, 0.0))
+	smoke.color_ramp = ramp
+	smoke.visibility_range_end = 90.0
+	return smoke
+
 func _particle_quad(size: float, color: Color, additive: bool) -> QuadMesh:
 	var quad := QuadMesh.new()
 	quad.size = Vector2(size, size)
@@ -464,53 +368,11 @@ func _particle_quad(size: float, color: Color, additive: bool) -> QuadMesh:
 	quad.material = mat
 	return quad
 
-func _flame_emitter(width: float) -> CPUParticles3D:
-	var flames := CPUParticles3D.new()
-	flames.amount = 22
-	flames.lifetime = 0.8
-	flames.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-	flames.emission_box_extents = Vector3(width * 0.4, 0.05, width * 0.3)
-	flames.direction = Vector3.UP
-	flames.spread = 12.0
-	flames.initial_velocity_min = 1.0
-	flames.initial_velocity_max = 2.0
-	flames.gravity = Vector3(0, 1.2, 0)
-	flames.scale_amount_min = 0.7
-	flames.scale_amount_max = 1.3
-	flames.mesh = _particle_quad(0.55, Color(1.0, 0.55, 0.15), true)
-	var ramp := Gradient.new()
-	ramp.set_color(0, Color(1.0, 0.85, 0.4, 1.0))
-	ramp.add_point(0.4, Color(1.0, 0.4, 0.08, 0.9))
-	ramp.set_color(ramp.get_point_count() - 1, Color(0.4, 0.05, 0.0, 0.0))
-	flames.color_ramp = ramp
-	flames.visibility_range_end = 60.0
-	return flames
-
-func _smoke_emitter() -> CPUParticles3D:
-	var smoke := CPUParticles3D.new()
-	smoke.amount = 14
-	smoke.lifetime = 4.0
-	smoke.position = Vector3(0, 0.8, 0)
-	smoke.direction = Vector3.UP
-	smoke.spread = 15.0
-	smoke.initial_velocity_min = 1.0
-	smoke.initial_velocity_max = 1.6
-	smoke.gravity = Vector3(0.35, 0.25, 0.1)
-	smoke.scale_amount_min = 1.0
-	smoke.scale_amount_max = 2.4
-	smoke.mesh = _particle_quad(1.4, Color(0.09, 0.085, 0.08), false)
-	var ramp := Gradient.new()
-	ramp.set_color(0, Color(0.2, 0.18, 0.16, 0.55))
-	ramp.set_color(1, Color(0.1, 0.1, 0.1, 0.0))
-	smoke.color_ramp = ramp
-	smoke.visibility_range_end = 70.0
-	return smoke
-
 ## Cheap ember/spark plume for fires (CPU particles work on the Compatibility renderer).
 func _spark_emitter() -> CPUParticles3D:
 	var sparks := CPUParticles3D.new()
 	sparks.position = Vector3(0, 0.35, 0)
-	sparks.amount = 14
+	sparks.amount = 18
 	sparks.lifetime = 1.6
 	sparks.randomness = 0.6
 	sparks.direction = Vector3.UP
@@ -520,103 +382,13 @@ func _spark_emitter() -> CPUParticles3D:
 	sparks.gravity = Vector3(0.15, 0.35, 0)
 	sparks.scale_amount_min = 0.5
 	sparks.scale_amount_max = 1.0
-	sparks.mesh = _particle_quad(0.06, Color(1.0, 0.6, 0.2), true)
+	sparks.mesh = _particle_quad(0.035, Color(1.0, 0.6, 0.2), true)
 	var fade := Gradient.new()
 	fade.set_color(0, Color(1.0, 0.75, 0.3, 1.0))
 	fade.set_color(1, Color(1.0, 0.2, 0.05, 0.0))
 	sparks.color_ramp = fade
 	sparks.visibility_range_end = 40.0
 	return sparks
-
-func _trash_bag(pos: Vector3) -> void:
-	var bag := MeshInstance3D.new()
-	var sphere := SphereMesh.new()
-	sphere.radius = 0.32
-	sphere.height = 0.6
-	bag.mesh = sphere
-	bag.material_override = trash_black
-	bag.position = pos + Vector3(0, 0.26, 0)
-	bag.scale = Vector3(1.0, 0.85, randf_range(0.8, 1.15))
-	bag.rotation.y = randf() * TAU
-	_props().add_child(bag)
-
-func _bench(pos: Vector3, yaw: float) -> void:
-	var root := StaticBody3D.new()
-	root.position = pos
-	root.rotation.y = yaw
-	_props().add_child(root)
-	_add_box_mesh(root, Vector3(0, 0.45, 0), Vector3(1.8, 0.06, 0.5), wood, true)
-	_add_box_mesh(root, Vector3(0, 0.8, 0.24), Vector3(1.8, 0.4, 0.05), wood, false)
-	for x in [-0.8, 0.8]:
-		_add_box_mesh(root, Vector3(x, 0.22, 0), Vector3(0.06, 0.45, 0.45), metal, false)
-
-func _bus_stop(pos: Vector3) -> void:
-	var root := StaticBody3D.new()
-	root.position = pos
-	_props().add_child(root)
-	var shelter_glass := _mat(Color(0.6, 0.75, 0.8, 0.25), 0.05)
-	shelter_glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_add_box_mesh(root, Vector3(0, 2.4, 0.4), Vector3(3.6, 0.1, 1.6), metal, false)
-	_add_box_mesh(root, Vector3(0, 1.2, 1.15), Vector3(3.6, 2.3, 0.05), shelter_glass, true)
-	for x in [-1.75, 1.75]:
-		_add_box_mesh(root, Vector3(x, 1.2, 0.4), Vector3(0.08, 2.4, 1.5), metal, false)
-	_add_box_mesh(root, Vector3(1.4, 1.3, 1.1), Vector3(1.0, 1.8, 0.08), _glow(Color(0.85, 0.82, 0.7), 1.2), false)
-	_add_box_mesh(root, Vector3(-0.4, 0.45, 0.85), Vector3(2.2, 0.06, 0.4), metal, false)
-
-func _build_walls_and_fences() -> void:
-	for i in range(5):
-		_box(_props(), Vector3(-25.0 + float(i) * 2.0, 0.8, 15.0), Vector3(1.95, 1.6, 0.45), brick, true)
-	_fence(Vector3(22, 0, 4), 10.0)
-	_fence(Vector3(-22, 0, -5), 8.0)
-	_box(_props(), Vector3(4, 0.45, -2), Vector3(2.1, 0.9, 1.2), concrete, true)
-	_box(_props(), Vector3(-3, 0.35, 9), Vector3(1.5, 0.7, 1.0), concrete, true)
-
-func _fence(pos: Vector3, length: float) -> void:
-	var root := Node3D.new()
-	root.position = pos
-	_props().add_child(root)
-	var count := int(length / 2.0)
-	for i in range(count + 1):
-		_cylinder(root, Vector3(float(i) * 2.0, 1.1, 0), 0.04, 2.2, metal, true)
-	var mesh_mat := _mat(Color(0.5, 0.52, 0.55, 0.55), 0.5, 0.7)
-	mesh_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mesh_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_box(root, Vector3(length * 0.5, 1.1, 0), Vector3(length, 2.0, 0.02), mesh_mat, false)
-	_box(root, Vector3(length * 0.5, 0.12, 0), Vector3(length, 0.05, 0.05), metal, false)
-	_box(root, Vector3(length * 0.5, 2.15, 0), Vector3(length, 0.05, 0.05), metal, false)
-
-## Tahliye noktası: barikatlı polis kontrol noktası (merkezi boş, çevresi korunaklı).
-func _build_checkpoint() -> void:
-	var root := Node3D.new()
-	root.name = "PoliceCheckpoint"
-	root.position = EXTRACT_POS
-	_props().add_child(root)
-	for item in [[Vector3(-1.5, 0, -5.4), 0.0], [Vector3(1.5, 0, -5.4), 0.0], [Vector3(4.6, 0, -3.2), 60.0], [Vector3(-4.4, 0, 3.0), -50.0], [Vector3(1.4, 0, 4.9), 0.0]]:
-		_jersey_barrier(root, item[0], item[1])
-	# Polis aracı ve ambulans.
-	var car := _vehicle(root, "police", Vector3(-3.4, 0, -2.6), deg_to_rad(25.0), false)
-	_vehicle(root, "patrol", Vector3(-1.0, 0, 6.8), deg_to_rad(-80.0), false)
-	for item in [[Vector3(-0.15, 1.74, 0.4), Color(0.2, 0.35, 1.0)], [Vector3(-0.15, 1.74, -0.4), Color(1.0, 0.1, 0.1)]]:
-		var light := OmniLight3D.new()
-		light.position = item[0]
-		light.light_color = item[1]
-		light.omni_range = 11.0
-		light.light_energy = 3.0
-		car.add_child(light)
-		_police_lights.append(light)
-	# Projektör ve şerit.
-	_cylinder(root, Vector3(3.2, 1.4, 2.6), 0.05, 2.8, metal, true)
-	_box(root, Vector3(3.2, 2.85, 2.6), Vector3(0.6, 0.4, 0.3), lamp_glow, false)
-	var flood := SpotLight3D.new()
-	flood.position = Vector3(3.2, 2.9, 2.4)
-	flood.rotation_degrees = Vector3(-35, 140, 0)
-	flood.light_color = Color(0.95, 0.97, 1.0)
-	flood.light_energy = 4.0
-	flood.spot_range = 16.0
-	flood.spot_angle = 40.0
-	root.add_child(flood)
-	_box(root, Vector3(3.0, 0.9, -4.6), Vector3(4.0, 0.06, 0.02), tape_yellow, false)
-	_box(root, Vector3(-3.2, 0.9, 4.4), Vector3(3.4, 0.06, 0.02), tape_yellow, false)
 
 func _jersey_barrier(parent: Node3D, pos: Vector3, yaw: float) -> void:
 	var body := StaticBody3D.new()
@@ -638,10 +410,6 @@ func _box(parent: Node, pos: Vector3, size: Vector3, material: Material, collisi
 		shape_node.shape = shape
 		body.add_child(shape_node)
 	if _gizli:
-		return body
-	if _merging:
-		# Görüntüsü birleştirilir; dönüş sonradan verilirse (rubble, kol) ayrı ağ kalır.
-		_pending_boxes.append([body, size, material])
 		return body
 	var mesh_instance := MeshInstance3D.new()
 	var mesh := BoxMesh.new()
@@ -683,9 +451,6 @@ func _add_box_mesh(parent: Node, pos: Vector3, size: Vector3, material: Material
 		parent.add_child(shape_node)
 	if _gizli:
 		return
-	if _merging and (parent is StaticBody3D or parent == _props()) and (parent as Node3D).is_inside_tree():
-		_merge_box((parent as Node3D).global_transform * Transform3D(Basis(), pos), size, material)
-		return
 	var mesh_instance := MeshInstance3D.new()
 	var mesh := BoxMesh.new()
 	mesh.size = size
@@ -694,104 +459,6 @@ func _add_box_mesh(parent: Node, pos: Vector3, size: Vector3, material: Material
 	mesh_instance.position = pos
 	parent.add_child(mesh_instance)
 
-## Statik kutular malzeme ve 12 m'lik hücre başına tek ağda birleşir: telefonda çizim çağrısı
-## sayısı düşer, her hücre yalnızca yakınındaki ışıklarla çizilir.
-var _merging := false
-var _pending_boxes: Array = []
-var _merge := {}
-
-func _merge_box(xform: Transform3D, size: Vector3, material: Material) -> void:
-	var cell := Vector2i(floori(xform.origin.x / 12.0), floori(xform.origin.z / 12.0))
-	var key := "%d|%d|%d" % [material.get_instance_id(), cell.x, cell.y]
-	if not _merge.has(key):
-		_merge[key] = [material, PackedVector3Array(), PackedVector3Array(), PackedVector2Array(), PackedInt32Array()]
-	var entry: Array = _merge[key]
-	var box := BoxMesh.new()
-	box.size = size
-	var arrays := box.get_mesh_arrays()
-	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
-	var uvs: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
-	var idx: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
-	var base: int = (entry[1] as PackedVector3Array).size()
-	var out_v: PackedVector3Array = entry[1]
-	var out_n: PackedVector3Array = entry[2]
-	var out_uv: PackedVector2Array = entry[3]
-	var out_i: PackedInt32Array = entry[4]
-	for i in range(verts.size()):
-		out_v.append(xform * verts[i])
-		out_n.append((xform.basis * normals[i]).normalized())
-		out_uv.append(uvs[i])
-	for i in idx:
-		out_i.append(base + i)
-	entry[1] = out_v
-	entry[2] = out_n
-	entry[3] = out_uv
-	entry[4] = out_i
-
-func _flush_merge() -> void:
-	for item in _pending_boxes:
-		var body: StaticBody3D = item[0]
-		if is_instance_valid(body) and body.is_inside_tree():
-			_merge_box(body.global_transform, item[1], item[2])
-	_pending_boxes.clear()
-	for key in _merge:
-		var entry: Array = _merge[key]
-		var arrays := []
-		arrays.resize(Mesh.ARRAY_MAX)
-		arrays[Mesh.ARRAY_VERTEX] = entry[1]
-		arrays[Mesh.ARRAY_NORMAL] = entry[2]
-		arrays[Mesh.ARRAY_TEX_UV] = entry[3]
-		arrays[Mesh.ARRAY_INDEX] = entry[4]
-		var mesh := ArrayMesh.new()
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-		var mi := MeshInstance3D.new()
-		mi.mesh = mesh
-		mi.material_override = entry[0]
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mi.name = "Merged_%d" % _props().get_child_count()
-		_props().add_child(mi)
-	_merge.clear()
-	_merging = false
-
-func _abandoned_house(pos: Vector3) -> void:
-	var root := StaticBody3D.new()
-	root.position = pos
-	_props().add_child(root)
-	# Zemin döşemesi ince: eskiden 24 cm'lik basamak oyuncuyu kapıda durduruyor, içerideki sandığa ulaşılamıyordu.
-	_add_box_mesh(root, Vector3(0, 0.03, 0), Vector3(11.0, 0.06, 8.0), concrete, true)
-	_add_box_mesh(root, Vector3(0, 1.65, -3.85), Vector3(11.0, 3.3, 0.3), brick, true)
-	_add_box_mesh(root, Vector3(-5.35, 1.65, 0), Vector3(0.3, 3.3, 7.7), brick, true)
-	_add_box_mesh(root, Vector3(5.35, 1.65, 0), Vector3(0.3, 3.3, 7.7), brick, true)
-	_add_box_mesh(root, Vector3(-3.75, 1.65, 3.85), Vector3(3.2, 3.3, 0.3), brick, true)
-	_add_box_mesh(root, Vector3(3.75, 1.65, 3.85), Vector3(3.2, 3.3, 0.3), brick, true)
-	_add_box_mesh(root, Vector3(0, 3.05, 3.85), Vector3(4.3, 0.5, 0.3), brick, true)
-	_add_box_mesh(root, Vector3(0, 1.25, -1.0), Vector3(0.25, 2.5, 4.8), concrete, true)
-	_add_box_mesh(root, Vector3(0, 3.35, 0), Vector3(11.4, 0.28, 8.4), concrete, true)
-	# Ev içi: kanepe, masa, dolap, barikatlı pencere.
-	_add_box_mesh(root, Vector3(-2.7, 0.37, -1.7), Vector3(2.8, 0.85, 1.0), car_colors[1], false)
-	_add_box_mesh(root, Vector3(-2.7, 0.87, -2.0), Vector3(2.8, 0.28, 0.35), car_colors[1], false)
-	_add_box_mesh(root, Vector3(1.8, 0.44, -1.0), Vector3(1.5, 0.08, 0.9), wood, false)
-	for leg_x in [-0.62, 0.62]:
-		for leg_z in [-0.32, 0.32]:
-			_add_box_mesh(root, Vector3(1.8 + leg_x, 0.22, -1.0 + leg_z), Vector3(0.07, 0.42, 0.07), wood, false)
-	_add_box_mesh(root, Vector3(4.35, 1.02, -2.1), Vector3(0.85, 1.9, 0.65), wood, false)
-	for board_i in range(3):
-		var board := MeshInstance3D.new()
-		var board_mesh := BoxMesh.new()
-		board_mesh.size = Vector3(1.8, 0.12, 0.10)
-		board.mesh = board_mesh
-		board.material_override = wood
-		board.position = Vector3(-3.5 + board_i * 0.12, 2.0 + board_i * 0.42, 4.02)
-		board.rotation.z = -0.18 if board_i % 2 == 0 else 0.18
-		root.add_child(board)
-	var interior_light := OmniLight3D.new()
-	interior_light.position = Vector3(0.0, 2.7, 0.0)
-	interior_light.light_color = Color(1.0, 0.58, 0.32)
-	interior_light.light_energy = 0.8
-	interior_light.omni_range = 6.5
-	interior_light.shadow_enabled = false
-	root.add_child(interior_light)
 
 func _build_loot_containers() -> void:
 	_spawn_loot(Vector3(15.0, 0.0, -6.8), "Cephanelik sandığı")
@@ -946,20 +613,6 @@ func set_alarm(on: bool) -> void:
 	_alarm = on
 ## Siper alınabilecek engellerin merkezleri (düşman nişancılar şarjör doldururken kullanır).
 var cover_points: Array[Vector3] = []
-var _seam_mat: StandardMaterial3D
-var _razor: Array[Transform3D] = []
-var _bags: Array[Transform3D] = []
-## Aynı ağ+malzemeyle tekrar eden küçük parçalar tek çizim çağrısında toplanır: anahtar -> [ağ, malzeme, dönüşümler].
-var _batches := {}
-
-func _batch(key: String, size: Vector3, material: Material, xform: Transform3D) -> void:
-	if _gizli:
-		return
-	if not _batches.has(key):
-		var mesh := BoxMesh.new()
-		mesh.size = size
-		_batches[key] = [mesh, material, [] as Array[Transform3D]]
-	(_batches[key][2] as Array[Transform3D]).append(xform)
 
 func entry_points(faction: String) -> Array:
 	if is_harbor:
@@ -1027,7 +680,6 @@ func _build_karakol() -> void:
 	_burning_barrel(Vector3(14.0, 0, 18.0))
 	_burning_barrel(Vector3(-15.5, 0, -8.5))
 	_flag_pole(Vector3(-5.5, 0, -14.0))
-	_merging = false
 
 func _wall_run(a: Vector3, b: Vector3, mat: Material) -> void:
 	var dir := b - a
@@ -1097,8 +749,6 @@ func _tower(pos: Vector3, searchlight: bool, phase: float) -> void:
 	_add_box_mesh(root, Vector3(-1.6, 6.7, 0), Vector3(0.12, 1.1, 3.3), metal, false)
 	_add_box_mesh(root, Vector3(0, 7.7, 0), Vector3(3.0, 0.9, 3.0), _lit(_glow(Color(1.0, 0.8, 0.5), 0.9)), false)
 	_add_box_mesh(root, Vector3(0, 8.3, 0), Vector3(3.8, 0.25, 3.8), metal, false)
-	for i in range(9):
-		_batch("rung", Vector3(0.5, 0.06, 0.06), metal, Transform3D(Basis(), pos + Vector3(1.45, 0.4 + i * 0.65, 1.45)))
 	if not searchlight:
 		return
 	var pivot := Node3D.new()
@@ -1121,13 +771,7 @@ func _tower(pos: Vector3, searchlight: bool, phase: float) -> void:
 	cm.cap_bottom = false
 	cm.radial_segments = 16
 	cone.mesh = cm
-	var beam := StandardMaterial3D.new()
-	beam.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	beam.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	beam.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	beam.cull_mode = BaseMaterial3D.CULL_DISABLED
-	beam.albedo_color = Color(0.55, 0.65, 0.85, 0.06)
-	beam.disable_receive_shadows = true
+	var beam := GERCEK.beam_material() as ShaderMaterial
 	cone.material_override = beam
 	cone.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var cone_pivot := Node3D.new()
@@ -1178,11 +822,6 @@ func _sandbag_nest(center: Vector3, yaw_deg: float) -> void:
 		var local := Vector3(sin(a) * 2.2, 0, cos(a) * 2.2)
 		var world := center + local.rotated(Vector3.UP, yaw)
 		var face := yaw + a
-		for row in range(3):
-			var jitter := 0.08 * float((i + row) % 3 - 1)
-			var t := Transform3D(Basis(Vector3.UP, face + jitter), world + Vector3(0, 0.17 + row * 0.3, 0))
-			if not _gizli:
-				_bags.append(t)
 		var col := StaticBody3D.new()
 		col.position = world + Vector3(0, 0.45, 0)
 		col.rotation.y = face
@@ -1202,12 +841,6 @@ func _container(pos: Vector3, yaw_deg: float, color: Color) -> void:
 	_props().add_child(root)
 	var paint := _mat(color, 0.55, 0.45)
 	_add_box_mesh(root, Vector3(0, 1.3, 0), Vector3(6.0, 2.6, 2.44), paint, true)
-	var rib := _mat(color.darkened(0.35), 0.6, 0.45)
-	var key := "rib_%s" % color.to_html()
-	for i in range(12):
-		for side in [1.23, -1.23]:
-			var local := Transform3D(Basis(), Vector3(-2.75 + i * 0.5, 1.3, side))
-			_batch(key, Vector3(0.08, 2.4, 0.03), rib, root.transform * local)
 
 func _head_lights(vehicle: Node3D) -> void:
 	var head := SpotLight3D.new()
@@ -1263,37 +896,6 @@ void fragment() {
 	mi.position = pos + Vector3(1.22, 8.1, 0)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_props().add_child(mi)
-
-func _finish_multimeshes() -> void:
-	for key in _batches:
-		var entry: Array = _batches[key]
-		_multimesh(entry[0], entry[1], entry[2])
-	var torus := TorusMesh.new()
-	torus.inner_radius = 0.2
-	torus.outer_radius = 0.26
-	torus.rings = 10
-	torus.ring_segments = 4
-	_multimesh(torus, _mat(Color(0.55, 0.57, 0.6), 0.35, 0.8), _razor)
-	var bag := BoxMesh.new()
-	bag.size = Vector3(0.78, 0.3, 0.44)
-	var cloth := _mat(Color(0.47, 0.42, 0.3), 0.95)
-	_texture_material(cloth, 1.2, 0.4)
-	_multimesh(bag, cloth, _bags)
-
-func _multimesh(mesh: Mesh, material: Material, transforms: Array[Transform3D]) -> void:
-	if transforms.is_empty():
-		return
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = mesh
-	mm.instance_count = transforms.size()
-	for i in range(transforms.size()):
-		mm.set_instance_transform(i, transforms[i])
-	var node := MultiMeshInstance3D.new()
-	node.multimesh = mm
-	node.material_override = material
-	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_props().add_child(node)
 
 ## Oyuncu tarafına göre doğar: SAVUNMA avluda kapıya bakarak, TAARRUZ dışarıda yolda karakola bakarak.
 func _place_player() -> void:

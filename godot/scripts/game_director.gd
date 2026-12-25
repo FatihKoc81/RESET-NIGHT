@@ -13,6 +13,7 @@ const SAVE_PATH:= "user://save_game.dat"
 const RECORD_PATH:= "user://records.cfg"
 const MENU_SCENE:= "res://scenes/ui/MainMenu3D.tscn"
 
+const EFEKT := preload("res://scripts/efekt.gd")
 const Harbor := preload("res://scripts/harbor.gd")
 const Years := preload("res://scripts/purge_years.gd")
 ## Oynanan yılın bütün kuralları (purge_years.gd). Bölüm = bir yılın 20 Temmuz gecesi.
@@ -228,11 +229,12 @@ func _warm_up_shaders() -> void:
 	tracer.mesh = ENEMY_SCRIPT._tracer_mesh
 	holder.add_child(tracer)
 	tracer.position = Vector3(0.0, 1.0, 0.5)
-	var drop:= MeshInstance3D.new()
-	drop.mesh = ENEMY_SCRIPT._blood_mesh
-	holder.add_child(drop)
-	drop.position = Vector3(0.3, 1.0, 0.5)
-
+	# Efekt gölgelendiricileri ilk atışta takılmasın diye ilk karelerde bir kez çizilir.
+	EFEKT.muzzle(holder, holder.global_position + Vector3(0, 1, 0), Vector3.UP, 0.4, false)
+	EFEKT.blood(holder, holder.global_position + Vector3(0.3, 1, 0))
+	EFEKT.impact(holder, holder.global_position + Vector3(-0.3, 1, 0), Vector3.UP)
+	var flame := EFEKT.flame(0.6)
+	holder.add_child(flame)
 
 	var glyphs:= CanvasLayer.new()
 	holder.add_child(glyphs)

@@ -1,6 +1,27 @@
-Arabalar (araclar/): "Generic passenger car pack" by Comrade1280, CC BY 4.0
-https://sketchfab.com/3d-models/generic-passenger-car-pack-20f9af9b8a404d5cb022ac6fe87f21f5
-https://creativecommons.org/licenses/by/4.0/
-Değişiklikler: yeniden boyandı (polis, devriye, taksi, kir, yanık), tepe lambası, plaka ve yazılar eklendi,
-dokular tek dosyada toplandı. Plakalar ve yazılar kurgudur.
-Yanık arabaların pas dokusu: Poly Haven "rusty_metal_04", CC0.
+HARİTA, ARAÇ, EŞYA VE EFEKTLER - KAYNAK VE LİSANS
+================================================
+CC BY 4.0: https://creativecommons.org/licenses/by/4.0/   CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/
+
+ARAÇLAR (araclar/)
+  "Generic passenger car pack" - Comrade1280, CC BY 4.0
+  https://sketchfab.com/3d-models/generic-passenger-car-pack-20f9af9b8a404d5cb022ac6fe87f21f5
+  Değişiklikler: yeniden boyandı (polis, devriye, taksi, kir, yanık), tepe lambası, plaka ve yazılar
+  eklendi, dokular tek dosyada toplandı. Plakalar ve yazılar kurgudur.
+
+ÇEVRE BİNALARI (harita/*.glb içinde c_... malzemeleri)
+  "Downtown Buildings Set - Low Poly model" - Daniel Zhabotinsky, CC BY 4.0
+  "Industrial Buildings Set - Low poly models" - Daniel Zhabotinsky, CC BY 4.0
+  https://sketchfab.com/DanielZhabotinsky
+  Değişiklikler: görünmeyen yüzler çıkarıldı, gece pencereleri ve kabartma eklendi, ışık haritası pişirildi.
+
+KAPLAMALAR VE KÜÇÜK EŞYALAR
+  Poly Haven (https://polyhaven.com), CC0 1.0:
+    Barrel_01, Barrel_02, Television_01, asphalt_02, barrel_stove, brick_pavement_02, brick_wall_001, brown_planks_03, cardboard_box_01, concrete_floor_worn_02, concrete_road_barrier, concrete_road_barrier_02, concrete_wall_006, container_side, corrugated_iron_02, covered_car, dirty_concrete, exterior_aircon_unit, fire_hydrant, green_metal_rust, lifebuoy, metal_grate_rusty, metal_jerrycan_green, metal_trash_can, ocean_buoy, old_military_crate, old_tyre, painted_metal_shutter, painted_plaster_wall, portable_generator, power_box_01, propane_tank, rusty_metal_04, rusty_painted_metal, security_camera_01, tarred_gravel, trashbag, utility_box_01, utility_box_02, wooden_crate_02, wooden_military_crate
+  ambientCG (https://ambientcg.com), CC0 1.0:
+    Asphalt031, Fabric026
+  Renkleri ve boyutları değiştirildi, eşyalar sadeleştirildi.
+
+KENDİ ÜRETİMİMİZ
+  Karakol, liman, vinç, feribot, kule, duvar, konteyner, taret, jeneratör ve barikat şekilleri; tabelalar,
+  pencereler, dikenli tel ve afişler; gece ve şafak göğü; alev, duman, namlu ve kan görüntüleri; ışık haritaları.
+  Üreten araçlar: tools/harita

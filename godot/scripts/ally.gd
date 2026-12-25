@@ -4,6 +4,7 @@ extends CharacterBody3D
 ## kısa seriler hâlinde ateş eder. Düşman nişancılar yakındaki müttefike de ateş eder; canı biten
 ## müttefik ölmez, yaralanıp yere çöker ve 15 sn sonra yarım canla yeniden kalkar.
 
+const EFEKT := preload("res://scripts/efekt.gd")
 const HUMAN_RAIDER := preload("res://scenes/enemies/HumanRaider.tscn")
 ## Oyuncunun yanlarında (kamerayı kapatmasınlar diye arkasında değil).
 const SLOTS := [Vector3(2.8, 0, 0.6), Vector3(-2.8, 0, 0.6), Vector3(4.8, 0, 1.6), Vector3(-4.8, 0, 1.6)]
@@ -173,6 +174,7 @@ func _fire() -> void:
 		sfx.play_at("pistol", muzzle, -9.0, 40.0)
 
 func _tracer(from: Vector3, to: Vector3) -> void:
+	EFEKT.muzzle(get_tree().current_scene, from, (to - from).normalized(), 0.8, false)
 	var line := MeshInstance3D.new()
 	line.mesh = _tracer_mesh
 	line.material_override = _tracer_mat

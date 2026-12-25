@@ -268,9 +268,31 @@ func lamps(parent: Node3D, limit := 26) -> Array[Light3D]:
 		light.light_energy = float(r.e)
 		light.position = Vector3(r.p[0], r.p[1], r.p[2])
 		light.set_meta("pismis", true)
+		light.light_cull_mask = 0xFFFFF & ~(1 << (LAYER - 1))
 		parent.add_child(light)
 		if r.d != null:
 			var d := Vector3(r.d[0], r.d[1], r.d[2])
 			light.basis = Basis.looking_at(d, Vector3.UP if absf(d.y) < 0.99 else Vector3.RIGHT)
 		out.append(light)
 	return out
+
+## Arama ışığının havadaki hüzmesi: kenarları ve ucu yumuşakça söner.
+static var _beam_shader: Shader
+static func beam_material() -> ShaderMaterial:
+	if _beam_shader == null:
+		_beam_shader = Shader.new()
+		_beam_shader.code = """
+shader_type spatial;
+render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
+uniform vec3 renk = vec3(0.55, 0.65, 0.85);
+uniform float guc = 0.085;
+void fragment() {
+	float kenar = pow(abs(dot(normalize(NORMAL), VIEW)), 1.8);
+	float boy = clamp(UV.y * 2.0, 0.0, 1.0);
+	ALBEDO = renk * guc * kenar * pow(1.0 - boy, 1.6);
+	ALPHA = 1.0;
+}
+"""
+	var mat := ShaderMaterial.new()
+	mat.shader = _beam_shader
+	return mat

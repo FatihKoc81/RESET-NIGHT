@@ -117,38 +117,12 @@ func _ignite() -> void:
     _spawn_flames()
 
 func _spawn_flames() -> void:
-    var flames := CPUParticles3D.new()
-    flames.amount = 40
-    flames.lifetime = 0.9
-    flames.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
-    flames.emission_sphere_radius = 1.6
-    flames.direction = Vector3.UP
-    flames.spread = 12.0
-    flames.initial_velocity_min = 1.2
-    flames.initial_velocity_max = 2.6
-    flames.gravity = Vector3.ZERO
-    var piece := QuadMesh.new()
-    piece.size = Vector2(0.7, 0.9)
-    var fire_material := StandardMaterial3D.new()
-    fire_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-    fire_material.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-    fire_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-    fire_material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-    fire_material.vertex_color_use_as_albedo = true
-    var glow := GradientTexture2D.new()
-    var g := Gradient.new()
-    g.set_color(0, Color(1, 1, 1, 1))
-    g.set_color(1, Color(1, 1, 1, 0))
-    glow.gradient = g
-    glow.fill = GradientTexture2D.FILL_RADIAL
-    glow.fill_from = Vector2(0.5, 0.5)
-    glow.fill_to = Vector2(1.0, 0.5)
-    fire_material.albedo_texture = glow
-    piece.material = fire_material
-    flames.mesh = piece
-    var ramp := Gradient.new()
-    ramp.set_color(0, Color(1.0, 0.85, 0.4, 1.0))
-    ramp.set_color(1, Color(0.6, 0.08, 0.0, 0.0))
-    flames.color_ramp = ramp
-    add_child(flames)
-    flames.emitting = true
+    var fx := preload("res://scripts/efekt.gd")
+    var spots := [Vector3(0, 0, 0), Vector3(0.9, 0, 0.35), Vector3(-0.8, 0, 0.55), Vector3(0.15, 0, -0.95), Vector3(-0.65, 0, -0.6), Vector3(0.75, 0, -0.55)]
+    for i in range(spots.size()):
+        var flame := fx.flame(0.95 if i > 0 else 1.15)
+        flame.position = spots[i]
+        flame.scale = Vector3.ONE * 0.05
+        add_child(flame)
+        create_tween().tween_property(flame, "scale", Vector3.ONE * randf_range(0.8, 1.15), 0.25 + 0.05 * i)
+

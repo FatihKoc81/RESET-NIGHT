@@ -1,5 +1,6 @@
 extends CharacterBody3D
 
+const EFEKT := preload("res://scripts/efekt.gd")
 const PerformanceTuning:= preload("res://scripts/performance_tuning.gd")
 const BOTTLE:= preload("res://scenes/weapons/Molotov.tscn")
 
@@ -401,7 +402,6 @@ func _check_stuck(delta: float, distance: float, player_dead: bool) -> void:
 
 
 static var _tracer_mesh: BoxMesh
-static var _blood_mesh: SphereMesh
 static var _crowd_frame:= -1
 static var _crowd: Array[Node] = []
 
@@ -414,14 +414,6 @@ static func _ensure_fx() -> void:
 	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	glow.albedo_color = Color(1.0, 0.85, 0.45)
 	_tracer_mesh.material = glow
-	_blood_mesh = SphereMesh.new()
-	_blood_mesh.radius = 0.035
-	_blood_mesh.height = 0.07
-	_blood_mesh.radial_segments = 6
-	_blood_mesh.rings = 3
-	var blood:= StandardMaterial3D.new()
-	blood.albedo_color = Color(0.42, 0.02, 0.03)
-	_blood_mesh.material = blood
 
 
 func _neighbours() -> Array[Node]:
@@ -822,15 +814,7 @@ func _tracer(from: Vector3, to: Vector3) -> void:
 	line.look_at_from_position((from + to) * 0.5, to, Vector3.UP)
 	line.scale = Vector3(1.0, 1.0, length)
 	get_tree().create_timer(0.07).timeout.connect(line.queue_free)
-	if PerformanceTuning.is_mobile():
-		return
-	var flash:= OmniLight3D.new()
-	flash.light_color = Color(1.0, 0.7, 0.35)
-	flash.light_energy = 4.0
-	flash.omni_range = 6.0
-	scene.add_child(flash)
-	flash.global_position = from
-	get_tree().create_timer(0.06).timeout.connect(flash.queue_free)
+	EFEKT.muzzle(scene, from, (to - from).normalized(), 0.85, not PerformanceTuning.is_mobile())
 
 func _steer_around_obstacles(direction: Vector3) -> Vector3:
 
@@ -953,22 +937,7 @@ func _hit_fx() -> void:
 	var scene:= get_tree().current_scene
 	if scene == null:
 		return
-	var splash:= CPUParticles3D.new()
-	splash.one_shot = true
-	splash.amount = 16
-	splash.lifetime = 0.55
-	splash.explosiveness = 1.0
-	splash.direction = Vector3.UP
-	splash.spread = 70.0
-	splash.initial_velocity_min = 2.0
-	splash.initial_velocity_max = 4.5
-	splash.gravity = Vector3(0, -12, 0)
-	_ensure_fx()
-	splash.mesh = _blood_mesh
-	scene.add_child(splash)
-	splash.global_position = global_position + Vector3(0, 1.3, 0)
-	splash.emitting = true
-	get_tree().create_timer(1.0).timeout.connect(splash.queue_free)
+	EFEKT.blood(scene, global_position + Vector3(0, 1.3, 0))
 
 func _die(personal: bool) -> void:
 	if dead:
