@@ -25,9 +25,9 @@ jobs:
           sudo apt-get update -qq; sudo apt-get install -y -qq xvfb libgl1-mesa-dri libegl1 libxcursor1 libxinerama1 libxrandr2 libxi6 > /dev/null
           cp yeni/godot/scripts/validate_speed.gd eski/godot/scripts/; mkdir -p out
           for t in yeni eski; do timeout 600 gd/godot --headless --path $t/godot --import > /dev/null 2>&1 || true; done
-          olc() { mkdir -p prof/$1; XDG_DATA_HOME=$PWD/prof/$1 timeout 420 xvfb-run -a -s "-screen 0 1700x900x24" gd/godot --path $1/godot --audio-driver Dummy --rendering-driver opengl3 --resolution 1152x518 --windowed --script res://scripts/validate_speed.gd -- $1 $2 2>&1 | grep -E "^HIZ|ERROR" | tee -a out/hiz.txt; }
+          olc() { local d=${1%%-*}; mkdir -p prof/$d; XDG_DATA_HOME=$PWD/prof/$d timeout 420 xvfb-run -a -s "-screen 0 1700x900x24" gd/godot --path $d/godot --audio-driver Dummy --rendering-driver opengl3 --resolution 1152x518 --windowed --script res://scripts/validate_speed.gd -- $1 $2 2>&1 | grep -E "^HIZ|ERROR" | tee -a out/hiz.txt; }
           lscpu | grep "Model name" | tee out/hiz.txt
-          for b in 1 2; do for t in 1 2; do olc eski $b; olc yeni $b; done; done
+          for b in 1 2; do for t in eski yeni yeni-acik yeni-acik-duz; do olc $t $b; done; done
       - if: always()
         run: |
           cd out && echo "$GITHUB_SHA" > SURUM && git init -q && git checkout -q -b c && git add -A

@@ -11,7 +11,8 @@ uniform sampler2D kare : source_color, filter_linear_mipmap;
 uniform float evre = 0.0;
 uniform float hiz = 24.0;
 uniform float guc = 2.6;
-varying float faz;
+// kare numarası üçgen boyunca sabit: ara değerleme yuvarlamayı bozup alevi beneklendirir
+varying flat float faz;
 void vertex() {
 	vec3 at = MODEL_MATRIX[3].xyz;
 	vec3 bak = INV_VIEW_MATRIX[3].xyz - at;

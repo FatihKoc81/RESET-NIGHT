@@ -204,8 +204,8 @@ func _portraits() -> void:
 		root.add_child(view)
 		var env := WorldEnvironment.new()
 		var e := Environment.new()
-		e.background_mode = Environment.BG_COLOR
-		e.background_color = Color(0.012, 0.013, 0.018)
+		view.transparent_bg = true
+		e.background_mode = Environment.BG_CLEAR_COLOR
 		e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 		e.ambient_light_color = Color(0.3, 0.34, 0.45)
 		e.ambient_light_energy = 0.6

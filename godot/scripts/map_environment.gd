@@ -335,10 +335,10 @@ func _smoke_emitter() -> CPUParticles3D:
 	quad.material = mat
 	smoke.mesh = quad
 	var ramp := Gradient.new()
-	ramp.set_color(0, Color(0.55, 0.26, 0.12, 0.0))
-	ramp.add_point(0.10, Color(0.34, 0.20, 0.13, 0.55))
-	ramp.add_point(0.35, Color(0.105, 0.098, 0.10, 0.50))
-	ramp.set_color(ramp.get_point_count() - 1, Color(0.07, 0.07, 0.08, 0.0))
+	ramp.set_color(0, Color(0.9, 0.45, 0.2, 0.0))
+	ramp.add_point(0.10, Color(0.60, 0.37, 0.25, 0.30))
+	ramp.add_point(0.35, Color(0.28, 0.26, 0.26, 0.26))
+	ramp.set_color(ramp.get_point_count() - 1, Color(0.20, 0.20, 0.22, 0.0))
 	smoke.color_ramp = ramp
 	smoke.visibility_range_end = 90.0
 	return smoke

@@ -32,6 +32,8 @@ func _night(tag: String, chapter: int) -> void:
 	var spawner := current_scene.get_node("EnemySpawner")
 	spawner.timer = 99999.0
 	seed(7)
+	if tag.contains("acik"):
+		_unpack(tag)
 	var base := Vector3(0, .05, 10.5) if not d.harbor else Vector3(0, .05, -15.5)
 	var kinds := ["walker", "runner", "gunner", "walker", "runner", "gunner", "walker", "runner"]
 	for i in range(kinds.size()):
@@ -62,3 +64,26 @@ func _night(tag: String, chapter: int) -> void:
 			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME),
 			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED) / 1048576.0,
 			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED) / 1048576.0])
+
+## Ekran kartsız bilgisayar ASTC/BPTC dokuyu yazılımla çözer, telefon çözmez: sıkıştırmanın payını ayırmak için
+## harita dokularını açık hale getirir. "duz": gölgelendirici yalnız kaplama çizer.
+func _unpack(tag: String) -> void:
+	var map := get_first_node_in_group("karakol_map")
+	if map == null or map.get("gercek") == null:
+		return
+	var cache := {}
+	for mat in map.gercek.materials:
+		for key in ["alb", "nor", "orm", "lm_a", "lm_b", "yon", "pano", "gurultu"]:
+			var tex := mat.get_shader_parameter(key) as Texture2D
+			if tex == null:
+				continue
+			if not cache.has(tex):
+				var img := tex.get_image()
+				if img.is_compressed():
+					img.decompress()
+				cache[tex] = ImageTexture.create_from_image(img)
+			mat.set_shader_parameter(key, cache[tex])
+		if tag.contains("duz"):
+			var sh := Shader.new()
+			sh.code = "shader_type spatial; render_mode unshaded; uniform sampler2D alb : filter_linear_mipmap, repeat_enable; void fragment(){ ALBEDO = texture(alb, UV).rgb * 0.3; }"
+			mat.shader = sh

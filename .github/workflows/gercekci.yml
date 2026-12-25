@@ -203,16 +203,17 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     strategy:
-      matrix: { p: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10] }
+      max-parallel: 20
+      matrix: { p: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21] }
     steps:
       - uses: actions/download-artifact@v4
         with: { name: proje }
       - run: |
           tar -xf proje.tar; mkdir -p kare prof; cp tools/intro3d/intro_cine.gd godot/_tmp_cine.gd
           sudo apt-get update -qq; sudo apt-get install -y -qq xvfb ffmpeg libgl1-mesa-dri libegl1 libxcursor1 libxinerama1 libxrandr2 libxi6 > /dev/null
-          XDG_DATA_HOME=$PWD/prof RN_CINE=1 timeout 2000 xvfb-run -a -s "-screen 0 1700x900x24" gd/godot --path godot --audio-driver Dummy --rendering-driver opengl3 --resolution 1280x576 --windowed --write-movie $PWD/kare/f.png --fixed-fps 30 --script res://_tmp_cine.gd -- $(( ${{ matrix.p }} * 2 )) 60 > kare.log 2>&1 || true
+          XDG_DATA_HOME=$PWD/prof RN_CINE=1 timeout 2000 xvfb-run -a -s "-screen 0 2500x1200x24" gd/godot --path godot --audio-driver Dummy --rendering-driver opengl3 --resolution 2400x1080 --windowed --write-movie $PWD/kare/f.png --fixed-fps 30 --script res://_tmp_cine.gd -- ${{ matrix.p }} 30 > kare.log 2>&1 || true
           tail -5 kare.log; ls kare | wc -l; rm -f kare/*.wav
-          mkdir k2; i=0; for f in $(ls kare/*.png | sort | tail -60); do cp $f k2/$(printf %05d $(( ${{ matrix.p }} * 60 + i ))).png; i=$((i+1)); done
+          mkdir k2; i=0; for f in $(ls kare/*.png | sort | tail -30); do ffmpeg -v error -y -i $f -vf scale=1280:576:flags=lanczos k2/$(printf %05d $(( ${{ matrix.p }} * 30 + i ))).png; i=$((i+1)); done
       - uses: actions/upload-artifact@v4
         with: { name: 'kare-${{ matrix.p }}', path: k2, retention-days: 1 }
   sinema2:
@@ -254,16 +255,16 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
-      matrix: { p: [0, 1, 2, 3] }
+      matrix: { p: [3, 5, 7, 8] }
     steps:
       - uses: actions/download-artifact@v4
         with: { name: proje }
       - run: |
           tar -xf proje.tar; mkdir -p out kare prof; cp tools/intro3d/intro_cine.gd godot/_tmp_cine.gd
           sudo apt-get update -qq; sudo apt-get install -y -qq xvfb libgl1-mesa-dri libegl1 libxcursor1 libxinerama1 libxrandr2 libxi6 imagemagick > /dev/null
-          for s in $(seq ${{ matrix.p }} 4 21); do
-            rm -f kare/*; XDG_DATA_HOME=$PWD/prof timeout 120 xvfb-run -a -s "-screen 0 1700x900x24" gd/godot --path godot --audio-driver Dummy --rendering-driver opengl3 --resolution 960x432 --windowed --write-movie $PWD/kare/f.png --fixed-fps 30 --script res://_tmp_cine.gd -- $s.5 2 > k.log 2>&1 || true
-            f=$(ls kare/*.png | sort | tail -1); convert $f -quality 88 out/cine-$(printf %02d $s).jpg
+          for s in $(seq ${{ matrix.p }} 6 21); do
+            rm -f kare/*; XDG_DATA_HOME=$PWD/prof timeout 120 xvfb-run -a -s "-screen 0 2500x1200x24" gd/godot --path godot --audio-driver Dummy --rendering-driver opengl3 --resolution 2400x1080 --windowed --write-movie $PWD/kare/f.png --fixed-fps 30 --script res://_tmp_cine.gd -- $s.5 2 > k.log 2>&1 || true
+            f=$(ls kare/*.png | sort | tail -1); convert $f -resize 1200x -quality 88 out/cine-$(printf %02d $s).jpg
           done; tail -5 k.log; grep -h "SCRIPT ERROR" -A2 k.log | head
       - uses: actions/upload-artifact@v4
         with: { name: 'out-onizle-${{ matrix.p }}', path: out, retention-days: 1 }

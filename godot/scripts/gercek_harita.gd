@@ -15,7 +15,7 @@ const TON := {"kum": 2.1, "avlu": 0.72, "beton_zemin": 0.62, "celik": 2.2, "siya
 const HEAD := """
 shader_type spatial;
 render_mode ambient_light_disabled, %s;
-uniform sampler2D alb : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D alb : source_color, %s, repeat_enable;
 uniform sampler2D nor : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform sampler2D orm : hint_default_white, filter_linear_mipmap, repeat_enable;
 uniform sampler2D lm_a : filter_linear, repeat_disable;
@@ -225,7 +225,9 @@ func _material(key: String, wet: float, rain: bool) -> ShaderMaterial:
 	if not _shaders.has(flags):
 		var sh := Shader.new()
 		var mode := "cull_disabled, blend_mix, depth_draw_never, shadows_disabled" if see_through else "cull_back"
-		sh.code = (HEAD % mode) + flags + BODY.replace("//TANI", debug_code) + LIGHT
+		# eğik görülen zemin dışında yön süzgeci gereksiz yük
+		var filter := "filter_linear_mipmap_anisotropic" if GROUND.has(kind) else "filter_linear_mipmap"
+		sh.code = (HEAD % [mode, filter]) + flags + BODY.replace("//TANI", debug_code) + LIGHT
 		_shaders[flags] = sh
 	var mat := ShaderMaterial.new()
 	mat.shader = _shaders[flags]

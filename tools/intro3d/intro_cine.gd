@@ -37,6 +37,7 @@ var title_sub: Label
 var black: ColorRect
 var red_flash: ColorRect
 var rim: OmniLight3D
+var fill: OmniLight3D
 var ready_frames := 0
 
 func _initialize() -> void:
@@ -59,7 +60,7 @@ func _initialize() -> void:
 	cam.make_current()
 	_cast()
 	_overlay()
-	root.msaa_3d = Viewport.MSAA_4X
+	root.msaa_3d = Viewport.MSAA_2X
 	root.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
 
 func _sky() -> void:
@@ -109,6 +110,13 @@ func _cast() -> void:
 	rim.light_energy = 3.0
 	rim.omni_range = 9.0
 	map.add_child(rim)
+	# Yüzleri seçtiren soğuk sokak ışığı; duvarlara değmez.
+	fill = OmniLight3D.new()
+	fill.light_color = Color(0.78, 0.85, 1.0)
+	fill.light_energy = 2.2
+	fill.omni_range = 13.0
+	fill.light_cull_mask &= ~2
+	map.add_child(fill)
 
 func _label(font_path: String, size: int, color: Color, outline: int) -> Label:
 	var l := Label.new()
@@ -214,8 +222,8 @@ func _shot(t: float) -> void:
 	elif t < 9.06:
 		# Çete caddede kameraya doğru yürür; alçak açı, geri çekilen kamera.
 		var u := (t - 5.72) / 3.34
-		pos = Vector3(-9.0 - u * 0.8, 0.55, 25.7)
-		look = Vector3(-20.0 + u * 4.0, 1.5, 25.3)
+		pos = Vector3(-7.8 + u * 1.0, 0.6, 25.7)
+		look = Vector3(-17.0 + u * 5.0, 1.45, 25.4)
 		fov = 40.0
 		shake = 0.05
 	elif t < 12.6:
@@ -257,13 +265,14 @@ func _actors(t: float) -> void:
 	for r in raiders:
 		var node: Node3D = r["node"]
 		var tt := t - 5.0 - float(r["lag"])
-		var x := -20.0 + maxf(0.0, tt) * 1.6
+		var x := -17.5 + maxf(0.0, tt) * 1.6
 		node.position = Vector3(x, 0.0, float(r["lane"]))
 		node.rotation.y = -PI * 0.5
 		node.visible = t >= 4.0
 		if node.has_method("locomotion"):
 			node.locomotion(1.6 if tt > 0.0 else 0.0, false)
-	rim.position = Vector3(-20.0 + maxf(0.0, t - 5.0) * 1.6 - 3.5, 2.2, 25.0)
+	rim.position = Vector3(-17.5 + maxf(0.0, t - 5.0) * 1.6 - 3.5, 2.2, 25.0)
+	fill.position = Vector3(-8.0, 3.2, 23.0) if t < 12.6 else Vector3(-9.5, 3.4, 9.5)
 	for g in guards:
 		if g.has_method("locomotion"):
 			g.locomotion(0.0, true)

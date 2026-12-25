@@ -24,6 +24,10 @@ static func apply(root: Node) -> void:
 		for node in root.find_children("*", "CPUParticles3D", true, false):
 			var particles := node as CPUParticles3D
 			particles.amount = maxi(4, int(particles.amount * 0.6))
+		if root.get_node_or_null("KareBekcisi") == null:
+			var guard := preload("res://scripts/frame_guard.gd").new()
+			guard.name = "KareBekcisi"
+			root.add_child(guard)
 
 static func is_building(mesh_instance: MeshInstance3D) -> bool:
 	var node: Node = mesh_instance
