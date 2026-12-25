@@ -23,6 +23,9 @@ res.mkdir(parents=True, exist_ok=True)
 shutil.copy2(root / "fk_update_paths.xml", res / "fk_update_paths.xml")
 manifest = build / "src/main/AndroidManifest.xml"
 data = manifest.read_text()
+# Gradle template otherwise stays fixed landscape even when the Godot project selects sensor landscape.
+assert 'android:screenOrientation="landscape"' in data or 'android:screenOrientation="sensorLandscape"' in data
+data = data.replace('android:screenOrientation="landscape"', 'android:screenOrientation="sensorLandscape"')
 if 'org.godotengine.plugin.v2.ResetUpdater' not in data:
     assert data.count("</application>") == 1
     data = data.replace("</application>", """
@@ -32,4 +35,4 @@ if 'org.godotengine.plugin.v2.ResetUpdater' not in data:
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/fk_update_paths" />
         </provider>
     </application>""")
-    manifest.write_text(data)
+manifest.write_text(data)
