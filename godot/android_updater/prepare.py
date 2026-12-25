@@ -36,3 +36,19 @@ if 'org.godotengine.plugin.v2.ResetUpdater' not in data:
         </provider>
     </application>""")
 manifest.write_text(data)
+
+# Godot's export-generated variant overlay uses userLandscape (respects the
+# system rotation lock). Rewrite that exact entry before Gradle merges manifests.
+gradle = build / "build.gradle"
+script = gradle.read_text()
+marker = "// RESET NIGHT: true sensor landscape"
+if marker not in script:
+    script += """
+// RESET NIGHT: true sensor landscape
+fileTree(dir: projectDir, include: ['src/**/AndroidManifest.xml']).files.each { File manifestFile ->
+    def xml = manifestFile.getText('UTF-8')
+    def rotated = xml.replace('android:screenOrientation="userLandscape"', 'android:screenOrientation="sensorLandscape"')
+    if (xml != rotated) manifestFile.setText(rotated, 'UTF-8')
+}
+"""
+    gradle.write_text(script)

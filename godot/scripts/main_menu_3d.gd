@@ -58,7 +58,10 @@ var _market_tab := "silah"
 var _car := 0
 
 func _ready() -> void:
-	DisplayServer.screen_set_orientation(DisplayServer.SCREEN_SENSOR_LANDSCAPE)
+	if OS.has_feature("android") and Engine.has_singleton("ResetUpdater"):
+		Engine.get_singleton("ResetUpdater").enableLandscapeRotation()
+	else:
+		DisplayServer.screen_set_orientation(DisplayServer.SCREEN_SENSOR_LANDSCAPE)
 	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	get_tree().paused = false
@@ -570,7 +573,10 @@ func _game_load_failed(cover: Control, message: String) -> void:
 func _start_map(mode: String) -> void:
 	if _loading_game:
 		return
-	DisplayServer.screen_set_orientation(DisplayServer.SCREEN_SENSOR_LANDSCAPE)
+	if OS.has_feature("android") and Engine.has_singleton("ResetUpdater"):
+		Engine.get_singleton("ResetUpdater").enableLandscapeRotation()
+	else:
+		DisplayServer.screen_set_orientation(DisplayServer.SCREEN_SENSOR_LANDSCAPE)
 	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 	NetworkManager.close_session(false)
 	NetworkManager.chapter = _chapter

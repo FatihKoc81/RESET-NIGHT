@@ -70,6 +70,7 @@ jobs:
           jq -e '.versionCode==58 and .versionName=="1.29.1-test"' output/update.json
           "$SDK/aapt" dump badging output/RESET-NIGHT-Test.apk | grep -E '^package:|^sdkVersion:|^targetSdkVersion:|^native-code:'
           "$SDK/aapt" dump permissions output/RESET-NIGHT-Test.apk | grep 'android.permission.REQUEST_INSTALL_PACKAGES'
+          "$SDK/aapt" dump xmltree output/RESET-NIGHT-Test.apk AndroidManifest.xml | grep 'screenOrientation'
           "$SDK/aapt" dump xmltree output/RESET-NIGHT-Test.apk AndroidManifest.xml | grep -E 'screenOrientation.*0x6'
           "$SDK/aapt" dump badging output/RESET-NIGHT-Test.apk | grep "application-label:'RESET NIGHT Test'"
           python3 - <<'PY'

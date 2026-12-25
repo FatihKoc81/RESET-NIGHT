@@ -30,7 +30,10 @@ var _last_video_pos := 0.0
 var _stalled_for := 0.0
 
 func _ready() -> void:
-	DisplayServer.screen_set_orientation(DisplayServer.SCREEN_SENSOR_LANDSCAPE)
+	if OS.has_feature("android") and Engine.has_singleton("ResetUpdater"):
+		Engine.get_singleton("ResetUpdater").enableLandscapeRotation()
+	else:
+		DisplayServer.screen_set_orientation(DisplayServer.SCREEN_SENSOR_LANDSCAPE)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_layer = CanvasLayer.new()
 	_layer.layer = 20
