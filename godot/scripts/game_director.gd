@@ -122,6 +122,11 @@ func _ready() -> void:
 	if is_instance_valid(manager):
 		player_side = str(manager.player_side)
 	plan = Years.plan(NetworkManager.chapter)
+	if player_side == "attack":
+		# Taarruzda siper azdır, düşman hazır bekler: aynı gece kazanılabilir kalsın.
+		plan.damage = float(plan.damage) * 0.82
+		plan.health = float(plan.health) * 0.92
+		plan.reaction = float(plan.reaction) * 1.12
 	harbor = bool(plan.harbor)
 	hold_left = float(plan.hold)
 	chapter_title = "%s   •   %s" % [plan.date, plan.name]

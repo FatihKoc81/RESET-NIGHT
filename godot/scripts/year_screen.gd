@@ -9,7 +9,7 @@ const YEARS := preload("res://scripts/purge_years.gd")
 const FONTS := preload("res://scripts/ui_fonts.gd")
 const UI := preload("res://scripts/arayuz.gd")
 const PICTURES := "res://assets/ui/years/yil-%02d.jpg"
-const CARD := Vector2(264, 430)
+const CARD := Vector2(300, 496)
 
 ## Tek kart. Bütün yazıları kendi çizer; böylece 12 kart telefonda 12 basit düğme olur.
 class YearCard extends Button:
@@ -48,32 +48,32 @@ class YearCard extends Button:
 		var hot := has_focus() or is_hovered()
 		draw_style_box(UI.card("secili" if hot or current else ("" if open else "kapali"), 0, 0), Rect2(0, 0, w, h))
 		# Oyunun kendi gecesinden kare, çerçevenin içinde.
-		var top := 168.0
+		var top := 248.0
 		if picture != null:
 			var ps := picture.get_size()
 			var crop := minf(ps.x / (w - 8), ps.y / (top - 34))
 			var part := Vector2(w - 8, top - 34) * crop
 			draw_texture_rect_region(picture, Rect2(4, 34, w - 8, top - 34), Rect2((ps - part) * 0.5, part), Color.WHITE if open else Color(0.34, 0.35, 0.38))
 		var night := Color("#1d120d") if hot or current else Color("#0f1116")
-		for i in range(12):
-			draw_rect(Rect2(4, top - 60 + i * 5, w - 8, 5), Color(night, float(i) / 12.0))
+		for i in range(18):
+			draw_rect(Rect2(4, top - 90 + i * 5, w - 8, 5), Color(night, float(i) / 18.0))
 		# Takvim yaprağı: kırmızı bant ve yıl.
 		var red := Color("#b3221c") if open else Color("#4a2422")
 		draw_colored_polygon(PackedVector2Array([Vector2(18, 4), Vector2(w - 9, 4), Vector2(w - 4, 9), Vector2(w - 4, 36), Vector2(4, 36), Vector2(4, 18)]), red)
 		draw_rect(Rect2(4, 36, w - 8, 2), Color(0, 0, 0, 0.5))
 		_line(YEARS.NIGHT, 27, 21, Color.WHITE if open else Color("#b8a5a3"), false, 0, w, HORIZONTAL_ALIGNMENT_CENTER)
 		var ink := Color("#f6efe8") if open else Color("#7d848b")
-		draw_string_outline(FONTS.title(), Vector2(0, top + 14), str(plan.year), HORIZONTAL_ALIGNMENT_CENTER, w, 78, 10, Color(0, 0, 0, 0.8))
-		draw_string(FONTS.title(), Vector2(0, top + 14), str(plan.year), HORIZONTAL_ALIGNMENT_CENTER, w, 78, ink)
+		draw_string_outline(FONTS.title(), Vector2(0, top + 14), str(plan.year), HORIZONTAL_ALIGNMENT_CENTER, w, 90, 10, Color(0, 0, 0, 0.8))
+		draw_string(FONTS.title(), Vector2(0, top + 14), str(plan.year), HORIZONTAL_ALIGNMENT_CENTER, w, 90, ink)
 		_line("%d. BÖLÜM   •   %s" % [plan.chapter, YEARS.map_name(plan.chapter)], top + 46, 18, Color("#f5b04a") if open else Color("#7a6a4c"))
-		_line(str(plan.name), top + 80, 28, ink, true)
-		_line(str(plan.tag), top + 106, 18, Color("#b9c2ca") if open else Color("#666d74"))
+		_line(str(plan.name), top + 82, 31, ink, true)
+		_line(str(plan.tag), top + 110, 19, Color("#b9c2ca") if open else Color("#666d74"))
 		# Tehlike çubuğu.
-		_line("TEHLİKE", top + 140, 15, Color("#a5adb4") if open else Color("#5c6369"))
+		_line("TEHLİKE", top + 146, 17, Color("#a5adb4") if open else Color("#5c6369"))
 		for i in range(10):
 			var lit: bool = i < int(plan.stars)
 			var tone := Color("#e8a53a").lerp(Color("#ef2f22"), i / 9.0) if lit else Color("#23282d")
-			draw_rect(Rect2(76 + i * 17.0, top + 128, 13, 13), tone if open else tone.darkened(0.55))
+			draw_rect(Rect2(88 + i * 19.5, top + 133, 15, 14), tone if open else tone.darkened(0.55))
 		# Durum.
 		var y := h - 52
 		draw_line(Vector2(16, y), Vector2(w - 16, y), Color("#2a3036"), 1.0)
@@ -143,8 +143,8 @@ func _ready() -> void:
 	_strip.anchor_right = 1.0
 	_strip.anchor_top = 0.5
 	_strip.anchor_bottom = 0.5
-	_strip.offset_top = -240
-	_strip.offset_bottom = 222
+	_strip.offset_top = -252
+	_strip.offset_bottom = 266
 	add_child(_strip)
 	var pad := MarginContainer.new()
 	pad.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -162,8 +162,8 @@ func _ready() -> void:
 	_foot.anchor_right = 1.0
 	_foot.anchor_top = 1.0
 	_foot.anchor_bottom = 1.0
-	_foot.offset_top = -92
-	_foot.offset_bottom = -34
+	_foot.offset_top = -80
+	_foot.offset_bottom = -26
 	add_child(_foot)
 
 func refresh(saved_chapter := 0) -> void:

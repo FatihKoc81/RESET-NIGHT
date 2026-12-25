@@ -13,7 +13,7 @@ env:
   GODOT_ZIP: https://github.com/godotengine/godot-builds/releases/download/4.6.3-stable/Godot_v4.6.3-stable_linux.x86_64.zip
 jobs:
   hazirla:
-    if: ${{ !contains(github.event.head_commit.message, '[indir]') }}
+    if: ${{ !contains(github.event.head_commit.message, '[indir]') && !contains(github.event.head_commit.message, '[surum]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -87,7 +87,8 @@ jobs:
         with: { name: 'out-denetim-${{ matrix.t }}', path: out, retention-days: 1 }
   sim:
     needs: hazirla
-    if: contains(github.event.head_commit.message, '[sim]')
+    if: contains(github.event.head_commit.message, '[sim]') || contains(github.event.head_commit.message, '[taarruz]')
+    env: { YALNIZ_TAARRUZ: "${{ contains(github.event.head_commit.message, '[taarruz]') }}" }
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
@@ -101,6 +102,7 @@ jobs:
       - run: |
           tar -xf proje.tar; mkdir -p out
           run() { mkdir -p prof/$1; XDG_DATA_HOME=$PWD/prof/$1 timeout 500 gd/godot --headless --fixed-fps 60 --path godot --script res://scripts/validate_sim.gd -- ${{ matrix.ch }} $2 $3 $4 $5 > out/sim-${{ matrix.ch }}-$1.log 2>&1; }
+          if [ "$YALNIZ_TAARRUZ" = true ]; then run taarruz 6 0 1 attack; grep -h "^SIM" out/*.log; exit 0; fi
           run olumsuz 8 1 0 defense & run yalin 6 0 0 defense & run gelismis 6 0 1 defense & run taarruz 4 0 1 attack & wait
           grep -h "^SIM" out/*.log || true
       - uses: actions/upload-artifact@v4
@@ -192,7 +194,7 @@ jobs:
           sleep 55; adb exec-out screencap -p > out/tel-2.png
           adb shell input tap 1320 150; sleep 12; adb exec-out screencap -p > out/tel-3-yillar.png
           adb shell input tap 190 330; sleep 10; adb exec-out screencap -p > out/tel-4-brifing.png
-          adb shell input tap 800 485; sleep 45; adb exec-out screencap -p > out/tel-5.png
+          adb shell input tap 1435 658; sleep 45; adb exec-out screencap -p > out/tel-5.png
           adb shell input tap 800 200; sleep 25; adb exec-out screencap -p > out/tel-6-oyun.png
           adb shell input tap 800 200; sleep 25; adb exec-out screencap -p > out/tel-7-oyun.png
           adb shell dumpsys meminfo $id | grep -E "TOTAL|Graphics|GL " > out/tel-bellek.txt
@@ -303,7 +305,7 @@ jobs:
         with: { name: 'out-onizle-${{ matrix.p }}', path: out, retention-days: 1 }
   topla:
     needs: [onizle, tani, hazirla, denetim, sim, resim, apk, sinema2, film]
-    if: always() && contains(github.event.head_commit.message, '[') && !contains(github.event.head_commit.message, '[indir]')
+    if: always() && contains(github.event.head_commit.message, '[') && !contains(github.event.head_commit.message, '[indir]') && !contains(github.event.head_commit.message, '[surum]')
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4

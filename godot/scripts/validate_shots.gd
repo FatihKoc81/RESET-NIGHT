@@ -426,6 +426,7 @@ func _button_states() -> void:
 		pick.position = Vector2(110 + i * 350, 500)
 		pick.disabled = i == 3
 		var note: Label = skin.text(names[i], 24)
+		note.autowrap_mode = TextServer.AUTOWRAP_OFF
 		note.position = Vector2(24, 40)
 		pick.add_child(note)
 		if i == 1:

@@ -414,16 +414,18 @@ func _show_briefing(mode: String, back: Callable = Callable()) -> void:
 	var aims := UI.make_card("", 20, 12)
 	aims.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	side.add_child(aims)
-	var list := UI.column(8)
+	var goals := _goals(plan, defense)
+	# Az hedefte satırlar büyür, kutu boş durmaz.
+	var roomy := goals.size() <= 3
+	var list := UI.column(18 if roomy else 8)
 	list.alignment = BoxContainer.ALIGNMENT_CENTER
 	aims.add_child(list)
 	_section(list, "HEDEFLER")
-	var goals := _goals(plan, defense)
 	for i in range(goals.size()):
 		var goal := UI.line(14)
 		list.add_child(goal)
-		goal.add_child(UI.Rozet.new("", str(i + 1), not defense, 40.0))
-		var words := UI.text(goals[i], 21)
+		goal.add_child(UI.Rozet.new("", str(i + 1), not defense, 48.0 if roomy else 40.0))
+		var words := UI.text(goals[i], 25 if roomy else 21)
 		words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		goal.add_child(words)
 

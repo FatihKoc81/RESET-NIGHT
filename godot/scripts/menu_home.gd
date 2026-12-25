@@ -50,7 +50,13 @@ class HomeButton extends Button:
 			if is_hovered() or has_focus():
 				draw_texture_rect(tex, Rect2(Vector2.ZERO, size), false, Color(1, 1, 1, 0.18))
 		if has_focus():
-			draw_rect(Rect2(Vector2(2, 2), size - Vector2(4, 4)), ring, false, 2.0)
+			# Kolla gezerken seçili düğme: köşelerde ince altın ayraçlar.
+			var arm := minf(18.0, size.y * 0.22)
+			for corner in [Vector2(0, 0), Vector2(1, 0), Vector2(0, 1), Vector2(1, 1)]:
+				var at := Vector2(corner.x * size.x, corner.y * size.y)
+				var inward := Vector2(1.0 - corner.x * 2.0, 1.0 - corner.y * 2.0)
+				draw_line(at, at + Vector2(inward.x * arm, 0), Color("#ffc35a"), 3.0, true)
+				draw_line(at, at + Vector2(0, inward.y * arm), Color("#ffc35a"), 3.0, true)
 		if dot:
 			var r := clampf(size.y * 0.09, 5.0, 9.0)
 			var c := Vector2(size.x - r * 1.9, r * 1.6)

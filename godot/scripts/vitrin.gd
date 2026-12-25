@@ -15,6 +15,8 @@ var _reach := 0.0
 var _fill := 0.6
 var _lift := 0.0
 var _low := 0.0
+var _key: DirectionalLight3D
+var _air: Environment
 
 func _init() -> void:
 	stretch = true
@@ -44,8 +46,9 @@ func _init() -> void:
 	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	e.tonemap_exposure = 1.15
 	env.environment = e
+	_air = e
 	_view.add_child(env)
-	_sun(Vector3(-34, 38, 0), Color(1.0, 0.9, 0.78), 1.35)
+	_key = _sun(Vector3(-34, 38, 0), Color(1.0, 0.9, 0.78), 1.35)
 	_sun(Vector3(-8, 214, 0), Color(1.0, 0.36, 0.24), 0.9)
 	_sun(Vector3(-14, 138, 0), Color(0.6, 0.72, 1.0), 1.1)
 	_pivot = Node3D.new()
@@ -56,12 +59,13 @@ func _init() -> void:
 	gui_input.connect(_drag)
 	resized.connect(_fit)
 
-func _sun(angle: Vector3, color: Color, energy: float) -> void:
+func _sun(angle: Vector3, color: Color, energy: float) -> DirectionalLight3D:
 	var lamp := DirectionalLight3D.new()
 	lamp.rotation_degrees = angle
 	lamp.light_color = color
 	lamp.light_energy = energy
 	_view.add_child(lamp)
+	return lamp
 
 func _swap(node: Node3D) -> void:
 	if is_instance_valid(_item):
@@ -86,6 +90,10 @@ func person(model: String, weapon: String, outfit := "plain", start := -0.45) ->
 	_podium(0.62, 0.0)
 
 func gun(model: String) -> void:
+	# Kara çelik kara kalsın: silaha daha az ışık.
+	_key.light_energy = 0.62
+	_air.ambient_light_energy = 0.3
+	_air.tonemap_exposure = 0.95
 	var holder := Node3D.new()
 	var body := (load(HUMAN_MODEL.WEAPONS[model]) as PackedScene).instantiate() as Node3D
 	holder.add_child(body)

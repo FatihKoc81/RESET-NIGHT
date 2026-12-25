@@ -1,0 +1,22 @@
+name: RESET NIGHT test APK'sını Sürümler sayfasına koy
+# Kullanıcı 25 Aralık 2026 da onayladı (yalnız 1.29.0 test APK sı). claude/gercek-parca dalındaki imzalı parçaları birleştirir,
+# özetini doğrular ve ön sürüm olarak yayınlar. Commit iletisinde [surum] gerekir; anahtar kullanılmaz.
+on:
+  push:
+    branches: [claude/gercekci-gorunum]
+permissions:
+  contents: write
+jobs:
+  surum:
+    if: contains(github.event.head_commit.message, '[surum]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env: { GH_TOKEN: '${{ github.token }}', ETIKET: yillar-test-1.29.0 }
+    steps:
+      - run: |
+          set -euo pipefail
+          git clone -q --depth 1 -b claude/gercek-parca "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}" p
+          AD=$(awk '{print $2}' p/OZET); mkdir -p "$(dirname $AD)"; cat p/parca-* > "$AD"; sha256sum -c p/OZET
+          gh release create "$ETIKET" "$AD" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "RESET NIGHT Test 1.29.0" --notes "Test APK'sı. RESET NIGHT Test 1.28.0'ın üstüne kurulur; eski RESET NIGHT uygulamasına dokunmaz."
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$ETIKET" --jq '.assets[]|[.name,.size,.content_type]|@tsv'
