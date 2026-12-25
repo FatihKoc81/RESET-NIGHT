@@ -11,7 +11,7 @@ uniform sampler2D kare : source_color, filter_linear_mipmap;
 uniform float evre = 0.0;
 uniform float kay = 0.0;
 uniform float hiz = 24.0;
-uniform float guc = 2.6;
+uniform float guc = 1.7;
 // kare numarası üçgen boyunca sabit: ara değerleme yuvarlamayı bozup alevi beneklendirir
 varying flat float faz;
 void vertex() {

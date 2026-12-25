@@ -137,6 +137,8 @@ func _night(chapter: int, card: bool) -> void:
 	if weather != null and weather.kind == "storm":
 		weather._flash = 0.85
 		weather._next_flash = 60.0
+	if card and OS.get_cmdline_user_args()[1] != "kart":
+		return
 	await shot(("yil-%02d" if card else "oyun-%02d") % chapter)
 	if not card and chapter == 3:
 		p.global_position = Vector3(0, .1, -9.5)
