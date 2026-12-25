@@ -22,4 +22,6 @@ Oynanış, görevler, yıllar, çarpışma kutuları ve açılış anonsu 1.27.0
 - Kaynak ve lisanslar: `assets/kisiler`, `assets/maskeler`, `assets/silahlar`, `assets/gercek` klasörlerindeki `LICENSE.txt`. CC BY kaynaklar oyunda Ayarlar altındaki "Emeği geçenler" bölümünde de yazar.
 
 ## Denetim
-`.github/workflows/gercekci.yml`, `claude/gercekci-gorunum` dalında commit etiketleriyle çalışır: `[denetim] [sim] [resim] [apk] [sinema] [hiz]`. Çıktı `claude/gercek-cikti` dalındadır.
+`.github/workflows/gercekci.yml`, `claude/gercekci-gorunum` dalında commit etiketleriyle çalışır: `[denetim] [sim] [resim] [apk] [sinema] [hiz]`. Çıktı `claude/gercek-cikti` dalındadır. İmzasız APK orada 45 MB'lık parçalar hâlindedir; `cat imzasiz.parca-*` ile birleşir, depoda olmayan test anahtarıyla imzalanır. İmzalı test APK'sı 100 MB'tan büyük olduğu için `claude/gercek-indir` dalında Git LFS ile durur.
+
+`tools/apk_sikistir.py` dokuları APK içinde sıkıştırır (281 MB → 163 MB). Yeni bir doku eklerken kabartma ve orm haritalarında `process/size_limit` değerini gerektiği kadar tut.
