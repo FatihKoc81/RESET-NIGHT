@@ -19,6 +19,7 @@ var callsign := "ASKER"
 var _player: Node3D
 var _map: Node
 var _visual: Node3D
+var _ready_pose := "Idle_Gun"
 var _planar := Vector2.ZERO
 var _yaw := 0.0
 var _scan := 0.0
@@ -201,10 +202,10 @@ func _go_down() -> void:
 	_enemy = null
 	_planar = Vector2.ZERO
 	_down_left = RECOVER_TIME
+	# Yaralı bot diz çöküp toparlanır.
 	if _visual != null:
-		var tween := create_tween()
-		tween.tween_property(_visual, "rotation:x", -1.35, 0.35).set_trans(Tween.TRANS_QUAD)
-		tween.parallel().tween_property(_visual, "position:y", 0.18, 0.35)
+		_ready_pose = _visual._armed_idle
+		_visual.pose("Kneel", 0.3)
 	if _tag != null:
 		_tag.text = callsign + " • YARALI"
 		_tag.modulate = Color("#ff4a42")
@@ -217,9 +218,7 @@ func _recover() -> void:
 	health = MAX_HEALTH * 0.5
 	_cooldown = 1.0
 	if _visual != null:
-		var tween := create_tween()
-		tween.tween_property(_visual, "rotation:x", 0.0, 0.45).set_trans(Tween.TRANS_QUAD)
-		tween.parallel().tween_property(_visual, "position:y", 0.0, 0.45)
+		_visual.pose(_ready_pose, 0.4)
 	if _tag != null:
 		_tag.text = callsign
 		_tag.modulate = Color("#6fb4ff") if side == "defense" else Color("#ff6a5c")

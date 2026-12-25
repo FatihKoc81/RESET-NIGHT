@@ -12,6 +12,6 @@ zaman değiştirilmez: oyunda ayrı çalınır, MP4'e ise 0 dB olduğu gibi kar�
 - `godot/assets/audio/intro_bed.ogg` (oyun içi yatak)
 - `RESET_NIGHT_INTRO_3D_20x9.mp4` (2400x1080, H.264 + AAC, anons + yatak)
 
-Kullanılan varlıkların hepsi oyunun içindeki mevcut varlıklardır (Quaternius karakterleri,
-araçlar ve CityKit binaları; lisansları ilgili klasörlerin LICENSE.txt dosyalarında: CC0, yazı
-tipleri OFL); yeni dış varlık eklenmedi.
+Kullanılan varlıkların hepsi oyunun kendi varlıklarıdır; kaynak ve lisanslar `godot/assets/kisiler`,
+`gercek`, `silahlar` ve `maskeler` klasörlerindeki LICENSE.txt dosyalarındadır.
+Kareler `.github/workflows/gercekci.yml` içindeki `[sinema]` işiyle çıkar.

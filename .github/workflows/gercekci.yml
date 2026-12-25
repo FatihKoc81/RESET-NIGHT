@@ -1,6 +1,6 @@
 name: RESET NIGHT gerçekçi görünüm denemesi
 # Yalnız bu geliştirme dalında çalışır. Commit iletisindeki etiketler işleri seçer:
-# [denetim] [sim] [resim] [apk]. Çıktı claude/gercek-cikti dalına yazılır.
+# [denetim] [sim] [resim] [apk] [sinema] [hiz]. Çıktı claude/gercek-cikti dalına yazılır.
 on:
   push:
     branches: [claude/gercekci-gorunum]
@@ -196,8 +196,62 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: out-apk, path: out, retention-days: 1 }
+  sinema:
+    # Açılış videosunun (sessiz) kareleri; ses dosyasına dokunulmaz.
+    needs: hazirla
+    if: contains(github.event.head_commit.message, '[sinema]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      matrix: { p: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10] }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: proje }
+      - run: |
+          tar -xf proje.tar; mkdir -p kare prof; cp tools/intro3d/intro_cine.gd godot/_tmp_cine.gd
+          sudo apt-get update -qq; sudo apt-get install -y -qq xvfb ffmpeg libgl1-mesa-dri libegl1 libxcursor1 libxinerama1 libxrandr2 libxi6 > /dev/null
+          XDG_DATA_HOME=$PWD/prof RN_CINE=1 timeout 2000 xvfb-run -a -s "-screen 0 1700x900x24" gd/godot --path godot --audio-driver Dummy --rendering-driver opengl3 --resolution 1280x576 --windowed --write-movie $PWD/kare/f.png --fixed-fps 30 --script res://_tmp_cine.gd -- $(( ${{ matrix.p }} * 2 )) 60 > kare.log 2>&1 || true
+          tail -5 kare.log; ls kare | wc -l; rm -f kare/*.wav
+          mkdir k2; i=0; for f in $(ls kare/*.png | sort | tail -60); do cp $f k2/$(printf %05d $(( ${{ matrix.p }} * 60 + i ))).png; i=$((i+1)); done
+      - uses: actions/upload-artifact@v4
+        with: { name: 'kare-${{ matrix.p }}', path: k2, retention-days: 1 }
+  sinema2:
+    needs: sinema
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { pattern: 'kare-*', path: k, merge-multiple: true }
+      - run: |
+          sudo apt-get update -qq; sudo apt-get install -y -qq ffmpeg > /dev/null
+          mkdir out; ls k | wc -l
+          ffmpeg -v error -framerate 30 -i k/%05d.png -an -c:v libtheora -q:v 9 -g 30 -pix_fmt yuv420p out/reset_night_intro.ogv
+          ffmpeg -v error -framerate 30 -i k/%05d.png -an -c:v libx264 -crf 17 -pix_fmt yuv420p out/reset_night_intro.mp4
+          ls -la out
+      - uses: actions/upload-artifact@v4
+        with: { name: out-sinema, path: out, retention-days: 1 }
+  hiz:
+    # Aynı makinede 1.27.0 ile yan yana ölçüm.
+    needs: hazirla
+    if: contains(github.event.head_commit.message, '[hiz]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: proje }
+      - uses: actions/checkout@v4
+        with: { ref: claude/yil-bolumleri, path: eski }
+      - run: |
+          tar -xf proje.tar; mkdir -p out prof prof2
+          sudo apt-get update -qq; sudo apt-get install -y -qq xvfb libgl1-mesa-dri libegl1 libxcursor1 libxinerama1 libxrandr2 libxi6 > /dev/null
+          cp godot/scripts/validate_speed.gd eski/godot/scripts/
+          timeout 600 gd/godot --headless --path eski/godot --import > /dev/null 2>&1 || true
+          olc() { XDG_DATA_HOME=$PWD/$3 timeout 500 xvfb-run -a -s "-screen 0 1700x900x24" gd/godot --path $2 --audio-driver Dummy --rendering-driver opengl3 --resolution 1152x518 --windowed --script res://scripts/validate_speed.gd -- $1 1,2,4 2>&1 | grep -E "^HIZ|ERROR" | tee -a out/hiz.txt; }
+          nproc; for t in 1 2; do olc eski eski/godot prof2; olc yeni godot prof; done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: out-hiz, path: out, retention-days: 1 }
   topla:
-    needs: [hazirla, denetim, sim, resim, apk]
+    needs: [hazirla, denetim, sim, resim, apk, sinema2, hiz]
     if: always() && contains(github.event.head_commit.message, '[')
     runs-on: ubuntu-24.04
     steps:

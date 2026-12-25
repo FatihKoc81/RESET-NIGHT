@@ -327,10 +327,11 @@ func trigger_bite() -> void:
 	trigger_swing()
 
 ## Bekleme pozunu değiştirir (menü ve yaralı asker sahneleri).
-func pose(anim_name: String) -> void:
+func pose(anim_name: String, blend := 0.0) -> void:
 	_armed_idle = anim_name
 	_oneshot = 0.0
-	_play(anim_name, 0.0)
+	_turn_hips(0.0)
+	_play(anim_name, blend)
 
 func die() -> void:
 	if dead:

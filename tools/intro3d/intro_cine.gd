@@ -65,21 +65,17 @@ func _initialize() -> void:
 func _sky() -> void:
 	var env_node := map.get_node("WorldEnvironment") as WorldEnvironment
 	var env := env_node.environment
+	# Oyundaki gece göğünün aynısı (game_director.gd _setup_atmosphere).
 	var sky := Sky.new()
-	var sky_mat := ProceduralSkyMaterial.new()
-	# Oyundaki gökyüzüyle aynı (game_director.gd _setup_atmosphere).
-	sky_mat.sky_top_color = Color(0.018, 0.024, 0.06)
-	sky_mat.sky_horizon_color = Color(0.34, 0.12, 0.11)
-	sky_mat.ground_horizon_color = Color(0.16, 0.08, 0.09)
-	sky_mat.ground_bottom_color = Color(0.02, 0.02, 0.03)
-	sky_mat.sun_angle_max = 5.0
+	var sky_mat := PanoramaSkyMaterial.new()
+	sky_mat.panorama = load("res://assets/gercek/harita/gok_gece.jpg")
 	sky.sky_material = sky_mat
 	env.sky = sky
 	env.background_mode = Environment.BG_SKY
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.glow_intensity = 0.8
-	env.glow_bloom = 0.08
-	env.fog_density = 0.028
+	env.glow_enabled = true
+	env.glow_intensity = 0.6
+	env.glow_bloom = 0.05
 	var moon := map.get_node_or_null("Moonlight") as DirectionalLight3D
 	if moon != null:
 		moon.directional_shadow_max_distance = 80.0
