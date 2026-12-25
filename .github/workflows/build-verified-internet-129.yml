@@ -1,11 +1,11 @@
-name: Build verified RESET NIGHT 1.29 Internet APK
+name: Build permanent RESET NIGHT 1.29 Internet APK
 on:
   push:
-    branches: [ candidate/verified-internet-129 ]
+    branches: [ candidate/permanent-internet-129 ]
 permissions:
   contents: read
 concurrency:
-  group: reset-night-candidate-129
+  group: reset-night-permanent-internet-129
   cancel-in-progress: true
 jobs:
   build:
@@ -64,7 +64,7 @@ jobs:
           cp RESET-NIGHT-GODOT.apk output/RESET-NIGHT-GODOT-Android.apk
           SDK="$ANDROID_HOME/build-tools/36.1.0"
           "$SDK/apksigner" verify --print-certs output/RESET-NIGHT-GODOT-Android.apk | grep -Fi 'ed07f2a4d97f5479b03bf59721273798a79b8c51e17ac3db9063a9f5834d4051'
-          python3 tools/make_update_metadata.py output/RESET-NIGHT-GODOT-Android.apk "$SDK/aapt" com.fatihkoc.resetnight.godot3d
+          python3 tools/make_update_metadata.py output/RESET-NIGHT-GODOT-Android.apk "$SDK/aapt" com.fatihkoc.resetnight.godot3d.internet
           jq -e '.versionCode==57 and .versionName=="1.29.0-test"' output/update.json
           "$SDK/aapt" dump badging output/RESET-NIGHT-GODOT-Android.apk | grep -E '^package:|^sdkVersion:|^targetSdkVersion:|^native-code:'
           "$SDK/aapt" dump permissions output/RESET-NIGHT-GODOT-Android.apk | grep 'android.permission.REQUEST_INSTALL_PACKAGES'
@@ -75,6 +75,6 @@ jobs:
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: RESET-NIGHT-1.29-Internet-APK
+          name: RESET-NIGHT-1.29-Permanent-Internet-APK
           path: output/*
           if-no-files-found: error
