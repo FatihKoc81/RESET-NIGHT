@@ -46,8 +46,20 @@ func _initialize() -> void:
 		start = float(args[0])
 	if args.size() > 1:
 		frames = int(args[1])
+	# Yazılar 2400x1080 düzenine göre yerleşir; oyunun kendi ölçeklemesi kapatılır.
+	root.content_scale_mode = Window.CONTENT_SCALE_MODE_DISABLED
+	root.size = Vector2i(2400, 1080)
 	map = (load(MAP) as PackedScene).instantiate() as Node3D
 	root.add_child(map)
+	# Kareler parça parça çekilir: parçacıklar her parçada aynı anda aynı yerde olsun.
+	var order := 0
+	for node in map.find_children("*", "CPUParticles3D", true, false):
+		var dust := node as CPUParticles3D
+		order += 1
+		dust.use_fixed_seed = true
+		dust.seed = 1000 + order
+		dust.preprocess = 6.0 + start
+		dust.restart(true)
 	var director := map.get_node_or_null("GameDirector")
 	if director != null:
 		director.queue_free()
@@ -251,7 +263,7 @@ func _shot(t: float) -> void:
 	else:
 		# Başlık: kapının önünden yükselen geniş plan.
 		var u := sm((t - 17.2) / 4.8)
-		pos = Vector3(0, 3.5, 30.5).lerp(Vector3(0, 8.0, 32.5), u)
+		pos = Vector3(0, 3.2, 29.6).lerp(Vector3(0, 6.4, 30.4), u)
 		look = Vector3(0, 3.5, 2).lerp(Vector3(0, 2.0, 0), u)
 		fov = 50.0
 		shake = 0.0

@@ -24,6 +24,8 @@ func _run() -> void:
 	elif args[1] == "gez":
 		for c in args[2].split(","):
 			await _tour(int(c))
+	elif args[1] == "leke":
+		await _blot()
 	elif args[1] == "tani":
 		await _probe(args[2])
 	elif args[1] == "ayar":
@@ -87,7 +89,7 @@ func _night(chapter: int, card: bool) -> void:
 		turn = sets[chapter][2]
 		eye = sets[chapter][3]
 		look = sets[chapter][4]
-		fov = 46.0
+		fov = 39.0
 		spots = [Vector3(0, 0, 0), Vector3(1.75, 0, -.7), Vector3(-1.8, 0, -.9), Vector3(3.2, 0, -2.2), Vector3(-3.3, 0, -2.4), Vector3(.9, 0, -2.8), Vector3(-1.0, 0, -3.1)]
 	var frame := Transform3D(Basis(Vector3.UP, turn), base)
 	eye = frame * eye
@@ -181,6 +183,44 @@ func _probe(what: String) -> void:
 		"cikis": "vec3 q = EMISSION; EMISSION = q;"}
 	load("res://scripts/gercek_harita.gd").debug_code = codes[what] + ("" if what == "cikis" else "\nALBEDO = vec3(0.0); SPECULAR = 0.0;")
 	await _tour(1)
+
+## Yanan arabanın yakınında görülen kara lekenin kaynağı: parçalar tek tek kapatılır.
+func _blot() -> void:
+	root.get_node("NetworkManager").chapter = 1
+	Engine.set_meta("rn_anons_heard", true)
+	root.get_node("SaveManager")._busy = true
+	change_scene_to_file("res://scenes/Main3D.tscn")
+	await scene_changed
+	await frames(6)
+	get_first_node_in_group("director").skip_intro()
+	var cam := Camera3D.new()
+	cam.fov = 44.0
+	current_scene.add_child(cam)
+	cam.global_position = Vector3(30.0, 1.15, 31.4)
+	cam.look_at(Vector3(22, 1.2, 24.5))
+	cam.make_current()
+	for layer in root.find_children("*", "CanvasLayer", true, false):
+		layer.offset = Vector2(9000, 0)
+	await shot("leke-0")
+	await frames(20)
+	await shot("leke-1")
+	await create_timer(4.0).timeout
+	await shot("leke-2")
+	var env: Environment = (current_scene.find_child("WorldEnvironment", true, false) as WorldEnvironment).environment
+	env.glow_enabled = false
+	await shot("leke-3-parilti-yok")
+	env.glow_enabled = true
+	for p in current_scene.find_children("*", "CPUParticles3D", true, false):
+		p.visible = false
+	await shot("leke-4-parcacik-yok")
+	root.msaa_3d = Viewport.MSAA_2X
+	root.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
+	await shot("leke-5-fxaa")
+	for p in current_scene.find_children("*", "CPUParticles3D", true, false):
+		p.visible = true
+		p.restart()
+	await frames(10)
+	await shot("leke-6-fxaa-parcacik")
 
 ## Işık ayarı denemesi: aynı kare, farklı ton eğrisi / pozlama / gök ışığı.
 func _tune(chapter: int) -> void:
