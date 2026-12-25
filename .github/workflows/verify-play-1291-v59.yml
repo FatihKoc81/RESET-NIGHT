@@ -111,7 +111,7 @@ jobs:
           assert int(root.find('uses-sdk').attrib[a+'targetSdkVersion'])>=36
           assert all(x.attrib.get(a+'name')!='android.permission.REQUEST_INSTALL_PACKAGES' for x in root.findall('uses-permission'))
           rotations=[x.attrib.get(a+'screenOrientation') for x in root.findall('.//activity')]
-          assert 'sensorLandscape' in rotations,rotations
+          assert any(x in ('sensorLandscape','6') for x in rotations),rotations
           with zipfile.ZipFile(sys.argv[1]) as z:
             assert not any(re.match(r'META-INF/[^/]+\.(SF|RSA|DSA|EC)$',n,re.I) for n in z.namelist())
             assert any(n.startswith('base/lib/arm64-v8a/') and n.endswith('.so') for n in z.namelist())
