@@ -196,7 +196,7 @@ jobs:
         with: { name: out-apk, path: out, retention-days: 1 }
   topla:
     needs: [hazirla, denetim, sim, resim, apk]
-    if: always()
+    if: always() && contains(github.event.head_commit.message, '[')
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -204,6 +204,8 @@ jobs:
         with: { pattern: 'out-*', path: cikti, merge-multiple: true }
       - run: |
           mkdir y && cp -r cikti y/ && cd y && echo "$GITHUB_SHA" > cikti/SURUM
+          # indir/ içindeki imzalı test APK'sı korunur; bağlantısı kopmasın.
+          git clone -q --depth 1 -b claude/yil-cikti "https://github.com/$GITHUB_REPOSITORY" ../eski && cp -r ../eski/indir . || true
           git init -q && git checkout -q -b c && git add -A
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Deneme çıktısı $GITHUB_SHA"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" c:refs/heads/claude/yil-cikti

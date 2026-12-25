@@ -38,4 +38,4 @@ Kazanılan gece bir sonraki yılı açar. Eski sürümde oynamış birinin Liman
 - `validate_years.gd`: takvim, artan yük, kilit, görevler, düşman kuralları, kayıt (`RN_TEST=1` ister).
 - `validate_sim.gd`: bot geceyi gerçek çatışmayla oynar; zorluk ayarı bununla ölçülür.
 - `validate_shots.gd`: yıl kartı resimleri (`assets/ui/years/`) ve ekran kareleri.
-- `.github/workflows/yil-deneme.yml` hepsini `claude/yil-bolumleri` dalında çalıştırır.
+- `.github/workflows/yil-deneme.yml` hepsini `claude/yil-bolumleri` dalında çalıştırır; imzalı test APK'sı `claude/yil-cikti` dalında `indir/` altındadır.
