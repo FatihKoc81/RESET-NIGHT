@@ -13,7 +13,7 @@ public final class ResetUpdater extends GodotPlugin {
         Activity activity = getActivity();
         if (activity == null) return;
         activity.runOnUiThread(() -> {
-            if (updater == null) updater = new OneTapUpdater(activity, "RESET-NIGHT", "android-internet-latest", "RESET-NIGHT-GODOT-Android.apk", true);
+            if (updater == null) updater = new OneTapUpdater(activity, "RESET-NIGHT", "godot-android-internet-latest", "RESET-NIGHT-GODOT-Android.apk", true);
             updater.check();
         });
     }
