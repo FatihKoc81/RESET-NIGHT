@@ -2,7 +2,7 @@ name: RESET NIGHT Godot 4 3D Android APK
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, candidate/one-tap-updater ]
     paths:
       - "godot/**"
       - ".github/workflows/godot-android.yml"
