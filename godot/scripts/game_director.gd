@@ -1196,11 +1196,11 @@ func _build_ui() -> void:
 	_timer_label.offset_bottom = 70.0
 	_timer_label.text = "GECE  20:00"
 
-	_stats_label = _make_label(root, 15, Color(0.95, 0.93, 0.9, 0.95))
+	_stats_label = _make_label(root, 18, Color(0.95, 0.93, 0.9, 0.95))
 	_stats_label.anchor_left = 0.5
 	_stats_label.anchor_right = 0.5
-	_stats_label.offset_left = -170.0
-	_stats_label.offset_right = 170.0
+	_stats_label.offset_left = -220.0
+	_stats_label.offset_right = 220.0
 	_stats_label.offset_top = 70.0
 	_stats_label.offset_bottom = 90.0
 

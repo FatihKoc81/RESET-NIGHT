@@ -1182,6 +1182,7 @@ func _show_missions() -> void:
 		var id: String = m["id"]
 		_prize(_body, icons.get(id, "yildiz"), str(m["text"]), "", PlayerProfile.daily_value(id), int(m["goal"]),
 			[["jeton", PlayerProfile.format_number(int(m["credits"])), UI.GOLD], ["simsek", "%d XP" % int(m["xp"]), UI.BLUE]], PlayerProfile.daily_claimed.has(id), func() -> void: _claim(PlayerProfile.claim_daily(id), _show_missions))
+		(_body.get_child(-1) as Control).custom_minimum_size.y = 140
 
 func _show_achievements() -> void:
 	_page("BAŞARIMLAR", "Elmasın kaynağı")
@@ -1238,13 +1239,15 @@ func _show_rewards() -> void:
 		var card := UI.make_card("secili" if today else ("kapali" if taken else ""), 10, 16)
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(card)
-		var box := UI.column(8)
+		card.custom_minimum_size.y = 290
+		var box := UI.column(16)
+		box.alignment = BoxContainer.ALIGNMENT_CENTER
 		card.add_child(box)
 		box.add_child(UI.text("GÜN %d" % (i + 1), 22, UI.GOLD if today else UI.SOFT, true, HORIZONTAL_ALIGNMENT_CENTER, false))
 		var last := i == p.DAILY_REWARD.size() - 1
-		box.add_child(UI.picture(UI.icon("onay" if taken else "jeton"), Vector2(76, 76), UI.GREEN if taken else UI.GOLD))
-		box.add_child(UI.text(p.format_number(int(p.DAILY_REWARD[i])), 26, UI.INK, false, HORIZONTAL_ALIGNMENT_CENTER, false))
-		box.add_child(UI.text("+25 elmas" if last else "kredi", 17, Color("#8fd0ff") if last else UI.SOFT, false, HORIZONTAL_ALIGNMENT_CENTER, false))
+		box.add_child(UI.picture(UI.icon("onay" if taken else ("elmas" if last else "jeton")), Vector2(96, 96), UI.GREEN if taken else (Color("#8fd0ff") if last else UI.GOLD)))
+		box.add_child(UI.text(p.format_number(int(p.DAILY_REWARD[i])), 30, UI.INK, false, HORIZONTAL_ALIGNMENT_CENTER, false))
+		box.add_child(UI.text("+25 elmas" if last else "kredi", 19, Color("#8fd0ff") if last else UI.SOFT, false, HORIZONTAL_ALIGNMENT_CENTER, false))
 	var foot := UI.column(12)
 	foot.alignment = BoxContainer.ALIGNMENT_CENTER
 	foot.size_flags_vertical = Control.SIZE_EXPAND_FILL

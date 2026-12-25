@@ -104,7 +104,7 @@ func _night(chapter: int, card: bool) -> void:
 		e.set_physics_process(false)
 		e.global_position = frame * spots[i % spots.size()]
 		e.rotation.y = turn + PI + randf_range(-.22, .22)
-		if kinds[i] == "sniper":
+		if kinds[i] == "sniper" and not card:
 			e.laser_to(eye + frame.basis * Vector3(1.4 if i > 0 else -1.2, -.3, -.6), false)
 	if card:
 		for row in [[Vector3(-2.6, 2.6, 3.2), Color(1.0, .52, .28), 5.0], [Vector3(2.8, 3.0, -2.6), Color(.45, .65, 1.0), 6.0]]:

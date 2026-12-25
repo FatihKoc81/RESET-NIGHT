@@ -53,13 +53,13 @@ func _ready() -> void:
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(_root)
-	broadcast_label = _label(_root, "", 13, Color("#f2c078"))
+	broadcast_label = _label(_root, "", 17, Color("#f2c078"))
 	broadcast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	broadcast_label.modulate.a = 0.85
 
 
 	broadcast_label.text = ("EKİP %02d  •  " % (NetworkManager.roster.find(multiplayer.get_unique_id())+1) if NetworkManager.in_match else "ARINMA AKTİF  •  ") + YEARS.date_of(NetworkManager.chapter) + "  •  " + YEARS.map_name(NetworkManager.chapter)
-	broadcast_label.add_theme_color_override("font_color", Color("#ff6a5f"))
+	broadcast_label.add_theme_color_override("font_color", Color("#ff8a7a"))
 	message_label = _label(_root, "", 19, Color("#ffd58a"))
 	message_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	message_label.modulate.a = 0.0
@@ -156,8 +156,8 @@ func _layout_hud() -> void:
 	var top:= margin + 22.0 * s
 	_pause.place(Vector2(c.x - 24.0 * s, top), 25.0 * s)
 	_bag.place(Vector2(c.x - 86.0 * s, top), 25.0 * s)
-	broadcast_label.position = Vector2(c.x - 120.0 * s - 460.0, top - 11.0)
-	broadcast_label.size = Vector2(460, 22)
+	broadcast_label.position = Vector2(c.x - 120.0 * s - 460.0, top - 13.0)
+	broadcast_label.size = Vector2(460, 26)
 	_mini.setup(84.0 * s)
 	_mini.position = Vector2(margin + inset_left, margin)
 	_cards.position = Vector2(view.x * 0.5 - _cards.size.x * 0.5, view.y - 112.0)
@@ -542,7 +542,7 @@ var _pause_column: VBoxContainer
 func _open_store() -> void:
 	_pause_column.hide()
 	_store = ScrollContainer.new()
-	_store.custom_minimum_size = Vector2(minf(get_viewport().get_visible_rect().size.x - 160, 1060), minf(get_viewport().get_visible_rect().size.y - 96, 600))
+	_store.custom_minimum_size = Vector2(minf(get_viewport().get_visible_rect().size.x - 160, 1060), minf(get_viewport().get_visible_rect().size.y - 96, 490))
 	_store.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_store.follow_focus = true
 	_pause_column.get_parent().add_child(_store)

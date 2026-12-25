@@ -25,7 +25,7 @@ const BUILT := [
 		"name": "KARARTMA", "tag": "ELEKTRİK YOK",
 		"news": "Şehir karanlık. Jeneratörü çalıştır. Kalkanlılara yandan vur ya da sopayla kır.",
 		"blackout": true, "tasks": {1: "generator"},
-		"waves": [6, 8, 10], "gunners": [1, 2, 3], "shields": [1, 1, 2], "rush": [8],
+		"waves": [6, 8, 10], "gunners": [2, 3, 4], "shields": [1, 1, 2], "rush": [8],
 		"boss": "KARA MASKE",
 	},
 	{
@@ -39,7 +39,7 @@ const BUILT := [
 		"name": "KUŞATMA", "tag": "DÖRT DALGA",
 		"news": "Dördüncü dalga geldi, aynı anda üç kişi vuruyor. Yaralı nöbetçiyi kurtar.",
 		"tasks": {3: "wounded"}, "slots": 3,
-		"waves": [8, 9, 11, 12], "gunners": [2, 3, 3, 4], "shields": [1, 2, 2, 2], "throwers": [1, 1, 1, 2], "rush": [11],
+		"waves": [8, 9, 11, 12], "gunners": [3, 4, 4, 5], "shields": [1, 2, 2, 2], "throwers": [1, 1, 1, 2], "rush": [11],
 		"boss": "BALYOZ",
 	},
 	{
@@ -52,7 +52,7 @@ const BUILT := [
 		"name": "SİS", "tag": "GÖRÜŞ YOK",
 		"news": "Sisin içinden koşarak geliyorlar. Dalga arası kısaldı.",
 		"weather": "fog", "runners": 0.35, "tasks": {2: "wounded"}, "slots": 3,
-		"waves": [10, 12, 13, 14], "gunners": [2, 3, 4, 4], "shields": [1, 2, 3, 3], "throwers": [1, 1, 2, 2], "rush": [13],
+		"waves": [10, 12, 13, 14], "gunners": [3, 4, 5, 5], "shields": [1, 2, 3, 3], "throwers": [1, 1, 2, 2], "rush": [13],
 		"boss": "HAYALET",
 	},
 	{
@@ -66,7 +66,7 @@ const BUILT := [
 		"name": "İKİ LİDER", "tag": "ÇİFTE TEHDİT",
 		"news": "Elektrik yine yok ve son dalgada iki lider birden geliyor.",
 		"blackout": true, "tasks": {1: "generator", 3: "wounded"}, "bosses": 2, "slots": 3,
-		"waves": [11, 12, 13, 14], "gunners": [3, 3, 4, 4], "shields": [2, 2, 3, 3], "throwers": [1, 2, 2, 2], "snipers": [1, 1, 1, 1], "rush": [9, 8],
+		"waves": [11, 12, 13, 14], "gunners": [4, 4, 5, 5], "shields": [2, 2, 3, 3], "throwers": [1, 2, 2, 2], "snipers": [1, 1, 1, 1], "rush": [9, 8],
 		"boss": "KASAP", "boss2": "KARA MASKE",
 	},
 	{
@@ -130,7 +130,7 @@ static func plan(chapter: int) -> Dictionary:
 		for i in range(size):
 			waves.append((13 if size == 4 else 12) + i + late / 3)
 		source["waves"] = waves
-		source["gunners"] = _ramp(size, 3 + late / 6, 1)
+		source["gunners"] = _ramp(size, (4 if size == 4 else 3) + late / 6, 1)
 		source["shields"] = _ramp(size, 2 + late / 5, 1)
 		source["throwers"] = _ramp(size, 2 + late / 6, 0)
 		source["snipers"] = _ramp(size, 1 + late / 7, 0)
@@ -163,11 +163,12 @@ static func plan(chapter: int) -> Dictionary:
 		"slots": int(source.get("slots", 2)),
 		"runners": float(source.get("runners", 0.0)),
 		# Düşmanın kendisi: her yıl biraz daha dayanıklı, sert, hızlı ve isabetli.
-		"health": 1.0 + 0.025 * hard,
-		"damage": 1.0 + 0.035 * hard,
+		# Tabanı 1.29.0'da yükseldi: oyuncunun artık otomatik tüfeği var, zorluk 1.28.0'daki yerinde kalsın.
+		"health": 1.12 + 0.03 * hard,
+		"damage": 1.2 + 0.045 * hard,
 		"speed": minf(1.18, 1.0 + 0.012 * hard),
 		"aim": float(source.get("aim", minf(0.16, 0.012 * hard))),
-		"reaction": maxf(0.68, 1.0 - 0.022 * hard),
+		"reaction": maxf(0.6, 0.9 - 0.022 * hard),
 		"windup": float(source.get("windup", maxf(0.22, 0.36 - 0.011 * hard))),
 		# Gecenin ritmi ve malzeme.
 		"breather": maxf(7.0, 16.0 - 0.7 * step),

@@ -5,7 +5,7 @@ extends Node3D
 
 const HALO := """
 shader_type spatial;
-render_mode unshaded, blend_add, cull_disabled, depth_draw_never, depth_test_disabled, shadows_disabled, fog_disabled;
+render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
 uniform float guc = 1.0;
 varying flat vec4 v;
 void vertex() {
@@ -14,6 +14,8 @@ void vertex() {
 	float uzak = length(c);
 	v.a *= smoothstep(1.2, 5.0, uzak) * (1.0 - smoothstep(55.0, 85.0, uzak));
 	float boy = length(MODEL_MATRIX[1].xyz) * (1.0 + uzak * 0.02) * step(0.003, v.a);
+	// Kendi direği ve duvarı kesmesin diye kameraya doğru çekilir; önündeki engel yine örter.
+	c *= 1.0 - min(0.9, uzak * 0.3) / max(uzak, 0.01);
 	POSITION = PROJECTION_MATRIX * vec4(c + vec3(VERTEX.xy * boy, 0.0), 1.0);
 }
 void fragment() {

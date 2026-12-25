@@ -29,6 +29,7 @@ Oynanış, görevler, yıllar, çarpışma kutuları ve açılış anonsu 1.27.0
 ## 1.29.0: rakiplere yaklaşma turu
 
 - **Silahlar ve ateş** (`scripts/arsenal.gd`, `gun_3d.gd`, `namlu.gd`, `iz_katmani.gd`): basılı tutunca atan üç ana silah, ikinci silah, sopa. Mermi izi, kovan, kurşun deliği, yerde kan, toz ve duman hazır havuzdan çizilir; oyun ortasında düğüm açılmaz. Parçacık (CPUParticles3D) kullanılmaz: rengi bazı sürücülerde siyah çıkıyordu.
+- **Tüfek modelleri** (`tools/harita/silah3.py`): kaynak dokusu her üçgene ayrı kare veriyordu, yakından kırık görünüyordu. Renk köşelere yazıldı, normaller kaynaklandı; dört silah üç ortak dokuyu (çizik çelik, polimer, ahşap) kullanır.
 - **Gövde** (`beden.gd`): bacaklar yürürken üst gövde nişan alır, şarjör değiştirir, tepki verir; sol el silahı tutar.
 - **Düşman** (`enemy.gd`): siper alır, siperden bakıp ateş eder, yandan dolaşır.
 - **Ekran** (`hud.gd`, `hud_overlay.gd`, `mini_harita.gd`, `silah_karti.gd`, `savas_hud.gd`): küçük harita, pusula, silah kartları, iki ateş tuşu, eğilme, yuvarlanma.

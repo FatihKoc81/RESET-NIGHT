@@ -33,7 +33,7 @@ func _run() -> void:
 	for page in ["weapons", "equipment", "character", "garage", "profile", "market", "messages", "settings", "missions", "achievements", "ranking", "event", "rewards", "coop"]:
 		current_scene._on_home_action(page)
 		await _look(page)
-	for gun in ["pistol", "shotgun", "tufek", "makineli", "kalas", "bat"]:
+	for gun in ["tufek", "makineli", "kalas", "standard", "breach", "pistol", "bat"]:
 		current_scene._show_weapons(gun)
 		await _look("silah " + gun)
 	for tab in ["silah", "kiyafet", "gelistir", "takas"]:
@@ -98,6 +98,9 @@ func _look(name: String) -> void:
 			words = (c as Label).text
 		elif c is Button:
 			words = (c as Button).text
+			# Resimli düğmenin ekran okuyucu yazısı görünmez.
+			if c.get_theme_color("font_color").a < 0.05:
+				words = ""
 		if c is Button and (c as Button).get_theme_stylebox("normal") is StyleBoxFlat and not (c as Button).flat:
 			_bad(name, c, words, "sade düğme")
 		if words.strip_edges() == "":

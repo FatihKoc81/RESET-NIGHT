@@ -825,12 +825,15 @@ func laser_to(point: Vector3, hot: bool) -> void:
 		return
 	if _laser_mesh == null:
 		_laser_mesh = BoxMesh.new()
-		_laser_mesh.size = Vector3(0.018, 0.018, 1.0)
+		_laser_mesh.size = Vector3(0.009, 0.009, 1.0)
 		var red:= StandardMaterial3D.new()
 		red.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		red.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		red.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-		red.albedo_color = Color(1.0, 0.08, 0.05, 0.75)
+		red.albedo_color = Color(1.0, 0.08, 0.05, 0.6)
+		red.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+		red.distance_fade_min_distance = 0.8
+		red.distance_fade_max_distance = 4.0
 		_laser_mesh.material = red
 	if not is_instance_valid(_laser):
 		_laser = MeshInstance3D.new()
@@ -843,7 +846,7 @@ func laser_to(point: Vector3, hot: bool) -> void:
 		return
 	_laser.scale = Vector3.ONE
 	_laser.look_at_from_position((muzzle + point) * 0.5, point, Vector3.UP)
-	var thick:= 2.6 if hot else 1.0
+	var thick:= 2.0 if hot else 1.0
 	_laser.scale = Vector3(thick, thick, length)
 	_laser.visible = not hot or Engine.get_physics_frames() % 6 < 4
 

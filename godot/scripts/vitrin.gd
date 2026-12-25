@@ -46,8 +46,8 @@ func _init() -> void:
 	env.environment = e
 	_view.add_child(env)
 	_sun(Vector3(-34, 38, 0), Color(1.0, 0.9, 0.78), 1.35)
-	_sun(Vector3(-8, 214, 0), Color(1.0, 0.26, 0.16), 1.5)
-	_sun(Vector3(-14, 138, 0), Color(0.45, 0.62, 1.0), 1.2)
+	_sun(Vector3(-8, 214, 0), Color(1.0, 0.36, 0.24), 0.9)
+	_sun(Vector3(-14, 138, 0), Color(0.6, 0.72, 1.0), 1.1)
 	_pivot = Node3D.new()
 	_view.add_child(_pivot)
 	_camera = Camera3D.new()
@@ -97,7 +97,7 @@ func gun(model: String) -> void:
 		body.rotation = Vector3(0, 0, -PI / 2 + 0.12)
 	_swap(holder)
 	_lift = 0.0
-	_frame(holder, 0.8)
+	_frame(holder, 0.92)
 	_goal = 0.42
 	_turn = 1.5
 	_spin = 0.12

@@ -111,6 +111,9 @@ void fragment() {
 	renk *= 1.0 - 0.45 * smoothstep(0.52, 0.78, k2) * (1.0 - abs(wn.y));
 	kaba = mix(kaba, kaba * 0.72, islak * (1.0 - alt * 0.5));
 #endif
+#ifdef TEL
+	renk *= 0.66;
+#endif
 	vec3 nw = normalize((INV_VIEW_MATRIX * vec4(n, 0.0)).xyz);
 	vec3 v = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
 	vec3 refl = reflect(-v, nw);
@@ -118,6 +121,9 @@ void fragment() {
 	vec3 isik; vec3 dogru = vec3(0.0, 1.0, 0.0); float odak = 0.0; vec3 b;
 #ifdef HARITA
 	vec4 la = texture(lm_a, UV2);
+	vec3 taban = ac_a(la.rgb);
+	// Kızıl alarm lambasının duvarı pembeye boyamaması için: ateşin turuncusuna dokunmaz.
+	taban *= mix(1.0, 0.34, smoothstep(0.36, 0.2, taban.g / max(taban.r, 0.0001)));
 	b = ac(texture(lm_b, UV2).rgb);
 	ay = la.a;
 	vec3 y = texture(yon, UV2).xyz * 2.0 - 1.0;
@@ -125,7 +131,7 @@ void fragment() {
 	dogru = y / max(odak, 0.01);
 	// düz yüzeyde tam 1: yön haritası yanılsa da duvar kararmaz
 	float k = clamp(mix(1.0, (max(dot(nw, dogru), 0.0) + 0.2) / (max(dot(normalize(wn), dogru), 0.0) + 0.2), odak), 0.25, 2.2);
-	isik = (ac_a(la.rgb) + b * guc) * k;
+	isik = (taban + b * guc) * k;
 #else
 	vec3 ca = ac_a(COLOR.rgb);
 	b = vec3(1.0, 0.80, 0.56) * COLOR.a * COLOR.a * COLOR.a * R;
