@@ -23,6 +23,7 @@ uniform sampler2D gurultu : filter_linear_mipmap, repeat_enable;
 uniform float guc = 1.0;
 uniform float kabar = 1.0;
 varying vec3 p;
+vec3 kodla(vec3 c) { return max(1.055 * pow(max(c, vec3(0.0)), vec3(0.416666667)) - 0.055, vec3(0.0)); }
 float dalga(vec2 q) {
 	return texture(gurultu, q * 0.021 + vec2(TIME * 0.0060, TIME * 0.0035)).r * 0.62
 		+ texture(gurultu, q.yx * 0.067 - vec2(TIME * 0.011, TIME * 0.008)).r * 0.27
@@ -46,11 +47,11 @@ void fragment() {
 	vec3 c = textureLod(pano, uv, 1.5 + uzak * 0.02).rgb;
 	c = c * c * c * 6.0 * mix(0.3, 1.0, guc);
 	float f = 0.03 + 0.97 * pow(1.0 - max(dot(n, v), 0.0), 5.0);
-	ALBEDO = vec3(0.004, 0.012, 0.016);
+	ALBEDO = kodla(vec3(0.004, 0.012, 0.016));
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 	ROUGHNESS = 0.12;
 	SPECULAR = 0.6;
-	EMISSION = vec3(0.0016, 0.0045, 0.0062) * (0.6 + h) + c * f + vec3(0.02, 0.024, 0.028) * smoothstep(0.71, 0.80, h) * kabar;
+	EMISSION = kodla(vec3(0.0016, 0.0045, 0.0062) * (0.6 + h) + c * f + vec3(0.02, 0.024, 0.028) * smoothstep(0.71, 0.80, h) * kabar);
 }
 """
 

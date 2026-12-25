@@ -77,7 +77,8 @@ func _run() -> void:
 	check(d.harbor and session.chapter==2 and current_scene.find_child("Karadeniz", true, false)!=null, "Harita yanlış")
 	check(get_nodes_in_group("loot_containers").size()==3, "İkmal sayısı")
 	var builder := get_first_node_in_group("build_system")
-	p.global_position = Vector3(3,.2,23)
+	# Panonun (4, 20.5) dışında açık bir yer.
+	p.global_position = Vector3(0,.2,24)
 	builder.build("turret")
 	if builder._turrets.is_empty():
 		for hit in blockers(p):

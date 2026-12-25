@@ -25,13 +25,16 @@ uniform float islak = 0.35;
 uniform float yagmur = 0.0;
 uniform vec3 ek_isik = vec3(0.0);
 uniform float poz = 1.0;
-uniform float gece = 1.6;
+uniform float gece = 1.3;
 varying vec3 wp;
 varying vec3 wn;
 varying float ay;
 const float R = 6.0;
 // küp kökü kodlu ışık (karanlıkta yeterli basamak): B lambaları 6, A gök ve ateş 2 aralığında
 vec3 ac(vec3 c) { return c * c * c * R; }
+// Compatibility çizicisi ALBEDO ve EMISSION'ı sRGB bekler, dokuyu da sRGB verir; hesap doğrusal yapılır.
+vec3 dogrusal(vec3 c) { return c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878); }
+vec3 kodla(vec3 c) { return max(1.055 * pow(max(c, vec3(0.0)), vec3(0.416666667)) - 0.055, vec3(0.0)); }
 vec3 ac_a(vec3 c) {
 	c = c * c * c * 2.0;
 	float l = dot(c, vec3(0.3, 0.5, 0.2));
@@ -71,7 +74,7 @@ void fragment() {
 	n = normalize(TANGENT * t.x + BINORMAL * t.y + NORMAL * t.z);
 #endif
 	float kaba = m.g;
-	vec3 renk = a.rgb;
+	vec3 renk = dogrusal(a.rgb);
 	vec3 yn = wn;
 #ifdef ZEMIN
 	float g1 = texture(gurultu, wp.xz * 0.031).r;
@@ -148,13 +151,13 @@ void fragment() {
 #endif
 	float sp = pow(max(dot(refl, dogru), 0.0), mix(5.0, 90.0, par * par)) * odak;
 	parla += isik * sp * par * par * 0.55;
-	ALBEDO = renk;
+	ALBEDO = kodla(renk);
 	NORMAL = n;
 	ROUGHNESS = max(kaba, 0.06);
 	SPECULAR = 0.4;
-	EMISSION = (renk * isik * m.r + parla) * poz;
+	EMISSION = kodla((renk * isik * m.r + parla) * poz);
 #ifdef YAZI
-	EMISSION = (renk * isik + parla) * poz;
+	EMISSION = kodla((renk * isik + parla) * poz);
 #endif
 #ifdef TEL
 	ALPHA = a.a;
@@ -297,7 +300,7 @@ static func beam_material() -> ShaderMaterial:
 shader_type spatial;
 render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
 uniform vec3 renk = vec3(0.55, 0.65, 0.85);
-uniform float guc = 0.085;
+uniform float guc = 0.15;
 void fragment() {
 	float kenar = pow(abs(dot(normalize(NORMAL), VIEW)), 1.8);
 	float boy = clamp(UV.y * 2.0, 0.0, 1.0);

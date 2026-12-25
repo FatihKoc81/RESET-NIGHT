@@ -109,7 +109,8 @@ def _doldur(p,o):
         s2=np.zeros((k,3));w2=np.zeros(k); mm=W[E[:,1]]>0; e=E[mm]; np.add.at(s2,e[:,0],S[e[:,1]]/W[e[:,1]][:,None]); np.add.at(w2,e[:,0],1); g=bos&(w2>0); S[g]=s2[g]; W[g]=w2[g]
     return (S/np.maximum(W,1e-6)[:,None])[w]
 ARALIK=6.; ARALIK_A=2.   # küp kökü kodlama: karanlıkta yeterli basamak kalsın
-def kod(c,a=ARALIK): return (np.cbrt(np.clip(c/a,0,1))*255+np.random.default_rng(0).uniform(-.5,.5,c.shape)).round().clip(0,255).astype(np.uint8)
+def kis(c,a): return c*np.minimum(1.,a/np.maximum(c.max(-1,keepdims=True),1e-9))   # rengi bozmadan kırp
+def kod(c,a=ARALIK): return (np.cbrt(np.clip(kis(c,a)/a,0,1))*255+np.random.default_rng(0).uniform(-.5,.5,c.shape)).round().clip(0,255).astype(np.uint8)
 def yon_haritasi(h):
     d=h.lmA[...,4:7]+h.lmB[...,4:7]; l=(h.lmA[...,:3]+h.lmB[...,:3]).mean(-1,keepdims=True); d=d/np.maximum(l,1e-5); n=np.linalg.norm(d,axis=-1,keepdims=True); d=d*np.minimum(1,.98/np.maximum(n,1e-6)); return ((d*.5+.5)*255).round().clip(0,255).astype(np.uint8)
 TINT=np.array([1.,.80,.56])
@@ -132,7 +133,7 @@ def yaz(h,kl,hucre=16.):
             ps=gr[key][mt]; b=0;I=[]
             for p in ps: I.append(p['I']+b); b+=len(p['P'])
             P,N,U=[np.concatenate([p[k] for p in ps]) for k in 'PNU']; k={}
-            if mt.endswith('_vc'): A=np.concatenate([p['cA'] for p in ps]); B=np.concatenate([p['cB'] for p in ps]); k['C']=np.concatenate([np.cbrt(np.clip(A/ARALIK_A,0,1)),np.cbrt(np.clip((B@[.3,.59,.11])[:,None]/ARALIK/(TINT@[.3,.59,.11]),0,1))],1)
+            if mt.endswith('_vc'): A=np.concatenate([p['cA'] for p in ps]); B=np.concatenate([p['cB'] for p in ps]); k['C']=np.concatenate([np.cbrt(np.clip(kis(A,ARALIK_A)/ARALIK_A,0,1)),np.cbrt(np.clip((B@[.3,.59,.11])[:,None]/ARALIK/(TINT@[.3,.59,.11]),0,1))],1)
             else: k['U2']=np.concatenate([p['U2'] for p in ps])
             pr.append(w.prim(P,N,U,np.concatenate(I),mi[mt],**k)); say+=sum(map(len,I))//3
         w.j['meshes'].append(dict(name=key,primitives=pr)); w.j['nodes'].append(dict(name=key,mesh=len(w.j['meshes'])-1)); w.j['scenes'][0]['nodes'].append(len(w.j['nodes'])-1)

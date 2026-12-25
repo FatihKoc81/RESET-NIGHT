@@ -185,7 +185,7 @@ func _probe(what: String) -> void:
 func _tune(chapter: int) -> void:
 	var map := get_first_node_in_group("karakol_map")
 	var env: Environment = (current_scene.find_child("WorldEnvironment", true, false) as WorldEnvironment).environment
-	for row in [[4, 1.8, 1.6], [4, 2.4, 1.6], [4, 3.2, 1.6], [4, 2.4, 2.6], [2, 1.6, 1.8], [2, 2.2, 1.8], [2, 1.6, 3.0], [3, 2.4, 2.0]]:
+	for row in [[4, 1.0, 1.3], [4, 1.5, 1.3], [4, 2.0, 1.3], [4, 1.5, 2.2], [2, 1.0, 1.3], [2, 0.7, 1.3], [2, 1.0, 2.0], [4, 1.5, 0.8]]:
 		env.tonemap_mode = row[0]
 		env.tonemap_exposure = row[1]
 		if map != null and map.gercek != null:

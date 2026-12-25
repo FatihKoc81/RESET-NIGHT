@@ -72,7 +72,7 @@ func _environment() -> void:
 	e.fog_density = 0.0095
 	e.fog_sky_affect = 0.25
 	e.tonemap_mode = Environment.TONE_MAPPER_AGX
-	e.tonemap_exposure = 2.4
+	e.tonemap_exposure = 1.5
 	e.glow_enabled = true
 	e.glow_intensity = 0.6
 	e.glow_bloom = 0.06
