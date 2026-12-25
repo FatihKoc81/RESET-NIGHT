@@ -98,6 +98,7 @@ var _mag_hand: MeshInstance3D
 var _mag_from := -1.0
 var _mag_to := -1.0
 var _look := 0.0
+var _darbe_ms := -9999
 var _roll_left := 0.0
 var _posed := false
 var _walk_clip := "Walk"
@@ -479,9 +480,27 @@ func trigger_reload(seconds := 0.0) -> void:
 		_mag_from = length * 0.24
 		_mag_to = length * 0.68
 
+## Merminin değdiği yere göre tepki: baş geriye savrulur, omuz döner, bacak bükülür.
+func darbe(at: Vector3, dir: Vector3, guc := 1.0) -> int:
+	if dead or _beden == null or skeleton == null:
+		return 1
+	var yerel := skeleton.global_transform.affine_inverse() * at
+	var yon := (skeleton.global_basis.orthonormalized().inverse() * dir)
+	yon.y = 0.0
+	if yon.length() < 0.05:
+		return 1
+	var boy := at.y - global_position.y
+	var yer := 0 if boy > 1.5 else (4 if boy < 0.82 else (1 if absf(yerel.x) < 0.09 else (2 if yerel.x > 0.0 else 3)))
+	_beden.active = true
+	_darbe_ms = Time.get_ticks_msec()
+	_beden.darbe(yer, yon.normalized(), guc * (1.25 if yer == 0 else 1.0))
+	return yer
+
 func trigger_hit() -> void:
 	if _oneshot > 0.0 or (_layer_left > 0.0 and _beden.clip in ["Reload_Gun", "Reload_Pistol"]):
 		return
+	if Time.get_ticks_msec() - _darbe_ms < 90 and randf() < 0.65:
+		return   # yerel sarsma yeter; her mermide aynı hareket oynamasın
 	_layer_play("HitRecieve" if randf() < 0.5 else "HitRecieve_2", 1.25, true, 0.7)
 
 ## Ağır darbe: sopa ya da yakın pompalı geriye sendeletir.

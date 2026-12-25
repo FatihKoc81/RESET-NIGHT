@@ -85,7 +85,7 @@ var _restart_button: Button
 var _fog_env: Environment
 var _beacons:= {}
 var _extract_beacon: Node3D
-var _subtitle: Label
+var _subtitle: Control
 var _subtitle_timer:= 0.0
 var _lines: Array = []
 var _boss_root: Control
@@ -624,7 +624,7 @@ func _render_status(delta: float) -> void:
 	var minutes := (20*60 + mini(659, floori(elapsed*660.0/NIGHT_LENGTH))) % 1440
 	if is_instance_valid(_timer_label):
 		_timer_label.text = ("ŞAFAĞA  %02d" % secs) if stage == Stage.EXTRACT else ("GECE  %02d:%02d" % [minutes / 60, minutes % 60])
-		_stats_label.text = "İMHA %d   •   SKOR %d   •   +%d KREDİ" % [kills, score, kill_credits]
+		_stats_label.text = "%d İMHA" % kills
 	if _flash_alpha > 0.0:
 		_flash_alpha = maxf(0.0, _flash_alpha - delta * 0.9)
 		_flash.modulate.a = clampf(_flash_alpha * 1.5, 0.0, 1.0)
@@ -1177,17 +1177,11 @@ func _build_ui() -> void:
 		bar.visible = false
 		root.add_child(bar)
 		_letterbox.append(bar)
-	_subtitle = _make_label(root, 18, Color("#f4ead9"))
-	_subtitle.anchor_left = 0.2
-	_subtitle.anchor_right = 0.72
-	_subtitle.anchor_top = 1.0
-	_subtitle.anchor_bottom = 1.0
-	# Kurma düğmelerinin üstünde kalsın, yazı onların içine girmesin.
-	_subtitle.offset_top = -300.0
-	_subtitle.offset_bottom = -222.0
-	_subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_subtitle.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	# Telsiz iletileri solda, görev satırının altında: karakterin üstünü örtmez.
+	_subtitle = preload("res://scripts/telsiz_karti.gd").new()
+	_subtitle.position = Vector2(208, 92)
 	_subtitle.modulate.a = 0.0
+	root.add_child(_subtitle)
 	_boss_root = _bar_control(root, 420.0, 104.0)
 	_boss_root.set("icon", "kafa")
 	_build_hold_bar(root)
@@ -1204,7 +1198,7 @@ func _build_ui() -> void:
 	_timer_label.offset_bottom = 70.0
 	_timer_label.text = "GECE  20:00"
 
-	_stats_label = _make_label(root, 18, Color(0.95, 0.93, 0.9, 0.95))
+	_stats_label = _make_label(root, 16, Color(0.95, 0.93, 0.9, 0.72))
 	_stats_label.anchor_left = 0.5
 	_stats_label.anchor_right = 0.5
 	_stats_label.offset_left = -220.0

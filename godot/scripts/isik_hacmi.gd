@@ -120,7 +120,7 @@ void fragment() {
 	float us = mix(8.0, 300.0, par * par);
 	vec3 parla = I * pow(max(dot(nw, h), 0.0), us) * (us + 8.0) * 0.04 * (0.25 + 0.75 * mt) * max(dot(nw, yon), 0.0) * m.r;
 	// kenar ışığı: arkadaki parlak hava ve lambalar silueti çizer
-	float k = pow(1.0 - nv, 3.2);
+	float k = pow(1.0 - max(dot(normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz), v), 0.0), 3.2);
 	vec3 arka = max(h0.rgb - (bx * v.x + by * v.y + bz * v.z), vec3(0.0));
 	vec3 son = c * isik * (1.0 - mt) + (cevre * fr + parla * f0 * 14.0) * mix(0.35, 1.0, m.r) + arka * k * 0.16 * kenar_guc * m.r;
 #ifdef ISIMA

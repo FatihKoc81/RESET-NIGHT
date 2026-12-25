@@ -101,6 +101,8 @@ func fire_from(shooter: CharacterBody3D, origin: Vector3, aim: Basis, focused: b
 					layer.pool(Vector3(at.x, body.global_position.y + 0.02, at.z) + Vector3(direction.x, 0, direction.z) * randf_range(0.5, 1.3), randf_range(0.35, 0.7))
 			if head and body.has_method("mark_head"):
 				body.mark_head()
+			if body.has_method("vuruldu"):
+				body.vuruldu(at, direction, 0.55 if pellet_count > 1 else 0.85)
 			body.take_damage(damage_per_pellet * (HEAD_MULT if head else 1.0), true, shooter.global_position)
 			if body.has_method("knockback"):
 				body.knockback(shooter.global_position, 2.5 if pellet_count > 1 else 0.7)

@@ -23,6 +23,10 @@ var left_point := Vector3.ZERO
 var grip := 0.0
 var recoil := 0.0
 
+## Mermi sarsması: vurulan yer (0 baş, 1 gövde, 2 sol omuz, 3 sağ omuz, 4 bacak) yayla geri gelir.
+var _yer := -1
+var _it := Vector3.ZERO      # iskelet uzayında itme ekseni * açı
+var _it_hiz := Vector3.ZERO
 var _angle := 0.0
 var _w := 0.0
 var _g := 0.0
@@ -35,6 +39,36 @@ var _held_pelvis := Quaternion()
 var _fresh := true
 ## klip -> kemik sırasına göre dönüş izi numaraları (son eleman kalça)
 static var _tracks := {}
+
+## yon: merminin gidiş yönü (iskelet uzayında, yatay).
+func darbe(yer: int, yon: Vector3, guc: float) -> void:
+	_yer = yer
+	var eksen := Vector3.UP.cross(yon).normalized()
+	if yer == 2 or yer == 3:
+		eksen = (eksen * 0.45 + Vector3.UP * (1.0 if yer == 2 else -1.0) * signf(yon.z if absf(yon.z) > 0.2 else 1.0) * -0.9).normalized()
+	_it_hiz += eksen * guc * 9.0
+
+func _sars(skeleton: Skeleton3D, delta: float) -> void:
+	_it_hiz += (-_it * 210.0 - _it_hiz * 17.0) * delta
+	_it += _it_hiz * delta
+	_it = _it.limit_length(0.75)
+	var aci := _it.length()
+	if aci < 0.004 and _it_hiz.length() < 0.03:
+		_it = Vector3.ZERO
+		_it_hiz = Vector3.ZERO
+		_yer = -1
+		return
+	if aci < 0.0005:
+		return
+	var eksen := _it / aci
+	# [kemik sırası, pay]
+	var pay: Array = [[[3, 0.45], [4, 0.75], [2, 0.12]], [[0, 0.32], [1, 0.32], [2, 0.36], [4, -0.30]], [[1, 0.30], [2, 0.60], [4, -0.35]], [[1, 0.30], [2, 0.60], [4, -0.35]], [[0, -0.55], [1, -0.25]]][_yer]
+	for p in pay:
+		var pose := skeleton.get_bone_global_pose(_bones[p[0]])
+		skeleton.set_bone_global_pose(_bones[p[0]], Transform3D(Basis(eksen, aci * float(p[1])) * pose.basis, pose.origin))
+	if _yer == 4:
+		var kalca := skeleton.get_bone_global_pose(_pelvis)
+		skeleton.set_bone_global_pose(_pelvis, Transform3D(Basis(eksen, aci * 0.5) * kalca.basis, kalca.origin + Vector3(0, -0.16 * aci, 0)))
 
 func _find(skeleton: Skeleton3D) -> void:
 	_pelvis = skeleton.find_bone("pelvis")
@@ -68,6 +102,8 @@ func _process_modification() -> void:
 	_w = move_toward(_w, weight, delta * (7.5 if weight > _w else 4.5))
 	_g = move_toward(_g, grip, delta * 6.0)
 	_pitch = lerpf(_pitch, pitch, 1.0 - exp(-20.0 * delta))
+	if _yer >= 0:
+		_sars(skeleton, delta)
 	if absf(_angle) < 0.01 and _w < 0.01 and _g < 0.01:
 		_fresh = true
 		return

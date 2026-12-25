@@ -676,22 +676,32 @@ func buzz(ms: int) -> void:
 	if OS.has_feature("mobile") and MobileInputManager.vibration:
 		Input.vibrate_handheld(ms)
 
+var _tempo:= 1.0
+
+func _gergin() -> bool:
+	for foe in get_tree().get_nodes_in_group("enemies"):
+		if foe is Node3D and not bool(foe.get("dead")) and (foe as Node3D).global_position.distance_squared_to(global_position) < 400.0:
+			return true
+	return false
+
 func reload_rifle() -> void:
 	var gun:= ARSENAL.gun(primary_id)
 	if dead or rifle_reload > 0.0 or rifle_ammo >= int(gun.mag) or rifle_reserve <= 0 or roll_left > 0.0:
 		return
+	# Yakında düşman varken eller hızlanır, sakinken şarjör rahat değişir.
+	_tempo = 1.28 if _gergin() else 0.92
 	rifle_reload = float(gun.reload)
 	_reload_steps = 0
 	var visual:= _visual()
 	if visual != null and visual.has_method("trigger_reload"):
-		visual.trigger_reload(rifle_reload)
+		visual.trigger_reload(rifle_reload / _tempo)
 
 func _load_magazine(delta: float) -> void:
 	if rifle_reload <= 0.0:
 		return
 	var gun:= ARSENAL.gun(primary_id)
 	var before:= 1.0 - rifle_reload / float(gun.reload)
-	rifle_reload = maxf(0.0, rifle_reload - delta)
+	rifle_reload = maxf(0.0, rifle_reload - delta * _tempo)
 	var done:= 1.0 - rifle_reload / float(gun.reload)
 	for step in [[0.2, "mag_out"], [0.62, "mag_in"], [0.86, "bolt"]]:
 		if before < float(step[0]) and done >= float(step[0]):

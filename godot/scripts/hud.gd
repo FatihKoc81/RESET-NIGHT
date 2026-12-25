@@ -60,6 +60,10 @@ func _ready() -> void:
 
 	broadcast_label.text = ("EKİP %02d  •  " % (NetworkManager.roster.find(multiplayer.get_unique_id())+1) if NetworkManager.in_match else "ARINMA AKTİF  •  ") + YEARS.date_of(NetworkManager.chapter) + "  •  " + YEARS.map_name(NetworkManager.chapter)
 	broadcast_label.add_theme_color_override("font_color", Color("#ff8a7a"))
+	# Gecenin tarihi başta okunur, sonra ekrandan çekilir.
+	var sonsun := broadcast_label.create_tween()
+	sonsun.tween_interval(22.0)
+	sonsun.tween_property(broadcast_label, "self_modulate:a", 0.0, 2.0)
 	message_label = _label(_root, "", 19, Color("#ffd58a"))
 	message_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	message_label.modulate.a = 0.0
@@ -174,6 +178,8 @@ func _fire(pressed: bool) -> void:
 func _on_broadcast_changed(message: String, urgent: bool) -> void:
 	if is_instance_valid(broadcast_label):
 		broadcast_label.text = message
+		if urgent:
+			broadcast_label.self_modulate.a = 1.0
 		broadcast_label.add_theme_color_override("font_color", Color("#ff5b55") if urgent else Color("#f2c078"))
 
 func _save_game() -> void:

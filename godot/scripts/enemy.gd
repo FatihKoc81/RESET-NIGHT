@@ -1050,6 +1050,17 @@ func _guards_against(from: Vector3) -> bool:
 	to.y = 0.0
 	return to.length() > 0.01 and ( - global_transform.basis.z).dot(to.normalized()) > 0.4
 
+## Merminin değdiği yer: gövde orada sarsılır, bacaktan vurulan kısa süre tökezler.
+func vuruldu(at: Vector3, dir: Vector3, guc: float) -> void:
+	if dead or _guards_against(at - dir * 3.0):
+		return
+	var visual:= _visual()
+	if visual == null or not visual.has_method("darbe"):
+		return
+	var yer: int = visual.darbe(at, dir, guc * (0.4 if kind in ["boss", "brute"] else 1.0))
+	if yer == 4 and kind not in ["boss", "brute", "shield"]:
+		stun(0.22)
+
 func take_damage(amount: float, personal:= false, from:= Vector3.INF) -> void:
 	if NetworkManager.in_match and not NetworkManager.is_host:
 		return

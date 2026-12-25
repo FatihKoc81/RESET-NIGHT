@@ -35,35 +35,34 @@ func _ready() -> void:
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_layer.add_child(root)
+	# Silah kartlarının (ortadan 194 piksel) sağında küçük tuşlar: ekranın ortası boş kalır.
 	var box := VBoxContainer.new()
 	box.anchor_left = 0.5
 	box.anchor_right = 0.5
 	box.anchor_top = 1.0
 	box.anchor_bottom = 1.0
-	box.offset_left = -310
-	box.offset_right = 310
-	box.offset_top = -214
-	box.offset_bottom = -136
+	box.offset_left = 204
+	box.offset_right = 204 + 206
+	box.offset_top = -134
+	box.offset_bottom = -54
 	box.alignment = BoxContainer.ALIGNMENT_END
+	box.add_theme_constant_override("separation", 1)
 	root.add_child(box)
 	_info = Label.new()
-	_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_info.add_theme_font_size_override("font_size", 16)
-	_info.add_theme_color_override("font_color", Color("#9fd0ff"))
-	_info.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
-	_info.add_theme_constant_override("outline_size", 5)
+	_info.add_theme_font_size_override("font_size", 14)
+	_info.add_theme_color_override("font_color", Color("#ffcf8a"))
+	_info.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+	_info.add_theme_constant_override("outline_size", 4)
 	box.add_child(_info)
 	_bar = HBoxContainer.new()
-	_bar.alignment = BoxContainer.ALIGNMENT_CENTER
-	_bar.add_theme_constant_override("separation", 14)
+	_bar.add_theme_constant_override("separation", 6)
 	box.add_child(_bar)
 	for id in ["sandbag", "barrier", "turret"]:
-		var b := Button.new()
-		b.text = "%s  (%d)" % [NAMES[id], COSTS[id]]
-		b.custom_minimum_size = Vector2(186, 50)
-		b.focus_mode = Control.FOCUS_NONE
-		UI.style(b, "celik", 18)
-		UI.set_icon(b, {"sandbag": "kalkan", "barrier": "kilit", "turret": "nisan"}[id], 22)
+		var b := preload("res://scripts/kur_tusu.gd").new()
+		b.ad = {"sandbag": "TORBA", "barrier": "BETON", "turret": "TARET"}[id]
+		b.puan = int(COSTS[id])
+		b.sembol = {"sandbag": "kalkan", "barrier": "kilit", "turret": "nisan"}[id]
+		b.custom_minimum_size = Vector2(62, 58)
 		b.pressed.connect(build.bind(id))
 		_bar.add_child(b)
 		_buttons[id] = b
@@ -78,9 +77,12 @@ func _process(delta: float) -> void:
 	var calm := bool(_director.allows_trickle()) and not get_tree().paused and not bool(_director.get("finished"))
 	_layer.visible = calm
 	if calm:
-		_info.text = "SAVUNMA HAZIRLIĞI  •  İNŞA PUANI: %d  •  önüne kurulur" % points
+		_info.text = "KUR  •  %d puan" % points
 		for id in _buttons:
-			(_buttons[id] as Button).disabled = points < int(COSTS[id])
+			var kapali: bool = points < int(COSTS[id])
+			if (_buttons[id] as Button).disabled != kapali:
+				(_buttons[id] as Button).disabled = kapali
+				(_buttons[id] as Button).queue_redraw()
 	for t in _turrets:
 		_turret_tick(t, delta)
 
