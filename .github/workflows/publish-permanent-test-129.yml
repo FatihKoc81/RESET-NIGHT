@@ -1,0 +1,84 @@
+name: Publish verified permanent RESET NIGHT Test package
+on:
+  push:
+    branches: [ publish/permanent-test-129 ]
+    paths: [ '.github/workflows/publish-permanent-test-129.yml' ]
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: reset-night-permanent-internet-release
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: FatihKoc81/RESET-NIGHT
+    steps:
+      - name: Verify exact pinned build and create two new Internet-only tags, preserve legacy
+        shell: bash
+        run: |
+          set -euo pipefail
+          immutable=android-test-permanent-1.29.0-v57
+          stable=godot-android-internet-latest
+          asset=RESET-NIGHT-Test.apk
+          candidate=67a26655b3021ae419f48e3cee3cf5e99bafbecf
+          artifact=17859858627
+          zip_sha=77eea4c95843afba56c94853af08f71bc44d8292c04610cbf88acce49bf6a4ef
+          apk_sha=0a12e745a492ca76348b3564772ab23ee013338c9ba28b01a9ad36574f39498b
+          meta_sha=c0873c1c9b0458d4795a9eac7c62ef808e9014cd290c600c2bc731f597addb79
+          apk_bytes=300819130
+          signer=ed07f2a4d97f5479b03bf59721273798a79b8c51e17ac3db9063a9f5834d4051
+          original=godot-android-latest
+          assert_legacy() {
+            gh api "repos/$GH_REPO/releases/441632222" | jq -e --arg tag "$original" '.tag_name==$tag and .draft==false and .prerelease==false and (.assets|length)==2 and any(.assets[]; .name=="RESET-NIGHT-GODOT-Android.apk" and .digest=="sha256:d6b116488b20a7dcd071a9c5f6d0da155a61ccd9d3d0e15828250a752f5aa6f0") and any(.assets[]; .name=="update.json" and .digest=="sha256:3a1004fc41c7aa0a9c06158f9126e888289dca3aef7cbcfac260edb892067d9f")'
+            [[ "$(gh api repos/$GH_REPO/releases/latest --jq .tag_name)" == mobile-latest ]]
+          }
+          verify_new_tag_absent() {
+            local tag="$1"
+            status=$(curl -sS -o /dev/null -w '%{http_code}' "https://api.github.com/repos/$GH_REPO/releases/tags/$tag")
+            [[ "$status" == 404 ]]
+            if gh release view "$tag" >/dev/null 2>&1; then echo "Release exists; refusing any overwrite."; exit 1; fi
+          }
+          assert_legacy
+          verify_new_tag_absent "$immutable"
+          verify_new_tag_absent "$stable"
+          [[ "$(gh api "repos/$GH_REPO/actions/artifacts/$artifact" --jq '.workflow_run.head_sha')" == "$candidate" ]]
+          gh api "repos/$GH_REPO/actions/artifacts/$artifact/zip" > candidate.zip
+          echo "$zip_sha  candidate.zip" | sha256sum -c -
+          unzip -q candidate.zip -d candidate
+          cd candidate
+          echo "$apk_sha  $asset" | sha256sum -c -
+          echo "$meta_sha  update.json" | sha256sum -c -
+          jq -e --arg sha "$apk_sha" --arg asset "$asset" --argjson n "$apk_bytes" '.packageName=="com.fatihkoc.resetnight.godot3d.internet" and .versionCode==57 and .versionName=="1.29.0-test" and .asset==$asset and .sha256==$sha and .bytes==$n' update.json
+          sdk=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
+          "$sdk" verify --print-certs "$asset" | grep -F "$signer"
+          versioned=RESET-NIGHT-1.29.0-Test.apk
+          cp "$asset" "$versioned"
+          verify_new_tag_absent "$immutable"
+          gh release create "$immutable" --target "$candidate" --title "RESET NIGHT 1.29.0 Test APK (57)" --notes "Permanent independent Test package com.fatihkoc.resetnight.godot3d.internet; existing original Internet signing certificate. Coexists with original package, independent saves. Not a Play release." --draft --prerelease --latest=false
+          gh release upload "$immutable" "$versioned"
+          gh release edit "$immutable" --draft=false --prerelease --latest=false
+          gh api "repos/$GH_REPO/releases/tags/$immutable" | jq -e --arg a "$versioned" --arg sha "sha256:$apk_sha" --argjson n "$apk_bytes" '.prerelease==true and .draft==false and (.assets|length)==1 and any(.assets[]; .name==$a and .digest==$sha and .size==$n)'
+          curl -fsSL --retry 3 --max-time 180 "https://github.com/$GH_REPO/releases/download/$immutable/$versioned" -o published.apk
+          echo "$apk_sha  published.apk" | sha256sum -c -
+          cmp "$asset" published.apk
+          assert_legacy
+          verify_new_tag_absent "$stable"
+          gh release create "$stable" --target "$candidate" --title "RESET NIGHT Test APK permanent update channel" --notes "Exact dedicated Test package com.fatihkoc.resetnight.godot3d.internet, version 1.29.0-test (57), same signing key. Fixed Test APK and metadata names for updates. Not a Play release." --draft --prerelease --latest=false
+          gh release upload "$stable" "$asset"
+          gh release upload "$stable" update.json
+          gh release edit "$stable" --draft=false --prerelease --latest=false
+          gh api "repos/$GH_REPO/releases/tags/$stable" | jq -e --arg a "$asset" --arg sha "sha256:$apk_sha" --arg meta "sha256:$meta_sha" --argjson n "$apk_bytes" '.prerelease==true and .draft==false and (.assets|length)==2 and any(.assets[]; .name==$a and .digest==$sha and .size==$n) and any(.assets[]; .name=="update.json" and .digest==$meta)'
+          base="https://github.com/$GH_REPO/releases/download/$stable"
+          curl -fsSL --retry 3 --max-time 180 "$base/$asset" -o published.apk
+          curl -fsSL --retry 3 --max-time 30 "$base/update.json" -o published.json
+          echo "$apk_sha  published.apk" | sha256sum -c -
+          echo "$meta_sha  published.json" | sha256sum -c -
+          cmp "$asset" published.apk
+          cmp update.json published.json
+          gh release view "$immutable" --json url,isPrerelease,isDraft,assets
+          gh release view "$stable" --json url,isPrerelease,isDraft,assets
+          assert_legacy
