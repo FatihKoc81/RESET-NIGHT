@@ -197,6 +197,37 @@ func build(ad: String, wet: float, rain: bool) -> void:
 				cache[key] = _material(key, wet, rain)
 			mi.set_surface_override_material(s, cache[key])
 
+## Birbirinin aynısı olan dokular bir kez yüklenir (bellek ve APK boyu).
+const ORTAK := {
+	"c_E_Trim_FLR_1_orm": "c_Concrete_FLR_1_orm",
+	"c_E_Walls_FLR_1_orm": "c_Concrete_FLR_1_orm",
+	"c_E_Walls_FLR_4_orm": "c_Concrete_FLR_1_orm",
+	"c_Maskedstuff_1_orm": "c_Concrete_FLR_1_orm",
+	"c_Material_2_alb": "c_E_Facade_Flr_1_alb",
+	"c_Material_2_nor": "c_E_Facade_Flr_1_nor",
+	"c_Material_2_orm": "c_Concrete_FLR_1_orm",
+	"celik_nor": "beyaz_boya_nor",
+	"celik_orm": "beyaz_boya_orm",
+	"govde_boya_nor": "beyaz_boya_nor",
+	"govde_boya_orm": "beyaz_boya_orm",
+	"kn_kirmizi_nor": "kn_gri_nor",
+	"kn_kirmizi_orm": "kn_gri_orm",
+	"kn_mavi_nor": "kn_gri_nor",
+	"kn_mavi_orm": "kn_gri_orm",
+	"kn_yesil_nor": "kn_gri_nor",
+	"kn_yesil_orm": "kn_gri_orm",
+	"sari_boya_nor": "beyaz_boya_nor",
+	"sari_boya_orm": "beyaz_boya_orm",
+	"siyah_boya_nor": "beyaz_boya_nor",
+	"siyah_boya_orm": "beyaz_boya_orm",
+	"turuncu_boya_nor": "beyaz_boya_nor",
+	"turuncu_boya_orm": "beyaz_boya_orm",
+}
+
+func _doku(kind: String, tur: String, uzanti := "jpg") -> Texture2D:
+	var ad := kind + "_" + tur
+	return _tex("%sdokular/%s.%s" % [DIR, ORTAK.get(ad, ad), uzanti])
+
 func _tex(path: String) -> Texture2D:
 	return load(path) as Texture2D if ResourceLoader.exists(path) else null
 
@@ -207,7 +238,7 @@ func _material(key: String, wet: float, rain: bool) -> ShaderMaterial:
 	var see_through := kind.begins_with("tel")
 	if baked:
 		flags += "#define HARITA\n"
-	var bump := _tex("%sdokular/%s_nor.jpg" % [DIR, kind])
+	var bump := _doku(kind, "nor")
 	if bump != null:
 		flags += "#define KABARTMA\n"
 	if GROUND.has(kind):
@@ -231,11 +262,11 @@ func _material(key: String, wet: float, rain: bool) -> ShaderMaterial:
 		_shaders[flags] = sh
 	var mat := ShaderMaterial.new()
 	mat.shader = _shaders[flags]
-	mat.set_shader_parameter("alb", _tex("%sdokular/%s_alb.%s" % [DIR, kind, "png" if see_through else "jpg"]))
+	mat.set_shader_parameter("alb", _doku(kind, "alb", "png" if see_through else "jpg"))
 	mat.set_shader_parameter("ton", TON.get(kind, 1.0))
 	if bump != null:
 		mat.set_shader_parameter("nor", bump)
-	var orm := _tex("%sdokular/%s_orm.jpg" % [DIR, kind])
+	var orm := _doku(kind, "orm")
 	if orm != null:
 		mat.set_shader_parameter("orm", orm)
 	if baked:
