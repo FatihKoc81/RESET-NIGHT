@@ -173,10 +173,11 @@ jobs:
           echo no | $tools/avdmanager create avd --force -n R -k "$img" --device pixel_4 --path $ANDROID_AVD_HOME/R.avd
           [ -f $ANDROID_AVD_HOME/R.ini ] || printf 'avd.ini.encoding=UTF-8\npath=%s/R.avd\ntarget=android-33\n' "$ANDROID_AVD_HOME" > $ANDROID_AVD_HOME/R.ini
           sudo chmod 666 /dev/kvm
-          emulator -avd R -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back none -camera-front none -memory 3072 -cores 3 > emu.log 2>&1 &
+          emulator -avd R -no-window -no-audio -no-boot-anim -no-snapshot -gpu swangle_indirect -camera-back none -camera-front none -memory 3072 -cores 3 > emu.log 2>&1 &
           for n in {1..100}; do [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 3; done
           adb shell wm size 720x1600; adb shell wm density 300
           id=com.fatihkoc.resetnight.godot3d.yillar.test
+          adb shell settings put secure immersive_mode_confirmations confirmed
           adb install --no-streaming apk/pc.apk; adb logcat -c
           adb shell am start -W -n "$(adb shell cmd package resolve-activity --brief $id | tr -d '\r' | tail -1)"
           sleep 25; adb exec-out screencap -p > out/tel-1.png

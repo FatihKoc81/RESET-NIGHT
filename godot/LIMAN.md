@@ -4,7 +4,7 @@ Android için tek APK, sürüm kodu 54. ARM64 telefonlar ve x86_64 emülatörler
 
 ## İkinci yıla başlama
 
-Hikâye menüsünde **2. Yıl / Liman** seçeneği doğrudan açıktır. Gece saat 20.00’de başlar.
+Liman 1.27.0'dan beri 20 Temmuz 2026 gecesidir (bkz. `YILLAR.md`): 2025 kazanılınca ya da eski sürümde oynanmışsa açıktır. Gece saat 20.00’de başlar.
 
 1. Üç ikmal sandığının yanına git ve arama tamamlanana kadar bekle.
 2. Önce batı, ardından doğu panosunda altışar saniye kal. Bir panoya enerji verdiğinde gelen saldırganları durdur. İkinci saldırıda çete lideri de savaşır.

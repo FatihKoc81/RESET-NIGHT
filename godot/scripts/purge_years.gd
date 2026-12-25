@@ -73,19 +73,19 @@ const BUILT := [
 		"name": "EN KARA GECE", "tag": "HEPSİ BİRDEN",
 		"news": "Fırtına, karanlık, nişancılar ve iki lider. Feribot iki saldırı sonra kalkıyor.",
 		"weather": "storm", "blackout": true, "bosses": 2, "slots": 4,
-		"waves": [11, 12, 14], "gunners": [3, 3, 4], "shields": [2, 3, 3], "throwers": [2, 2, 2], "snipers": [1, 1, 2], "rush": [9, 8],
+		"waves": [11, 12, 13], "gunners": [2, 3, 4], "shields": [2, 3, 3], "throwers": [2, 2, 2], "snipers": [1, 1, 2], "rush": [9, 8],
 		"boss": "TETİK", "boss2": "BALYOZ", "boss_gun": true,
 	},
 ]
 
 ## 11. bölümden sonrası: harita sırayla döner, koşullar bu listelerden gelir, sayılar HARDEST'e kadar artar.
 const LATER := [
-	{"name": "KAPILAR KIRILDI", "tag": "SAĞANAK", "weather": "rain", "tasks": {2: "wounded"}, "boss": "BALYOZ", "boss2": "HAYALET"},
-	{"name": "KARANLIK RIHTIM", "tag": "ELEKTRİK YOK", "blackout": true, "boss": "KAPTAN KARA", "boss2": "TETİK"},
+	{"name": "KAPILAR KIRILDI", "tag": "SAĞANAK", "weather": "rain", "runners": 0.2, "tasks": {2: "wounded"}, "boss": "BALYOZ", "boss2": "HAYALET"},
+	{"name": "KARANLIK RIHTIM", "tag": "ELEKTRİK YOK", "blackout": true, "runners": 0.15, "boss": "KAPTAN KARA", "boss2": "TETİK"},
 	{"name": "FIRTINADA NÖBET", "tag": "FIRTINA", "weather": "storm", "tasks": {3: "wounded"}, "boss": "YILDIRIM", "boss2": "KASAP"},
 	{"name": "SİSLİ LİMAN", "tag": "GÖRÜŞ YOK", "weather": "fog", "runners": 0.25, "boss": "HAYALET", "boss2": "AÇ KURT"},
 	{"name": "IŞIKSIZ KARAKOL", "tag": "ELEKTRİK YOK", "blackout": true, "tasks": {1: "generator", 3: "wounded"}, "boss": "KARA MASKE", "boss2": "BALYOZ"},
-	{"name": "KANCA", "tag": "NİŞANCILAR", "boss_gun": true, "boss": "TETİK", "boss2": "KAPTAN KARA"},
+	{"name": "KANCA", "tag": "NİŞANCILAR", "boss": "TETİK", "boss2": "KAPTAN KARA"},
 ]
 
 static func year_of(chapter: int) -> int:

@@ -14,6 +14,10 @@ Oyuncu hareketi (sanal joystick/WASD) → karşı fraksiyondan insan AI düşman
 - Her iki akışta da aynı insan savaşçı AI davranış temeli kullanılır; zombi/undead türleri kullanılmaz.
 - Bu temel, iki tarafın karşılıklı AI çatışmasını sağlar; bölge ele geçirme hedefleri ve gerçek oyunculu takım senkronizasyonu ayrı geliştirme işleridir.
 
+## Yıllar (bölümler)
+- Bölüm = bir yılın 20 Temmuz arınma gecesi; ilk yıl 2025. Kurallar `godot/scripts/purge_years.gd`, ayrıntı `godot/YILLAR.md`.
+- Yeni dosyalar: `purge_years.gd`, `year_screen.gd`, `night_weather.gd`, `validate_years.gd`, `validate_sim.gd`, `validate_shots.gd`, `assets/ui/years/`.
+
 ## Kök dosyalar
 - `README.md`: oyun özeti, kontroller ve APK dağıtım bilgisi.
 - `CLAUDE.md`, `CLAUDE_TASK.md`: Claude proje bağlamı ve görev notları.
