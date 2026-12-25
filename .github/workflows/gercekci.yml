@@ -164,6 +164,9 @@ jobs:
           $BT/apksigner sign --ks k.p12 --ks-pass pass:gecici1 apk/pc.apk
           $BT/aapt2 dump badging out/RESET-NIGHT-imzasiz.apk | grep -E "^package|native-code|application-label:|sdkVersion|targetSdk" | tee out/apk-kimlik.txt
           ls -la out apk | tee -a out/apk-kimlik.txt
+          # GitHub tek dosyada 100 MB'tan büyüğünü almaz: imzasız APK parça parça taşınır.
+          sha256sum out/RESET-NIGHT-imzasiz.apk | tee -a out/apk-kimlik.txt
+          split -b 45M -d out/RESET-NIGHT-imzasiz.apk out/imzasiz.parca- && rm out/RESET-NIGHT-imzasiz.apk
       - name: Sanal telefonda aç
         continue-on-error: true
         timeout-minutes: 14

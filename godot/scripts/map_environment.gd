@@ -487,6 +487,8 @@ func set_power(on: bool) -> void:
 		(s["spot"] as Light3D).visible = on
 	if is_instance_valid(gercek):
 		gercek.set_param("guc", 1.0 if on else 0.015)
+		# Karartmada göz karanlığa alışır: gök ışığı biraz daha seçilir, yol okunur kalır.
+		gercek.set_param("gece", 2.2 if on else 3.4)
 	for row in _power_glow:
 		(row[0] as StandardMaterial3D).emission_energy_multiplier = float(row[1]) if on else 0.03
 		(row[0] as StandardMaterial3D).albedo_color = row[2] if on else (row[2] as Color).darkened(0.8)
