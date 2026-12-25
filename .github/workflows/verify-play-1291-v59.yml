@@ -1,0 +1,127 @@
+name: RESET NIGHT 1.29.1 Play unsigned candidate
+on:
+  push:
+    branches: [candidate/play-1291-v59]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: 11076708
+          accept-android-sdk-licenses: true
+          packages: "platform-tools platforms;android-36 build-tools;36.1.0 ndk;29.0.14206865"
+      - name: Download same Godot 4.6.3 and bundletool as verified source
+        run: |
+          set -euo pipefail
+          base=https://github.com/godotengine/godot-builds/releases/download/4.6.3-stable
+          curl -fsSL --retry 3 "$base/Godot_v4.6.3-stable_linux.x86_64.zip" -o "$RUNNER_TEMP/godot.zip"
+          unzip -oq "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/gd"
+          sudo ln -sf "$RUNNER_TEMP/gd/Godot_v4.6.3-stable_linux.x86_64" /usr/local/bin/godot
+          curl -fsSL --retry 3 "$base/Godot_v4.6.3-stable_export_templates.tpz" -o "$RUNNER_TEMP/templates.tpz"
+          mkdir -p "$HOME/.local/share/godot/export_templates/4.6.3.stable"
+          unzip -jq "$RUNNER_TEMP/templates.tpz" 'templates/android_source.zip' -d "$HOME/.local/share/godot/export_templates/4.6.3.stable"
+          curl -fsSL --retry 3 https://github.com/google/bundletool/releases/download/1.18.2/bundletool-all-1.18.2.jar -o "$RUNNER_TEMP/bundletool.jar"
+          godot --version
+      - name: Prepare Play-only variant, retain exact Test gameplay and native rotation
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          root = Path('godot')
+          p = root/'export_presets.cfg'
+          s = p.read_text().replace('name="Android"', 'name="Android Play"', 1).replace('custom_features=""','custom_features="play_store"',1)
+          s = s.replace('gradle_build/export_format=0','gradle_build/target_sdk="36"\ngradle_build/export_format=1').replace('com.fatihkoc.resetnight.godot3d.internet','com.fatihkoc.resetnight.godot3d')
+          s=s.replace('package/name="RESET NIGHT Test"','package/name="RESET NIGHT"').replace('package/signed=true','package/signed=false').replace('version/code=58','version/code=59').replace('version/name="1.29.1-test"','version/name="1.29.1"')
+          s=s.replace('permissions/custom_permissions=PackedStringArray("android.permission.REQUEST_INSTALL_PACKAGES")','permissions/custom_permissions=PackedStringArray()')
+          s=s.replace('scripts/validate_*.gd','scripts/validate_*.gd,android_updater/*')
+          p.write_text(s)
+          menu = root/'scripts/main_menu_3d.gd'
+          m=menu.read_text().replace('const VERSION_NAME := "1.29.1-test"','const VERSION_NAME := "1.29.1"')
+          m=m.replace('\t_button(tools, "TEST SÜRÜMLERİ", func() -> void: OS.shell_open(TEST_RELEASES), "celik", Vector2(0, 58), "ileri")','\t_button(tools, "GİZLİLİK POLİTİKASI", func() -> void: OS.shell_open("https://fk-game-gizlilik.bluechipmunk4.chatgpt.site/reset-night/"), "celik", Vector2(0, 58), "ileri")')
+          start=m.index('func _check_for_updates() -> void:')
+          end=m.index('\nfunc _slider(',start)
+          m=m[:start]+ 'func _check_for_updates() -> void:\n\tif OS.get_name() == "Android":\n\t\tOS.shell_open("https://play.google.com/store/apps/details?id=com.fatihkoc.resetnight.godot3d")\n\telse:\n\t\t_say("Güncellemeler Google Play Store üzerinden sunulur.")\n\n'+m[end:]
+          menu.write_text(m)
+          # Restore previously approved Play visual treatment at the central render layer.
+          iz=root/'scripts/iz_katmani.gd'
+          a=iz.read_text()
+          for f in ['func mist(at: Vector3, dir: Vector3, amount := 1.0) -> void:', 'func pool(at: Vector3, size: float, grow := 0.0) -> void:']:
+            assert a.count(f)==1
+            a=a.replace(f+'\n',f+'\n\tif OS.has_feature("play_store"):\n\t\treturn\n')
+          iz.write_text(a)
+          assert 'package/unique_name="com.fatihkoc.resetnight.godot3d"' in s and 'REQUEST_INSTALL_PACKAGES' not in s and 'GİZLİLİK POLİTİKASI' in m
+          PY
+          mkdir -p "$HOME/.config/godot" godot/android/build
+          printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\n' "$ANDROID_HOME" "$JAVA_HOME" > "$HOME/.config/godot/editor_settings-4.6.tres"
+          unzip -oq "$HOME/.local/share/godot/export_templates/4.6.3.stable/android_source.zip" -d godot/android/build
+          printf '4.6.3.stable\n' > godot/android/.build_version
+          touch godot/android/build/.gdignore
+          python3 - <<'PY'
+          from pathlib import Path
+          manifest=Path('godot/android/build/src/main/AndroidManifest.xml')
+          s=manifest.read_text()
+          assert 'android:screenOrientation="landscape"' in s or 'android:screenOrientation="sensorLandscape"' in s
+          manifest.write_text(s.replace('android:screenOrientation="landscape"','android:screenOrientation="sensorLandscape"'))
+          p=Path('godot/android/build/build.gradle')
+          p.write_text(p.read_text()+'''
+          // Preserve actual rotation irrespective of device rotation lock.
+          fileTree(dir: projectDir, include: ['src/**/AndroidManifest.xml']).files.each { File manifestFile ->
+              def xml = manifestFile.getText('UTF-8')
+              def rotated = xml.replace('android:screenOrientation="userLandscape"', 'android:screenOrientation="sensorLandscape"')
+              if (xml != rotated) manifestFile.setText(rotated, 'UTF-8')
+          }
+          ''')
+          PY
+      - name: Regression tests for the verified gameplay, mobile startup and scene loading
+        run: |
+          set -euo pipefail
+          godot --headless --path godot --import > "$RUNNER_TEMP/import.log" 2>&1
+          ! grep -E 'SCRIPT ERROR|Parse Error' "$RUNNER_TEMP/import.log"
+          for test in years harbor scenes; do
+            XDG_DATA_HOME="$RUNNER_TEMP/profile-$test" RN_TEST=1 timeout 300 godot --headless --path godot --script "res://scripts/validate_$test.gd" > "$RUNNER_TEMP/test-$test.log" 2>&1 || { tail -60 "$RUNNER_TEMP/test-$test.log"; exit 1; }
+            tail -10 "$RUNNER_TEMP/test-$test.log"
+          done
+          XDG_DATA_HOME="$RUNNER_TEMP/profile-mobile" RN_TEST=1 RN_TEST_MOBILE=1 timeout 240 godot --headless --path godot --script res://scripts/validate_mobile_startup.gd > "$RUNNER_TEMP/test-mobile.log" 2>&1
+          grep -F "MOBILE STARTUP PASSED" "$RUNNER_TEMP/test-mobile.log"
+      - name: Export and validate unsigned Play candidate
+        run: |
+          set -euo pipefail
+          mkdir -p output
+          godot --headless --path godot --export-release "Android Play" "$GITHUB_WORKSPACE/output/RESET-NIGHT-1.29.1-59-Play-UNSIGNED.aab" > "$RUNNER_TEMP/export.log" 2>&1 || { tail -120 "$RUNNER_TEMP/export.log"; exit 1; }
+          aab=output/RESET-NIGHT-1.29.1-59-Play-UNSIGNED.aab
+          java -jar "$RUNNER_TEMP/bundletool.jar" validate --bundle="$aab"
+          java -jar "$RUNNER_TEMP/bundletool.jar" dump manifest --bundle="$aab" --module=base > output/manifest.xml
+          java -jar "$RUNNER_TEMP/bundletool.jar" dump config --bundle="$aab" > output/config.json
+          grep -q PAGE_ALIGNMENT_16K output/config.json
+          python3 - "$aab" <<'PY'
+          import sys, zipfile, re
+          from xml.etree import ElementTree as E
+          root=E.parse('output/manifest.xml').getroot(); a='{http://schemas.android.com/apk/res/android}'
+          assert root.attrib['package']=='com.fatihkoc.resetnight.godot3d'
+          assert root.attrib[a+'versionCode']=='59' and root.attrib[a+'versionName']=='1.29.1'
+          assert int(root.find('uses-sdk').attrib[a+'targetSdkVersion'])>=36
+          assert all(x.attrib.get(a+'name')!='android.permission.REQUEST_INSTALL_PACKAGES' for x in root.findall('uses-permission'))
+          rotations=[x.attrib.get(a+'screenOrientation') for x in root.findall('.//activity')]
+          assert 'sensorLandscape' in rotations,rotations
+          with zipfile.ZipFile(sys.argv[1]) as z:
+            assert not any(re.match(r'META-INF/[^/]+\.(SF|RSA|DSA|EC)$',n,re.I) for n in z.namelist())
+            assert any(n.startswith('base/lib/arm64-v8a/') and n.endswith('.so') for n in z.namelist())
+            assert not any(b'ResetUpdater' in z.read(n) for n in z.namelist() if n.startswith('base/dex/') and n.endswith('.dex'))
+          print('Verified original Play package, API36+, no installer permission, sensor landscape and unsigned state')
+          PY
+          sha256sum "$aab" > output/unsigned.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RESET-NIGHT-1.29.1-59-PLAY-UNSIGNED
+          path: output/*
+          if-no-files-found: error
+          retention-days: 7
