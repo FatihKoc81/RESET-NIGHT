@@ -24,6 +24,8 @@ func _run() -> void:
 	elif args[1] == "gez":
 		for c in args[2].split(","):
 			await _tour(int(c))
+	elif args[1] == "tani":
+		await _probe(args[2])
 	elif args[1] == "ayar":
 		await _night(int(args[2]), false)
 		await _tune(int(args[2]))
@@ -159,7 +161,25 @@ func _tour(chapter: int) -> void:
 	for i in range(rows.size()):
 		cam.global_position = rows[i][0]
 		cam.look_at(rows[i][1])
-		await shot("gez-%02d-%d" % [chapter, i + 1])
+		if OS.get_cmdline_user_args()[1] == "tani":
+			var env: Environment = (current_scene.find_child("WorldEnvironment", true, false) as WorldEnvironment).environment
+			env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+			env.tonemap_exposure = 1.0
+			env.glow_enabled = false
+			env.fog_enabled = false
+			await shot("tani-%s-%d" % [OS.get_cmdline_user_args()[2], i + 1])
+		else:
+			await shot("gez-%02d-%d" % [chapter, i + 1])
+
+## Gölgelendiricinin ara değerleri, ton eğrisi olmadan.
+func _probe(what: String) -> void:
+	var codes := {
+		"a": "vec3 q = vec3(0.0);\n#ifdef HARITA\nq = texture(lm_a, UV2).rgb;\n#else\nq = COLOR.rgb;\n#endif\nEMISSION = q;",
+		"b": "vec3 q = vec3(0.0);\n#ifdef HARITA\nq = texture(lm_b, UV2).rgb;\n#else\nq = COLOR.aaa;\n#endif\nEMISSION = q;",
+		"isik": "EMISSION = isik;", "renk": "EMISSION = renk;", "orm": "EMISSION = m;", "yon": "EMISSION = vec3(0.5 * odak, max(dot(normalize(wn), dogru), 0.0), 0.0);",
+		"cikis": "vec3 q = EMISSION; EMISSION = q;"}
+	load("res://scripts/gercek_harita.gd").debug_code = codes[what] + ("" if what == "cikis" else "\nALBEDO = vec3(0.0); SPECULAR = 0.0;")
+	await _tour(1)
 
 ## Işık ayarı denemesi: aynı kare, farklı ton eğrisi / pozlama / gök ışığı.
 func _tune(chapter: int) -> void:
@@ -171,6 +191,53 @@ func _tune(chapter: int) -> void:
 		if map != null and map.gercek != null:
 			map.gercek.set_param("gece", row[2])
 		await shot("ayar-%02d-%d-%.1f-%.1f" % [chapter, row[0], row[1], row[2]])
+
+## Karakter ekranındaki küçük portreler (characters.jpg içine işlenir).
+func _portraits() -> void:
+	for id in ["survivor", "defender_f", "swat", "raider_punk_f"]:
+		var view := SubViewport.new()
+		view.size = Vector2i(736, 504)
+		view.own_world_3d = true
+		view.msaa_3d = Viewport.MSAA_4X
+		view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		root.add_child(view)
+		var env := WorldEnvironment.new()
+		var e := Environment.new()
+		e.background_mode = Environment.BG_COLOR
+		e.background_color = Color(0.012, 0.013, 0.018)
+		e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+		e.ambient_light_color = Color(0.3, 0.34, 0.45)
+		e.ambient_light_energy = 0.35
+		e.tonemap_mode = Environment.TONE_MAPPER_AGX
+		e.tonemap_exposure = 1.7
+		env.environment = e
+		view.add_child(env)
+		for row in [[Vector3(-24, 38, 0), Color(1.0, 0.86, 0.72), 1.5], [Vector3(-12, 205, 0), Color(0.45, 0.6, 1.0), 2.0], [Vector3(-8, -150, 0), Color(1.0, 0.25, 0.18), 1.2]]:
+			var l := DirectionalLight3D.new()
+			l.rotation_degrees = row[0]
+			l.light_color = row[1]
+			l.light_energy = row[2]
+			view.add_child(l)
+		var model := Node3D.new()
+		model.set_script(load("res://scripts/human_model.gd"))
+		model.set("model", id)
+		model.set("weapon", "shotgun")
+		model.rotation.y = PI - 0.42
+		view.add_child(model)
+		var cam := Camera3D.new()
+		cam.fov = 24.0
+		view.add_child(cam)
+		await frames(20)
+		var head: int = model.skeleton.find_bone("head")
+		var at: Vector3 = (model.skeleton.global_transform * model.skeleton.get_bone_global_pose(head)).origin if head >= 0 else Vector3(0, 1.6, 0)
+		cam.position = Vector3(at.x, at.y + 0.02, at.z + 1.55)
+		cam.look_at(at + Vector3(0, 0.02, 0))
+		cam.make_current()
+		await frames(6)
+		await RenderingServer.frame_post_draw
+		view.get_texture().get_image().save_png("%s/portre-%s.png" % [out, id])
+		print("SHOT portre ", id)
+		view.queue_free()
 
 func _screens() -> void:
 	var records := ConfigFile.new()
@@ -185,6 +252,12 @@ func _screens() -> void:
 	await scene_changed
 	await create_timer(2.5).timeout
 	await shot("menu-ana")
+	current_scene._show_characters()
+	await create_timer(1.0).timeout
+	await shot("menu-karakter")
+	await _portraits()
+	current_scene._show_home()
+	await create_timer(.3).timeout
 	current_scene._on_home_action("story")
 	await create_timer(1.0).timeout
 	await shot("menu-yillar")

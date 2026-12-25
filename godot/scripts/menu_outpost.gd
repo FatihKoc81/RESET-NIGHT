@@ -23,8 +23,8 @@ func _ready() -> void:
 	map.lamps(self, 16)
 	_searchlight(Vector3(-19.5, 8.7, 9.5), 0.0)
 	_searchlight(Vector3(19.5, 8.7, 9.5), 2.2)
-	_flag(Vector3(-6.7, 3.9, 12.42), Color("#a3171c"), 0)
-	_flag(Vector3(6.7, 3.9, 12.42), Color("#173a9a"), 1)
+	_flag(Vector3(-6.9, 4.0, 12.46), Color("#a3171c"), 0)
+	_flag(Vector3(6.9, 4.0, 12.46), Color("#173a9a"), 1)
 	_car("polis", Vector3(-7.6, -0.03, 18.6), 28.0, true)
 	_car("devriye", Vector3(8.6, -0.03, 18.2), 208.0, false)
 	_barrel(Vector3(5.2, 0, 20.6))
@@ -150,13 +150,13 @@ func _barrel(pos: Vector3) -> void:
 	_fire.position = pos + Vector3(0, 1.5, 0)
 	add_child(_fire)
 
-## Rüzgârda dalgalanan bayrak (köşe gölgelendiricisi) ve basit beyaz amblem.
+## Duvardan asılı kumaş sancak ve amblemi.
 func _flag(pos: Vector3, color: Color, emblem: int) -> void:
 	var mi := MeshInstance3D.new()
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(1.9, 3.4)
-	plane.subdivide_width = 10
-	plane.subdivide_depth = 16
+	plane.subdivide_width = 22
+	plane.subdivide_depth = 18
 	plane.orientation = PlaneMesh.FACE_Z
 	mi.mesh = plane
 	var sh := Shader.new()
@@ -164,40 +164,55 @@ func _flag(pos: Vector3, color: Color, emblem: int) -> void:
 shader_type spatial;
 render_mode cull_disabled;
 uniform vec3 base_color : source_color;
+uniform sampler2D gurultu : filter_linear_mipmap, repeat_enable;
 uniform float time = 0.0;
 uniform int emblem = 0;
+varying float kat;
+// Yukarıdan asılı kumaş: dikey kıvrımlar aşağı doğru açılır, rüzgâr ucu savurur.
 void vertex() {
-	float hang = (1.7 - VERTEX.y) / 3.4;
-	VERTEX.z += sin(time * 2.4 + VERTEX.y * 2.2 + VERTEX.x * 1.3) * 0.12 * hang;
-	VERTEX.x += sin(time * 1.7 + VERTEX.y * 1.5) * 0.04 * hang;
+	float hang = clamp((1.7 - VERTEX.y) / 3.4, 0.0, 1.0);
+	kat = sin(VERTEX.x * 6.2 + VERTEX.y * 0.55 + time * 0.9) * 0.6 + sin(VERTEX.x * 11.0 - VERTEX.y * 0.9 + time * 1.4) * 0.4;
+	VERTEX.z += (kat * 0.5 + 0.5) * mix(0.03, 0.17, hang) + (sin(time * 1.5 + VERTEX.y * 1.4) * 0.5 + 0.5) * 0.35 * hang * hang;
+	VERTEX.x += sin(time * 1.1 + VERTEX.y * 1.3) * 0.05 * hang;
+	VERTEX.y += 0.05 * hang * (1.0 - cos(VERTEX.x * 3.0));
 }
+float cizgi(float d, float w) { float f = fwidth(d) + 0.004; return 1.0 - smoothstep(w - f, w + f, d); }
 void fragment() {
-	vec2 p = UV * vec2(1.9, 3.4) - vec2(0.95, 1.5);
+	vec3 n = normalize(cross(dFdy(VERTEX), dFdx(VERTEX)));
+	NORMAL = dot(n, VIEW) < 0.0 ? -n : n;
+	vec2 p = UV * vec2(1.9, 3.4) - vec2(0.95, 1.55);
 	float mark = 0.0;
 	if (emblem == 0) {
-		// Kartal: iki kanat ve gövde.
-		float wings = step(abs(p.y + abs(p.x) * 0.55 - 0.05), 0.09) * step(abs(p.x), 0.62);
-		float body = step(abs(p.x), 0.1) * step(abs(p.y + 0.05), 0.42);
-		float head = step(length(p - vec2(0.0, -0.48)), 0.12);
-		mark = max(max(wings, body), head);
+		// Kanatlı kılıç
+		float kilic = cizgi(abs(p.x), 0.035 + 0.02 * step(p.y, -0.3)) * cizgi(abs(p.y), 0.62);
+		float kabza = cizgi(abs(p.y + 0.34), 0.035) * cizgi(abs(p.x), 0.17);
+		float ax = abs(p.x);
+		float kanat = 0.0;
+		for (int i = 0; i < 3; i++) {
+			float k = float(i);
+			kanat = max(kanat, cizgi(abs(p.y + 0.16 - k * 0.15 + ax * (0.62 - k * 0.05)), 0.045) * cizgi(abs(ax - 0.33 + k * 0.045), 0.24 - k * 0.045));
+		}
+		mark = max(max(kilic, kabza), kanat);
 	} else {
-		// Kalkan ve dikey çizgi.
-		float shield = step(abs(p.x), 0.45 - max(0.0, p.y) * 0.55) * step(-0.5, p.y) * step(p.y, 0.6);
-		float inner = step(abs(p.x), 0.36 - max(0.0, p.y) * 0.5) * step(-0.42, p.y) * step(p.y, 0.5);
-		float bar = step(abs(p.x), 0.05) * step(-0.38, p.y) * step(p.y, 0.45);
-		mark = max(shield - inner, bar);
+		float g = 0.46 - max(0.0, p.y + 0.05) * max(0.0, p.y + 0.05) * 0.95;
+		float dis = cizgi(abs(p.x), g) * cizgi(abs(p.y - 0.05), 0.62);
+		float ic = cizgi(abs(p.x), g - 0.075) * cizgi(abs(p.y - 0.05), 0.535);
+		mark = max(dis - ic, ic * max(cizgi(abs(p.x), 0.05) * cizgi(abs(p.y), 0.38), cizgi(abs(p.y + 0.12), 0.05) * cizgi(abs(p.x), 0.22)));
 	}
-	float edge = step(0.02, UV.x) * step(UV.x, 0.98);
-	vec3 col = mix(base_color, vec3(0.92), mark);
-	ALBEDO = col * edge + vec3(0.6, 0.5, 0.2) * (1.0 - edge);
-	ROUGHNESS = 0.85;
-	EMISSION = col * 0.08;
+	float kir = texture(gurultu, UV * vec2(0.5, 0.9)).r;
+	float kumas = 0.94 + 0.06 * sin(UV.x * 900.0) * sin(UV.y * 1600.0) * smoothstep(8.0, 2.0, length(VERTEX));
+	vec3 col = mix(base_color, vec3(0.80, 0.78, 0.74), mark) * kumas * mix(0.62, 1.05, kir) * mix(0.72, 1.0, kat * 0.5 + 0.5);
+	ALBEDO = col;
+	ROUGHNESS = 0.92;
+	SPECULAR = 0.15;
+	BACKLIGHT = col * 0.25;
 }
 """
 	var mat := ShaderMaterial.new()
 	mat.shader = sh
 	mat.set_shader_parameter("base_color", color)
 	mat.set_shader_parameter("emblem", emblem)
+	mat.set_shader_parameter("gurultu", load("res://assets/gercek/harita/dokular/gurultu.png"))
 	mi.material_override = mat
 	mi.position = pos
 	add_child(mi)

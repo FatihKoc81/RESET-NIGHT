@@ -18,6 +18,10 @@ Oyuncu hareketi (sanal joystick/WASD) → karşı fraksiyondan insan AI düşman
 - Bölüm = bir yılın 20 Temmuz arınma gecesi; ilk yıl 2025. Kurallar `godot/scripts/purge_years.gd`, ayrıntı `godot/YILLAR.md`.
 - Yeni dosyalar: `purge_years.gd`, `year_screen.gd`, `night_weather.gd`, `validate_years.gd`, `validate_sim.gd`, `validate_shots.gd`, `assets/ui/years/`.
 
+## Gerçekçi görünüm (1.28.0)
+- Ayrıntı: `godot/GERCEKCI.md`. Yeni dosyalar: `gercek_harita.gd`, `efekt.gd`, `human_model.gd` (yeniden), `assets/gercek/`, `assets/kisiler/`, `assets/maskeler/`, `assets/silahlar/`, `tools/harita/`.
+- Kalkanlar: `city_kit.gd`, `menu_backdrop.gd`, `assets/city`, `assets/vehicles`, `assets/street`, `assets/weapons`.
+
 ## Kök dosyalar
 - `README.md`: oyun özeti, kontroller ve APK dağıtım bilgisi.
 - `CLAUDE.md`, `CLAUDE_TASK.md`: Claude proje bağlamı ve görev notları.

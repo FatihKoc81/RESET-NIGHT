@@ -36,7 +36,7 @@ vec3 ac_a(vec3 c) {
 	c = c * c * c * 2.0;
 	float l = dot(c, vec3(0.3, 0.5, 0.2));
 	// gök ışığının mavisi yumuşar, ateşin turuncusu kalır
-	return mix(vec3(l), c, c.b > c.r ? 0.6 : 1.0) * mix(gece, 1.0, smoothstep(0.08, 0.4, l));
+	return mix(vec3(l), c, c.b > c.r ? 0.6 : 1.0) * (1.0 + (gece - 1.0) * min(l, 0.07) / max(l, 0.0001));
 }
 vec3 pano_al(vec3 d, float lod) {
 	vec2 uv = vec2(atan(d.x, -d.z) * 0.15915494 + 0.5, acos(clamp(d.y, -1.0, 1.0)) * 0.31830989);
@@ -159,8 +159,12 @@ void fragment() {
 #ifdef TEL
 	ALPHA = a.a;
 #endif
+//TANI
 }
 """
+
+## Denetim resimlerinde ara değerleri göstermek için (validate_shots.gd).
+static var debug_code := ""
 
 var map_name := "karakol"
 var materials: Array[ShaderMaterial] = []
@@ -213,7 +217,7 @@ func _material(key: String, wet: float, rain: bool) -> ShaderMaterial:
 	if not _shaders.has(flags):
 		var sh := Shader.new()
 		var mode := "cull_disabled, blend_mix, depth_draw_never, shadows_disabled" if see_through else "cull_back"
-		sh.code = (HEAD % mode) + flags + BODY + LIGHT
+		sh.code = (HEAD % mode) + flags + BODY.replace("//TANI", debug_code) + LIGHT
 		_shaders[flags] = sh
 	var mat := ShaderMaterial.new()
 	mat.shader = _shaders[flags]

@@ -1,4 +1,4 @@
-# RESET NIGHT 1.27.0 · Yıllar
+# RESET NIGHT · Yıllar (1.27.0'dan beri)
 
 Bir bölüm bir yılın arınma gecesidir ve gece hep 20 Temmuz'dur. 1. bölüm 20 Temmuz 2025'tir, her bölümde yıl bir artar.
 
