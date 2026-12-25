@@ -6,3 +6,5 @@ godot/**/*.import
 !godot/assets/gercek/**/*.import
 !godot/assets/audio/gercek/*.import
 !godot/assets/arayuz/*.import
+
+godot/android/

@@ -1,0 +1,80 @@
+name: Build verified RESET NIGHT 1.29 Internet APK
+on:
+  push:
+    branches: [ candidate/verified-internet-129 ]
+permissions:
+  contents: read
+concurrency:
+  group: reset-night-candidate-129
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install Godot 4.6.3 used by Claude source
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 https://github.com/godotengine/godot-builds/releases/download/4.6.3-stable/Godot_v4.6.3-stable_linux.x86_64.zip -o "$RUNNER_TEMP/godot.zip"
+          unzip -oq "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/gd"
+          sudo ln -sf "$RUNNER_TEMP/gd/Godot_v4.6.3-stable_linux.x86_64" /usr/local/bin/godot
+          godot --version
+      - name: Install SDK used by Godot 4.6.3 Gradle
+        uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: 11076708
+          accept-android-sdk-licenses: true
+          packages: "platform-tools platforms;android-36 build-tools;36.1.0 ndk;29.0.14206865"
+      - name: Restore existing verified Internet signer, never generate
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/resetnight-debug.keystore
+          key: reset-night-godot-pkcs12-debug-v4
+      - name: Require same pre-existing certificate
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s ~/.android/resetnight-debug.keystore
+          keytool -exportcert -keystore ~/.android/resetnight-debug.keystore -storetype PKCS12 -storepass resetnight-ci-debug -alias resetnightdebug -file "$RUNNER_TEMP/cert.der" >/dev/null
+          echo 'ed07f2a4d97f5479b03bf59721273798a79b8c51e17ac3db9063a9f5834d4051  '"$RUNNER_TEMP/cert.der" | sha256sum -c -
+          cp ~/.android/resetnight-debug.keystore godot/resetnight-debug.keystore
+      - name: Import and validate original game
+        run: |
+          set -euo pipefail
+          godot --headless --path godot --import > "$RUNNER_TEMP/import.log" 2>&1
+          if grep -E 'SCRIPT ERROR|Parse Error' "$RUNNER_TEMP/import.log"; then exit 1; fi
+          for test in years harbor scenes; do
+            XDG_DATA_HOME="$RUNNER_TEMP/profile-$test" RN_TEST=1 timeout 300 godot --headless --path godot --script "res://scripts/validate_$test.gd" > "$RUNNER_TEMP/test-$test.log" 2>&1 || { tail -100 "$RUNNER_TEMP/test-$test.log"; exit 1; }
+            tail -20 "$RUNNER_TEMP/test-$test.log"
+          done
+      - name: Export same-signed Internet APK and metadata
+        run: |
+          set -euo pipefail
+          chmod +x godot/build_android.sh
+          GODOT_BIN=godot ANDROID_HOME="$ANDROID_HOME" RUNNER_TEMP="$RUNNER_TEMP" godot/build_android.sh > "$RUNNER_TEMP/build.log" 2>&1 || { tail -180 "$RUNNER_TEMP/build.log"; exit 1; }
+          mkdir -p output
+          cp RESET-NIGHT-GODOT.apk output/RESET-NIGHT-GODOT-Android.apk
+          SDK="$ANDROID_HOME/build-tools/36.1.0"
+          "$SDK/apksigner" verify --print-certs output/RESET-NIGHT-GODOT-Android.apk | grep -Fi 'ed07f2a4d97f5479b03bf59721273798a79b8c51e17ac3db9063a9f5834d4051'
+          python3 tools/make_update_metadata.py output/RESET-NIGHT-GODOT-Android.apk "$SDK/aapt" com.fatihkoc.resetnight.godot3d
+          jq -e '.versionCode==57 and .versionName=="1.29.0-test"' output/update.json
+          "$SDK/aapt" dump badging output/RESET-NIGHT-GODOT-Android.apk | grep -E '^package:|^sdkVersion:|^targetSdkVersion:|^native-code:'
+          "$SDK/aapt" dump permissions output/RESET-NIGHT-GODOT-Android.apk | grep 'android.permission.REQUEST_INSTALL_PACKAGES'
+          python3 - <<'PY'
+          import zipfile
+          with zipfile.ZipFile('output/RESET-NIGHT-GODOT-Android.apk') as z:
+              assert any(b'ResetUpdater' in z.read(n) for n in z.namelist() if n.startswith('classes') and n.endswith('.dex'))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RESET-NIGHT-1.29-Internet-APK
+          path: output/*
+          if-no-files-found: error

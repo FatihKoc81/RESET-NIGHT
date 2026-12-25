@@ -987,6 +987,7 @@ func _show_settings() -> void:
 	_section(tools, "OYUN")
 	_button(tools, "KAYITLI OYUNA DEVAM ET", _continue_game, "celik", Vector2(0, 58), "oynat")
 	_button(tools, "TEST SÜRÜMLERİ", func() -> void: OS.shell_open(TEST_RELEASES), "celik", Vector2(0, 58), "ileri")
+	_button(tools, "GÜNCELLEMELERİ DENETLE", _check_for_updates, "celik", Vector2(0, 58), "ileri")
 	# Yalnız test sürümünde: sahip ileri yılları kazanmadan da deneyebilsin.
 	if VERSION_NAME.ends_with("-test"):
 		_button(tools, "BÜTÜN YILLARI AÇ  (TEST)", _open_all_years, "celik", Vector2(0, 58), "kilit")
@@ -995,6 +996,15 @@ func _show_settings() -> void:
 	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	tools.add_child(gap)
 	_button(tools, "OYUNDAN ÇIK", _exit_game, "kizil", Vector2(0, 58), "cikis")
+
+func _check_for_updates() -> void:
+	if OS.get_name() != "Android":
+		_say("Güncellemeler Android sürümü içindir.")
+		return
+	if not Engine.has_singleton("ResetUpdater"):
+		_say("Güncelleme bileşeni bulunamadı. Resmî APK sürümünü kullanın.")
+		return
+	Engine.get_singleton("ResetUpdater").check()
 
 func _slider(parent: Control, icon: String, caption: String, low: float, high: float, value: float, action: Callable) -> void:
 	var line := UI.line(16)

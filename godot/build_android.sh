@@ -21,18 +21,22 @@ echo "Godot: $GODOT_VERSION"
 VERSION_DIR="$(echo "$GODOT_VERSION" | sed 's/\.official.*//')"
 TEMPLATE_DIR="$HOME/.local/share/godot/export_templates/$VERSION_DIR"
 mkdir -p "$TEMPLATE_DIR"
-if [[ ! -s "$TEMPLATE_DIR/android_debug.apk" || ! -s "$TEMPLATE_DIR/android_release.apk" ]]; then
+if [[ ! -s "$TEMPLATE_DIR/android_debug.apk" || ! -s "$TEMPLATE_DIR/android_release.apk" || ! -s "$TEMPLATE_DIR/android_source.zip" ]]; then
   TEMPLATE_ZIP="$RUNNER_TEMP/godot-templates.tpz"
-  python3 -c 'import urllib.request,sys; urllib.request.urlretrieve("https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz", sys.argv[1])' "$TEMPLATE_ZIP"
+  python3 -c 'import urllib.request,sys; urllib.request.urlretrieve("https://github.com/godotengine/godot-builds/releases/download/4.6.3-stable/Godot_v4.6.3-stable_export_templates.tpz", sys.argv[1])' "$TEMPLATE_ZIP"
+  echo '3fbe2c0e2dec9d537ab9ec97bcf8da91dcf23357fc51f67092dd068d839290a8  ' "$TEMPLATE_ZIP" | awk '{print $1, $2}' | sha256sum -c -
   unzip -oq "$TEMPLATE_ZIP" -d "$RUNNER_TEMP/godot-templates"
   mkdir -p "$TEMPLATE_DIR"
   cp "$RUNNER_TEMP/godot-templates/templates/"* "$TEMPLATE_DIR/"
 fi
 
+python3 "$GODOT_PROJECT/android_updater/prepare.py" "$TEMPLATE_DIR/android_source.zip"
+chmod +x "$GODOT_PROJECT/android/build/gradlew"
+
 CONFIG_DIR="$HOME/.config/godot"
 mkdir -p "$CONFIG_DIR"
 JAVA_HOME_PATH="$(dirname "$(dirname "$(readlink -f "$(command -v java)")")")"
-cat > "$CONFIG_DIR/editor_settings-4.tres" <<EOF
+cat > "$CONFIG_DIR/editor_settings-4.6.tres" <<EOF
 [gd_resource type="EditorSettings" format=3]
 
 [resource]
@@ -58,5 +62,5 @@ APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V 
 "$APKSIGNER" verify --verbose "$OUTPUT_APK"
 "$APKSIGNER" verify --print-certs "$OUTPUT_APK"
 echo "APK_PACKAGE=com.fatihkoc.resetnight.godot3d"
-echo "APK_VERSION=1.4.9 (14)"
+echo "APK_VERSION=1.29.0-test (57)"
 echo "APK_PATH=$OUTPUT_APK"
