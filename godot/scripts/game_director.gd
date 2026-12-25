@@ -157,13 +157,8 @@ func _ready() -> void:
 func _setup_atmosphere() -> void:
 	if _fog_env != null:
 		var sky:= Sky.new()
-		var sky_mat:= ProceduralSkyMaterial.new()
-
-		sky_mat.sky_top_color = Color(0.018, 0.024, 0.06)
-		sky_mat.sky_horizon_color = Color(0.34, 0.12, 0.11)
-		sky_mat.ground_horizon_color = Color(0.16, 0.08, 0.09)
-		sky_mat.ground_bottom_color = Color(0.02, 0.02, 0.03)
-		sky_mat.sun_angle_max = 5.0
+		var sky_mat:= PanoramaSkyMaterial.new()
+		sky_mat.panorama = load("res://assets/gercek/harita/gok_gece.jpg")
 		sky.sky_material = sky_mat
 		_fog_env.sky = sky
 		_fog_env.background_mode = Environment.BG_SKY
@@ -486,11 +481,11 @@ func _story_process(delta: float) -> void:
 
 func _apply_dawn() -> void:
 	if _fog_env != null:
-		if _fog_env.sky != null and _fog_env.sky.sky_material is ProceduralSkyMaterial:
-			var sm:= _fog_env.sky.sky_material as ProceduralSkyMaterial
-			sm.sky_top_color = Color(0.32, 0.45, 0.68)
-			sm.sky_horizon_color = Color(0.98, 0.62, 0.4)
-			sm.ground_horizon_color = Color(0.7, 0.5, 0.4)
+		if _fog_env.sky != null and _fog_env.sky.sky_material is PanoramaSkyMaterial:
+			(_fog_env.sky.sky_material as PanoramaSkyMaterial).panorama = load("res://assets/gercek/harita/gok_safak.jpg")
+		var map:= get_tree().get_first_node_in_group("karakol_map")
+		if map != null and is_instance_valid(map.get("gercek")):
+			map.gercek.set_param("ek_isik", Vector3(0.62, 0.50, 0.44))
 		_fog_env.ambient_light_color = Color(0.8, 0.68, 0.6)
 		_fog_env.ambient_light_energy = 1.0
 		_fog_env.fog_light_color = Color(0.85, 0.6, 0.45)
@@ -610,8 +605,8 @@ func _render_status(delta: float) -> void:
 		_phase_timer -= delta
 		_phase_label.modulate.a = clampf(_phase_timer, 0.0, 1.0)
 	if _fog_env != null:
-		var haze := Color(0.24, 0.26, 0.3) if plan.weather == "fog" else Color(0.13, 0.15, 0.2)
-		_fog_env.fog_light_color = haze.lerp(Color(0.26, 0.07, 0.08), get_intensity() * (0.45 if plan.weather == "fog" else 1.0))
+		var haze := Color(0.20, 0.21, 0.24) if plan.weather == "fog" else Color(0.10, 0.10, 0.13)
+		_fog_env.fog_light_color = haze.lerp(Color(0.17, 0.075, 0.065), get_intensity() * (0.45 if plan.weather == "fog" else 1.0))
 
 
 func _outpost_tick(delta: float) -> void:

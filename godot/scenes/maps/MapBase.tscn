@@ -18,11 +18,11 @@ glow_blend_mode = 1
 glow_hdr_threshold = 1.1
 fog_enabled = true
 fog_light_color = Color(0.11, 0.135, 0.18, 1)
-fog_light_energy = 0.9
+fog_light_energy = 0.7
 fog_density = 0.022
-fog_sky_affect = 0.6
+fog_sky_affect = 0.25
 fog_height = 1.5
-fog_height_density = 0.06
+fog_height_density = 0.03
 
 
 [node name="Map3DBase" type="Node3D"]

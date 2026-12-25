@@ -1,0 +1,276 @@
+extends Node3D
+## Gerçekçi harita görüntüsü. Şekiller ve ışık haritaları önceden hazırlanır (tools/harita, assets/gercek/harita);
+## çarpışma ve oynanış map_environment.gd / harbor.gd'de kalır. Sabit yüzeyler lamba ışığını haritadan alır
+## (telefonda bedava), yalnız fener, silah alevi, polis lambası ve arama ışığı canlı hesaplanır.
+
+const DIR := "res://assets/gercek/harita/"
+const LAYER := 2
+const RANGE := 6.0
+## Zeminler: yansıma panosu ve su birikintisi.
+const GROUND := {"avlu": "avlu", "parke": "cadde", "asfalt": "cadde", "toprak": "avlu", "beton_zemin": "avlu"}
+
+const HEAD := """
+shader_type spatial;
+render_mode ambient_light_disabled, %s;
+uniform sampler2D alb : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D nor : hint_normal, filter_linear_mipmap, repeat_enable;
+uniform sampler2D orm : hint_default_white, filter_linear_mipmap, repeat_enable;
+uniform sampler2D lm_a : filter_linear, repeat_disable;
+uniform sampler2D lm_b : filter_linear, repeat_disable;
+uniform sampler2D yon : filter_linear, repeat_disable;
+uniform sampler2D pano : filter_linear_mipmap, repeat_enable;
+uniform sampler2D gurultu : filter_linear_mipmap, repeat_enable;
+uniform float guc = 1.0;
+uniform float islak = 0.35;
+uniform float yagmur = 0.0;
+uniform vec3 ek_isik = vec3(0.0);
+uniform float poz = 1.0;
+varying vec3 wp;
+varying vec3 wn;
+varying float ay;
+const float R = 6.0;
+vec3 ac(vec3 c) { return c * c * R; }
+vec3 pano_al(vec3 d, float lod) {
+	vec2 uv = vec2(atan(d.x, -d.z) * 0.15915494 + 0.5, acos(clamp(d.y, -1.0, 1.0)) * 0.31830989);
+	return ac(textureLod(pano, uv, lod).rgb) * mix(0.22, 1.0, guc);
+}
+void vertex() {
+	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+}
+"""
+const LIGHT := """
+void light() {
+	float nl = max(dot(NORMAL, LIGHT), 0.0);
+	float att = ATTENUATION;
+	if (LIGHT_IS_DIRECTIONAL) { att *= ay; }
+	vec3 h = normalize(LIGHT + VIEW);
+	float g = 1.0 - ROUGHNESS;
+	float p = mix(6.0, 260.0, g * g);
+	float s = pow(max(dot(NORMAL, h), 0.0), p) * (p + 8.0) * 0.04 * (0.05 + 0.25 * g);
+	DIFFUSE_LIGHT += LIGHT_COLOR * nl * att * 0.31830989;
+	SPECULAR_LIGHT += LIGHT_COLOR * nl * att * s * 0.31830989;
+}
+"""
+const BODY := """
+void fragment() {
+	vec4 a = texture(alb, UV);
+	vec3 m = texture(orm, UV).rgb;
+	vec3 n = NORMAL;
+#ifdef KABARTMA
+	vec3 t = texture(nor, UV).xyz * 2.0 - 1.0;
+	t.z = sqrt(max(0.0, 1.0 - dot(t.xy, t.xy)));
+	n = normalize(TANGENT * t.x + BINORMAL * t.y + NORMAL * t.z);
+#endif
+	float kaba = m.g;
+	vec3 renk = a.rgb;
+	vec3 yn = wn;
+#ifdef ZEMIN
+	float g1 = texture(gurultu, wp.xz * 0.031).r;
+	float g2 = texture(gurultu, wp.zx * 0.117 + 0.37).r;
+	float g3 = texture(gurultu, wp.xz * 0.41).r;
+	renk *= 0.72 + 0.42 * g1 + 0.22 * g2;
+	float su = smoothstep(0.0, 0.10, g1 * 0.66 + g2 * 0.34 + g3 * 0.05 - (0.70 - 0.24 * islak));
+	float nem = clamp(smoothstep(0.30, 0.62, g1 * 0.6 + g2 * 0.4) * (0.35 + islak), 0.0, 1.0);
+	renk *= mix(1.0, 0.62, max(su, nem * 0.7));
+	kaba = mix(mix(kaba, 0.46, nem * 0.75), 0.045, su);
+	n = normalize(mix(n, NORMAL, su * 0.96));
+#ifdef YAGMUR
+	vec2 q = wp.xz * 2.6; vec2 hc = floor(q); vec2 fr = fract(q) - 0.5;
+	float rs = fract(sin(dot(hc, vec2(12.98, 78.23))) * 43758.5);
+	float tt = fract(TIME * 1.3 + rs); float dd = length(fr + (vec2(rs, fract(rs * 7.0)) - 0.5) * 0.5);
+	float hal = sin((dd - tt * 0.45) * 60.0) * smoothstep(0.09, 0.0, abs(dd - tt * 0.45)) * (1.0 - tt);
+	vec2 dir = normalize(fr + 0.0001) * hal * 0.35 * yagmur * max(su, 0.35 * nem);
+	n = normalize(n + (VIEW_MATRIX * vec4(dir.x, 0.0, dir.y, 0.0)).xyz);
+#endif
+#endif
+#ifdef DUVAR
+	float k1 = texture(gurultu, vec2(wp.x + wp.z, wp.y * 0.6) * 0.09).r;
+	float k2 = texture(gurultu, vec2((wp.x + wp.z) * 0.55, wp.y * 0.045)).r;
+	float alt = smoothstep(1.5, 0.0, wp.y + (k1 - 0.5) * 1.2);
+	renk *= 0.78 + 0.40 * k1;
+	renk = mix(renk, renk * vec3(0.50, 0.45, 0.39), alt * 0.75);
+	renk *= 1.0 - 0.45 * smoothstep(0.52, 0.78, k2) * (1.0 - abs(wn.y));
+	kaba = mix(kaba, kaba * 0.72, islak * (1.0 - alt * 0.5));
+#endif
+	vec3 nw = normalize((INV_VIEW_MATRIX * vec4(n, 0.0)).xyz);
+	vec3 v = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
+	vec3 refl = reflect(-v, nw);
+	float par = 1.0 - kaba;
+	vec3 isik; vec3 dogru = vec3(0.0, 1.0, 0.0); float odak = 0.0; vec3 b;
+#ifdef HARITA
+	vec4 la = texture(lm_a, UV2);
+	b = ac(texture(lm_b, UV2).rgb);
+	ay = la.a;
+	vec3 y = texture(yon, UV2).xyz * 2.0 - 1.0;
+	odak = clamp(length(y), 0.0, 1.0);
+	dogru = y / max(odak, 0.01);
+	float d0 = max(dot(normalize(wn), dogru), 0.12);
+	float k = clamp(mix(1.0, max(dot(nw, dogru), 0.0) / d0, odak), 0.0, 2.4);
+	isik = ac(la.rgb) * k + b * guc * k;
+#else
+	vec3 ca = COLOR.rgb * COLOR.rgb * R;
+	b = vec3(1.0, 0.80, 0.56) * COLOR.a * COLOR.a * R;
+	isik = ca + b * guc;
+	isik *= 0.72 + 0.28 * clamp(1.0 + dot(nw - normalize(wn), normalize(vec3(0.3, 1.0, 0.2))) * 1.6, 0.0, 2.0);
+	ay = 0.0;
+#endif
+	isik += ek_isik * (0.35 + 0.65 * max(nw.y, 0.0));
+	vec3 parla = vec3(0.0);
+#ifdef CAM
+	float cam = m.b;
+	vec3 pen = b * guc * (0.35 + renk * 5.0);
+	parla = pen * cam;
+	isik *= 1.0 - cam * 0.9;
+#endif
+#ifdef YAZI
+	parla = renk * m.b * 2.3 * mix(1.0, guc, step(0.5, m.r));
+#endif
+	float fr0 = 0.04 + 0.96 * pow(1.0 - max(dot(nw, v), 0.0), 5.0);
+#ifdef ZEMIN
+	// kutu izdüşümlü yansıma: birikintide karşı duvar ve lambalar yerinde görünür
+	vec3 lo = kutu_a; vec3 hi = kutu_b;
+	vec3 tm = max((lo - wp) / (refl + sign(refl) * 0.0001 + 0.00001), (hi - wp) / (refl + sign(refl) * 0.0001 + 0.00001));
+	float tk = min(min(tm.x, tm.z), max(tm.y, 0.0));
+	vec3 pd = normalize(wp + refl * max(tk, 0.5) - merkez);
+	vec3 yans = pano_al(pd, kaba * 6.5);
+	parla += yans * fr0 * par * par * (0.6 + 1.6 * su);
+#else
+	parla += pano_al(refl, 2.0 + kaba * 5.0) * fr0 * par * 0.55;
+#endif
+	float sp = pow(max(dot(refl, dogru), 0.0), mix(5.0, 90.0, par * par)) * odak;
+	parla += isik * sp * par * par * 0.55;
+	ALBEDO = renk;
+	NORMAL = n;
+	ROUGHNESS = max(kaba, 0.06);
+	SPECULAR = 0.4;
+	EMISSION = (renk * isik * m.r + parla) * poz;
+#ifdef YAZI
+	EMISSION = (renk * isik + parla) * poz;
+#endif
+#ifdef TEL
+	ALPHA = a.a;
+#endif
+}
+"""
+
+var map_name := "karakol"
+var materials: Array[ShaderMaterial] = []
+var _shaders := {}
+var _noise: Texture2D
+static var _shared_noise: Texture2D
+
+func build(ad: String, wet: float, rain: bool) -> void:
+	map_name = ad
+	name = "GercekHarita"
+	var scene := (load(DIR + ad + ".glb") as PackedScene).instantiate() as Node3D
+	add_child(scene)
+	var cache := {}
+	for node in scene.find_children("*", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		mi.layers = 1 << (LAYER - 1)
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		for s in range(mi.mesh.get_surface_count()):
+			var key := mi.mesh.surface_get_material(s).resource_name
+			if not cache.has(key):
+				cache[key] = _material(key, wet, rain)
+			mi.set_surface_override_material(s, cache[key])
+
+func _tex(path: String) -> Texture2D:
+	return load(path) as Texture2D if ResourceLoader.exists(path) else null
+
+func _material(key: String, wet: float, rain: bool) -> ShaderMaterial:
+	var baked := not key.ends_with("_vc")
+	var kind := key.trim_suffix("_vc")
+	var flags := ""
+	var see_through := kind.begins_with("tel")
+	if baked:
+		flags += "#define HARITA\n"
+	var bump := _tex("%sdokular/%s_nor.jpg" % [DIR, kind])
+	if bump != null:
+		flags += "#define KABARTMA\n"
+	if GROUND.has(kind):
+		flags += "#define ZEMIN\nuniform vec3 kutu_a;\nuniform vec3 kutu_b;\nuniform vec3 merkez;\n"
+		if rain:
+			flags += "#define YAGMUR\n"
+	elif kind.begins_with("c_"):
+		flags += "#define CAM\n"
+	elif kind == "yazi":
+		flags += "#define YAZI\n"
+	elif see_through:
+		flags += "#define TEL\n"
+	elif kind != "esya" and kind != "kum":
+		flags += "#define DUVAR\n"
+	if not _shaders.has(flags):
+		var sh := Shader.new()
+		var mode := "cull_disabled, blend_mix, depth_draw_never, shadows_disabled" if see_through else "cull_back"
+		sh.code = (HEAD % mode) + flags + BODY + LIGHT
+		_shaders[flags] = sh
+	var mat := ShaderMaterial.new()
+	mat.shader = _shaders[flags]
+	mat.set_shader_parameter("alb", _tex("%sdokular/%s_alb.%s" % [DIR, kind, "png" if see_through else "jpg"]))
+	if bump != null:
+		mat.set_shader_parameter("nor", bump)
+	var orm := _tex("%sdokular/%s_orm.jpg" % [DIR, kind])
+	if orm != null:
+		mat.set_shader_parameter("orm", orm)
+	if baked:
+		mat.set_shader_parameter("lm_a", _tex(DIR + map_name + "_lmA.png"))
+		mat.set_shader_parameter("lm_b", _tex(DIR + map_name + "_lmB.png"))
+		mat.set_shader_parameter("yon", _tex(DIR + map_name + "_yon.png"))
+	var pano: String = GROUND.get(kind, "avlu")
+	if not ResourceLoader.exists("%s%s_pano_%s.png" % [DIR, map_name, pano]):
+		pano = "avlu"
+	mat.set_shader_parameter("pano", _tex("%s%s_pano_%s.png" % [DIR, map_name, pano]))
+	mat.set_shader_parameter("gurultu", _tex(DIR + "dokular/gurultu.png"))
+	mat.set_shader_parameter("islak", wet)
+	mat.set_shader_parameter("yagmur", 1.0 if rain else 0.0)
+	if GROUND.has(kind):
+		var boxes: Dictionary = BOXES[map_name]
+		var row: Array = boxes[pano]
+		mat.set_shader_parameter("kutu_a", row[0])
+		mat.set_shader_parameter("kutu_b", row[1])
+		mat.set_shader_parameter("merkez", row[2])
+	materials.append(mat)
+	return mat
+
+const BOXES := {
+	"karakol": {"avlu": [Vector3(-22, -0.05, -20), Vector3(22, 14, 12), Vector3(0, 1.8, -2)], "cadde": [Vector3(-48, -0.05, 12), Vector3(48, 20, 38), Vector3(0, 1.8, 24.5)]},
+	"liman": {"avlu": [Vector3(-34, -0.05, -34), Vector3(34, 20, 38), Vector3(0, 1.8, 2)], "cadde": [Vector3(-34, -0.05, -34), Vector3(34, 20, 38), Vector3(0, 1.8, 2)]},
+}
+
+func set_param(key: String, value: Variant) -> void:
+	for m in materials:
+		m.set_shader_parameter(key, value)
+
+## Haritaya pişmiş lambaların, insanlar ve arabalar gibi hareketli nesneleri de aydınlatan canlı karşılıkları.
+func lamps(parent: Node3D, limit := 26) -> Array[Light3D]:
+	var out: Array[Light3D] = []
+	var rows: Array = JSON.parse_string(FileAccess.get_file_as_string(DIR + map_name + "_isik.json"))
+	rows = rows.filter(func(r): return str(r.g) == "B" and float(r.e) >= 1.0)
+	rows.sort_custom(func(a, b): return float(a.e) * float(a.r) > float(b.e) * float(b.r))
+	for r in rows.slice(0, limit):
+		var light: Light3D
+		if str(r.t) == "spot":
+			var spot := SpotLight3D.new()
+			spot.spot_range = float(r.r)
+			spot.spot_angle = float(r.a)
+			spot.spot_attenuation = 2.0
+			spot.spot_angle_attenuation = 1.0
+			light = spot
+		else:
+			var omni := OmniLight3D.new()
+			omni.omni_range = float(r.r)
+			omni.omni_attenuation = 2.0
+			light = omni
+		light.light_color = Color(r.c[0], r.c[1], r.c[2])
+		light.light_energy = float(r.e)
+		light.position = Vector3(r.p[0], r.p[1], r.p[2])
+		light.set_meta("pismis", true)
+		parent.add_child(light)
+		if r.d != null:
+			var d := Vector3(r.d[0], r.d[1], r.d[2])
+			light.basis = Basis.looking_at(d, Vector3.UP if absf(d.y) < 0.99 else Vector3.RIGHT)
+		out.append(light)
+	return out

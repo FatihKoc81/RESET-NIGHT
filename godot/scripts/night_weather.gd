@@ -30,7 +30,7 @@ var kind := "clear"
 var dark := false
 var _env: Environment
 var _moon: DirectionalLight3D
-var _moon_base := 0.85
+var _moon_base := 0.22
 var _ambient_base := 0.75
 var _flash := 0.0
 var _next_flash := 5.0
@@ -54,15 +54,15 @@ func _ready() -> void:
 		_env.tonemap_exposure *= 0.94
 	match kind:
 		"fog":
-			_env.fog_density = 0.062
+			_env.fog_density = 0.05
 			_env.fog_sky_affect = 0.96
 			_env.fog_height_density = 0.12
 			_moon.light_energy *= 0.8
 		"rain":
-			_env.fog_density = 0.034
+			_env.fog_density = 0.017
 			_env.fog_sky_affect = 0.75
 		"storm":
-			_env.fog_density = 0.038
+			_env.fog_density = 0.021
 			_env.fog_sky_affect = 0.8
 			_moon.light_energy *= 0.85
 	_moon_base = _moon.light_energy
@@ -123,5 +123,8 @@ func _process(delta: float) -> void:
 		_flash = maxf(0.0, _flash - delta * 2.1)
 		# İki kısa çakış: ilki sönerken ikincisi parlar.
 		var beat := _flash * (1.0 if fmod(_flash * 5.0, 1.0) > 0.35 else 0.35)
-		_moon.light_energy = _moon_base + beat * 2.6
-		_env.ambient_light_energy = _ambient_base + beat * 0.9
+		_moon.light_energy = _moon_base + beat * 1.4
+		_env.ambient_light_energy = _ambient_base + beat * 0.5
+		var baked: Node = get_parent().get("gercek")
+		if is_instance_valid(baked):
+			baked.set_param("ek_isik", Vector3(0.55, 0.62, 0.8) * beat * 0.45)

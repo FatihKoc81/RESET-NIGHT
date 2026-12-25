@@ -62,13 +62,13 @@ func _process(delta: float) -> void:
 
 ## Kapak açılır, sandık söner: açıldığı uzaktan da anlaşılır.
 func _open_lid() -> void:
-    var lid := get_node_or_null("CrateMesh/Lid") as Node3D
+    var lid := find_child("Kapak", true, false) as Node3D
     if lid == null:
         return
+    # Menteşe arka kenarda: kapak geriye devrilir.
     var tween := create_tween()
     tween.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-    tween.tween_property(lid, "position", Vector3(0.0, 0.62, -0.42), 0.35)
-    tween.parallel().tween_property(lid, "rotation_degrees", Vector3(-70.0, 0.0, 0.0), 0.35)
+    tween.tween_property(lid, "rotation_degrees", Vector3(-108.0, 0.0, 0.0), 0.45)
 
 func _distribute_loot(player: Node) -> void:
     var inventory: Node = player.get_node_or_null("InventoryManager")

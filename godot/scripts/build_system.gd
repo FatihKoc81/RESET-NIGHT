@@ -17,10 +17,7 @@ var _director: Node
 var _last_wave := 0
 var _built: Array[Node3D] = []
 var _turrets: Array[Dictionary] = []
-var _sand: StandardMaterial3D
-var _concrete: StandardMaterial3D
-var _metal: StandardMaterial3D
-var _bag_mesh: BoxMesh
+const MAP := preload("res://scripts/map_environment.gd")
 
 const HP := {"sandbag": 140.0, "barrier": 240.0, "turret": 100.0}
 
@@ -76,18 +73,6 @@ func _ready() -> void:
 		b.pressed.connect(build.bind(id))
 		_bar.add_child(b)
 		_buttons[id] = b
-	_sand = StandardMaterial3D.new()
-	_sand.albedo_color = Color(0.47, 0.42, 0.3)
-	_sand.roughness = 0.95
-	_concrete = StandardMaterial3D.new()
-	_concrete.albedo_color = Color(0.5, 0.5, 0.48)
-	_concrete.roughness = 0.9
-	_metal = StandardMaterial3D.new()
-	_metal.albedo_color = Color(0.15, 0.16, 0.17)
-	_metal.metallic = 0.6
-	_metal.roughness = 0.5
-	_bag_mesh = BoxMesh.new()
-	_bag_mesh.size = Vector3(0.74, 0.3, 0.44)
 
 func _process(delta: float) -> void:
 	var wave := int(_director.get("wave"))
@@ -148,61 +133,32 @@ func _body(pos: Vector3, yaw: float, size: Vector3) -> StaticBody3D:
 	get_tree().current_scene.add_child(body)
 	return body
 
-func _mesh(parent: Node3D, mesh: Mesh, mat: Material, at: Vector3, rot := 0.0) -> void:
-	var mi := MeshInstance3D.new()
-	mi.mesh = mesh
-	mi.material_override = mat
-	mi.position = at
-	mi.rotation.y = rot
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	parent.add_child(mi)
-
 func _sandbags(pos: Vector3, yaw: float) -> Node3D:
 	var body := _body(pos, yaw, Vector3(3.0, 1.0, 0.6))
-	for row in range(3):
-		var count := 4 if row % 2 == 0 else 3
-		for i in range(count):
-			var x := (float(i) - float(count - 1) * 0.5) * 0.76
-			_mesh(body, _bag_mesh, _sand, Vector3(x, 0.17 + row * 0.31, 0.0), 0.06 * float((i + row) % 3 - 1))
+	body.add_child(MAP.piece("siper_torba"))
 	return body
 
 func _barrier(pos: Vector3, yaw: float) -> Node3D:
 	var body := _body(pos, yaw, Vector3(3.0, 1.1, 0.7))
-	var low := BoxMesh.new()
-	low.size = Vector3(3.0, 0.4, 0.7)
-	var high := BoxMesh.new()
-	high.size = Vector3(3.0, 0.7, 0.34)
-	_mesh(body, low, _concrete, Vector3(0, 0.2, 0))
-	_mesh(body, high, _concrete, Vector3(0, 0.75, 0))
+	body.add_child(MAP.piece("siper_beton"))
 	return body
 
 func _turret(pos: Vector3, yaw: float) -> Node3D:
 	var body := _body(pos, yaw, Vector3(1.0, 1.3, 1.0))
-	var leg := BoxMesh.new()
-	leg.size = Vector3(0.08, 1.0, 0.08)
-	for a in [0.0, 2.1, 4.2]:
-		var mi := MeshInstance3D.new()
-		mi.mesh = leg
-		mi.material_override = _metal
-		mi.position = Vector3(sin(a) * 0.35, 0.45, cos(a) * 0.35)
-		mi.rotation = Vector3(cos(a) * 0.35, 0, -sin(a) * 0.35)
-		body.add_child(mi)
-	var head := Node3D.new()
-	head.position = Vector3(0, 1.05, 0)
-	body.add_child(head)
-	var box := BoxMesh.new()
-	box.size = Vector3(0.36, 0.3, 0.7)
-	_mesh(head, box, _metal, Vector3.ZERO)
-	var barrel := BoxMesh.new()
-	barrel.size = Vector3(0.08, 0.08, 0.7)
-	_mesh(head, barrel, _metal, Vector3(0, 0.02, -0.65))
+	var model := MAP.piece("taret")
+	body.add_child(model)
+	var head := model.find_child("Kafa", true, false) as Node3D
 	var lamp := StandardMaterial3D.new()
 	lamp.emission_enabled = true
 	lamp.emission = Color(0.2, 1.0, 0.4)
 	lamp.albedo_color = Color(0.2, 1.0, 0.4)
 	var dot := BoxMesh.new()
-	dot.size = Vector3(0.06, 0.06, 0.06)
-	_mesh(head, dot, lamp, Vector3(0, 0.18, 0.2))
+	dot.size = Vector3(0.03, 0.03, 0.03)
+	var light := MeshInstance3D.new()
+	light.mesh = dot
+	light.material_override = lamp
+	light.position = Vector3(0, 0.21, 0.2)
+	head.add_child(light)
 	_turrets.append({"body": body, "head": head, "ammo": 80, "cool": 0.5, "lamp": lamp})
 	return body
 

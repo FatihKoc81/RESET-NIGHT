@@ -70,7 +70,8 @@ static func _tune_light(light: Light3D, mobile: bool) -> void:
 	light.distance_fade_enabled = true
 	light.distance_fade_begin = LIGHT_FADE_BEGIN_MOBILE if mobile else LIGHT_FADE_BEGIN
 	light.distance_fade_length = LIGHT_FADE_LENGTH
-	if light is SpotLight3D or mobile:
+	# Lambaların sabit yüzeydeki ışığı haritaya pişmiştir (gercek_harita.gd): canlı eşleri yalnız insan ve araçları aydınlatır.
+	if light.has_meta("pismis"):
 		light.light_cull_mask &= ~(1 << (BUILDING_LAYER - 1))
 
 static func is_flashlight(light: Light3D) -> bool:
