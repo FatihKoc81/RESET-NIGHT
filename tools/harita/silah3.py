@@ -6,7 +6,7 @@ from PIL import Image,ImageFilter
 OUT=sys.argv[1] if len(sys.argv)>1 else '/home/claude/uret/silah3/'; os.makedirs(OUT,exist_ok=True)
 A={k:np.asarray(v).astype(float)/255 for k,v in silah2.TX.items()}
 def kaynak(ad):
-    g,_=silah2.AD[ad]; P,N,U,I=silah2.PR[g]; n0=len(I); Pm,Nm,Um,Im=silah2.PR[g+'_mag']
+    g,_=silah2.AD[ad]; P,N,U,I=silah2.PR[g]; n0=len(I); Pm,Nm,Um,Im=silah2.PR.get(g+'_mag',(P[:0],N[:0],U[:0],I[:0]))
     P,U,I=np.concatenate([P,Pm]),np.concatenate([U,Um]),np.concatenate([I,Im+len(P)]); J=silah2.J[g]; S=np.array([-1,1,-1.]); o=np.array(J['gripR']['m'][12:15])
     return (P-o)*S,U,I.reshape(-1,3),n0//3
 def ornek(im,U,T):
@@ -53,10 +53,11 @@ def yaz(ad):
     lin=np.where(alb<=.04045,alb/12.92,((alb+.055)/1.055)**2.4)
     # siyah parça siyah kalsın ama biçimi okunsun
     l=lin.mean(1,keepdims=True); lin=lin/np.maximum(l,1e-4)*np.clip(l,.0,1)**.72*.62+.006
-    odun=lin[:,0]>1.7*lin[:,2]; lin=np.where(odun[:,None],np.array([.150,.066,.028])*(.7+.6*np.clip(l/.08,0,1)),np.where(metal[:,None],lin*1.9,lin*1.15)); tur=np.where(odun,2,np.where(metal,0,1))
+    odun=(lin[:,0]>1.7*lin[:,2])&(ad!='agir'); lin=np.where((ad=='agir')&(lin[:,:1]>1.5*lin[:,2:3]),np.array([.040,.044,.026]),lin); lin=np.where(odun[:,None],np.array([.150,.066,.028])*(.7+.6*np.clip(l/.08,0,1)),np.where(metal[:,None],lin*1.9,lin*1.15)); tur=np.where(odun,2,np.where(metal,0,1))
     ex=np.abs(n).argmax(1); ax=np.array([[2,1],[2,0],[0,1]])[ex]; V=P[T]; uv=np.stack([np.take_along_axis(V,ax[:,None,[0]].repeat(3,1),2)[...,0],np.take_along_axis(V,ax[:,None,[1]].repeat(3,1),2)[...,0]],-1)/.22
     for j,(a,b,nm) in enumerate(((0,n0,ad),(n0,len(T),'Sarjor'))):
         pr=[]
+        if a==b: continue
         for mi,sel in enumerate((tur==0,tur==1,tur==2)):
             q=np.where(sel[a:b])[0]+a
             if not len(q): continue
@@ -64,7 +65,7 @@ def yaz(ad):
             D=np.concatenate([V[q],R[q],uv[q],C],-1).reshape(-1,12); _,i0,inv=np.unique(np.round(D*[2e4]*3+[0]*12 if False else np.round(D*np.array([2e4]*3+[120]*3+[2e3]*2+[255]*4))),axis=0,return_index=True,return_inverse=True); E=D[i0]
             pr.append(w.prim(E[:,:3],E[:,3:6],E[:,6:8],inv.reshape(-1),mi,C=E[:,8:12]))
         w.j['meshes'].append(dict(name=nm,primitives=pr)); w.j['nodes'].append(dict(name=nm,mesh=j))
-    w.j['nodes'][0]['children']=[1]; w.j['scenes'][0]['nodes']=[0]; w.save(oy+'/'+ad+'.glb'); print(ad,len(T),'ucgen','metal %.2f'%metal.mean(),'ao %.2f'%ao.mean(),os.path.getsize(oy+'/'+ad+'.glb')//1024,'KB')
+    w.j['nodes'][0].update(dict(children=[1]) if len(w.j['nodes'])>1 else {}); w.j['scenes'][0]['nodes']=[0]; w.save(oy+'/'+ad+'.glb'); print(ad,len(T),'ucgen','metal %.2f'%metal.mean(),'ao %.2f'%ao.mean(),os.path.getsize(oy+'/'+ad+'.glb')//1024,'KB')
 def bulut(n,k,r):
     """döşenen gürültü"""
     f=np.fft.rfft2(r.normal(size=(n,n))); fy=np.fft.fftfreq(n)[:,None]*n; fx=np.fft.rfftfreq(n)[None]*n; f*=np.exp(-((np.hypot(fx,fy)-k)/(k*.5+1))**2); a=np.fft.irfft2(f,(n,n)); return (a-a.mean())/a.std()
@@ -83,6 +84,7 @@ def doku():
             d1,d2=cek(26,2.2),cek(90,7); alb=np.clip(.74+.10*d1+.05*d2+.03*iri,0,1); ro=.46+.05*d1+.04*d2; me=np.zeros((n,n)); h=.35*d2+.2*d1; dx=(np.roll(h,-1,1)-np.roll(h,1,1))*g; dy=(np.roll(h,-1,0)-np.roll(h,1,0))*g; nn=np.stack([-dx,dy,np.ones_like(h)],-1); nn/=np.linalg.norm(nn,axis=2,keepdims=True)
         sv=lambda a,t:(Image.fromarray((np.clip(a,0,1)*255).astype(np.uint8)).save(f'{OUT}/silah_{k}_{t}.jpg',quality=90,subsampling=0),glt.godot_import(f'{OUT}/silah_{k}_{t}.jpg',t))
         sv(np.repeat(alb[...,None],3,2),'alb'); sv(np.stack([np.ones_like(ro),ro,me],-1),'orm'); sv(nn*.5+.5,'nor')
+silah2.AD['agir']=('m249',512)
 if __name__=='__main__':
     from concurrent.futures import ProcessPoolExecutor
     doku() if len(sys.argv)<3 else yaz(sys.argv[2])

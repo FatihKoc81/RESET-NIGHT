@@ -259,8 +259,22 @@ func _process(delta: float) -> void:
 		_shield_node.position = _shield_node.position.lerp(Vector3(-0.42, 0.42, -0.34) if low else Vector3(0.05, 1.02, -0.46), ease_in)
 		_shield_node.rotation.x = lerpf(_shield_node.rotation.x, -1.25 if low else 0.06, ease_in)
 
+## Omuz kamerasının burnunun dibine giren ekip arkadaşı görüntüyü kapatmasın.
+var mate := false
+
+func _clear_camera() -> void:
+	var eye := get_viewport().get_camera_3d() if is_inside_tree() else null
+	if eye == null or body == null:
+		return
+	var gap := eye.global_position.distance_to(global_position + Vector3.UP * 1.4)
+	var seen := gap > (1.2 if body.visible else 1.45)
+	if body.visible != seen:
+		body.visible = seen
+
 ## Üst katmanı seçer: tek seferlik hareket (şarjör, sarsılma), nişan ya da hiçbiri.
 func _upper_body(delta: float) -> void:
+	if mate:
+		_clear_camera()
 	if _beden == null:
 		return
 	_look -= delta

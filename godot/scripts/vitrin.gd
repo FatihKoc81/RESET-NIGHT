@@ -91,9 +91,10 @@ func person(model: String, weapon: String, outfit := "plain", start := -0.45) ->
 
 func gun(model: String) -> void:
 	# Kara çelik kara kalsın: silaha daha az ışık.
-	_key.light_energy = 0.62
-	_air.ambient_light_energy = 0.3
-	_air.tonemap_exposure = 0.95
+	_key.light_energy = 0.55
+	_key.light_color = Color(0.92, 0.96, 1.0)
+	_air.ambient_light_energy = 0.34
+	_air.tonemap_exposure = 1.0
 	var holder := Node3D.new()
 	var body := (load(HUMAN_MODEL.WEAPONS[model]) as PackedScene).instantiate() as Node3D
 	holder.add_child(body)

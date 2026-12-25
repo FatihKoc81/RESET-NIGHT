@@ -544,6 +544,28 @@ func _screens(part: int) -> void:
 		bag.add_item(item[0], item[1])
 	await create_timer(1.0, true).timeout
 	await shot("oyun-hud")
+	# Taret yakından: ayaklar, makineli, namlu alevi.
+	var builder := d.get_node("BuildSystem")
+	builder._turret(Vector3(3, 0.0, 3), 0.4)
+	var bulb := OmniLight3D.new()
+	bulb.light_energy = 3.0
+	bulb.omni_range = 7.0
+	current_scene.add_child(bulb)
+	bulb.global_position = Vector3(1.6, 2.6, 4.6)
+	var eye := Camera3D.new()
+	eye.fov = 45.0
+	current_scene.add_child(eye)
+	eye.global_position = Vector3(1.3, 1.45, 4.3)
+	eye.look_at(Vector3(3, 0.85, 2.9))
+	eye.make_current()
+	await frames(4)
+	builder._turrets.back()["flame"]._left = 9.0
+	builder._turrets.back()["flame"].flash(1.1)
+	builder._turrets.back()["flame"]._left = 9.0
+	await shot("oyun-taret")
+	(get_first_node_in_group("player").camera as Camera3D).make_current()
+	eye.queue_free()
+	bulb.queue_free()
 	hud.toggle_inventory()
 	await create_timer(.5, true).timeout
 	await shot("oyun-canta")

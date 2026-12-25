@@ -6,6 +6,8 @@ extends Node
 ## Kayıt, kurulu savunmaların canını ve kalan taret mühimmatını da içerir.
 
 const UI := preload("res://scripts/arayuz.gd")
+const FLAME := preload("res://scripts/namlu.gd")
+const LAYER := preload("res://scripts/iz_katmani.gd")
 const COSTS := {"sandbag": 1, "barrier": 2, "turret": 3}
 const NAMES := {"sandbag": "KUM TORBASI", "barrier": "BETON BARİYER", "turret": "TARET"}
 
@@ -144,14 +146,30 @@ func _turret(pos: Vector3, yaw: float) -> Node3D:
 	lamp.emission_enabled = true
 	lamp.emission = Color(0.2, 1.0, 0.4)
 	lamp.albedo_color = Color(0.2, 1.0, 0.4)
-	var dot := BoxMesh.new()
-	dot.size = Vector3(0.03, 0.03, 0.03)
+	# Üç ayağın üstünde gerçek makineli tüfek; başı düşmana döner, namlusu iner kalkar.
+	if head is MeshInstance3D:
+		(head as MeshInstance3D).mesh = null
+	for part in head.find_children("*", "MeshInstance3D", true, false):
+		(part as MeshInstance3D).mesh = null
+	var tilt := Node3D.new()
+	head.add_child(tilt)
+	var gun := (load("res://assets/silahlar/agir.glb") as PackedScene).instantiate() as Node3D
+	gun.position = Vector3(0, 0.07, 0.14)
+	tilt.add_child(gun)
+	var flame := FLAME.new()
+	flame.position = Vector3(0, 0.112, -0.68)
+	tilt.add_child(flame)
+	var dot := SphereMesh.new()
+	dot.radius = 0.011
+	dot.height = 0.022
+	dot.radial_segments = 8
+	dot.rings = 4
 	var light := MeshInstance3D.new()
 	light.mesh = dot
 	light.material_override = lamp
-	light.position = Vector3(0, 0.21, 0.2)
-	head.add_child(light)
-	_turrets.append({"body": body, "head": head, "ammo": 80, "cool": 0.5, "lamp": lamp})
+	light.position = Vector3(0.052, 0.1, 0.1)
+	tilt.add_child(light)
+	_turrets.append({"body": body, "head": head, "ammo": 80, "cool": 0.5, "lamp": lamp, "tilt": tilt, "flame": flame})
 	return body
 
 func _turret_tick(t: Dictionary, delta: float) -> void:
@@ -177,6 +195,8 @@ func _turret_tick(t: Dictionary, delta: float) -> void:
 	var aim := best.global_position + Vector3.UP * 1.1
 	var flat := aim - muzzle
 	head.global_rotation.y = lerp_angle(head.global_rotation.y, atan2(-flat.x, -flat.z), 1.0 - exp(-8.0 * delta))
+	var tilt := t["tilt"] as Node3D
+	tilt.rotation.x = lerp_angle(tilt.rotation.x, clampf(atan2(flat.y, Vector2(flat.x, flat.z).length()), -0.5, 0.5), 1.0 - exp(-8.0 * delta))
 	if float(t["cool"]) > 0.0:
 		return
 	var q := PhysicsRayQueryParameters3D.create(muzzle, aim)
@@ -189,9 +209,15 @@ func _turret_tick(t: Dictionary, delta: float) -> void:
 	t["ammo"] = int(t["ammo"]) - 1
 	if randf() < 0.6 and best.has_method("take_damage"):
 		best.take_damage(8.0, true, muzzle)
+	var tip := (t["flame"] as Node3D).global_position
+	t["flame"].flash(1.1)
+	var layer: Node = LAYER.of(get_tree().current_scene)
+	if layer != null:
+		layer.streak(tip, aim, Color(1.0, 0.72, 0.34), 0.03)
+		layer.shell(tilt.global_position, tilt.global_basis.x, Vector3.ZERO)
 	var sfx := get_node_or_null("/root/Sfx")
 	if sfx != null:
-		sfx.play_at("pistol", muzzle, -10.0, 35.0)
+		sfx.play_at("kalas", muzzle, -10.0, 40.0)
 	if int(t["ammo"]) <= 0:
 		(t["lamp"] as StandardMaterial3D).emission = Color(1.0, 0.15, 0.1)
 		(t["lamp"] as StandardMaterial3D).albedo_color = Color(1.0, 0.15, 0.1)

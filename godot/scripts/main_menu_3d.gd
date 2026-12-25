@@ -1027,7 +1027,7 @@ func _show_credits() -> void:
 	_page("EMEĞİ GEÇENLER", "", _show_settings, false)
 	var card := UI.make_card("", 30, 24)
 	_body.add_child(card)
-	card.add_child(UI.text("Yazı tipleri: Anton ve Barlow Condensed (SIL Open Font License).\nMenü görselleri oyun sahibinin tasarımından; düğme, pencere ve simgeler oyun için çizildi.\nİnsanlar: Microsoft Rocketbox (MIT), DanlyVostok ve SpatialNeglect (CC BY 4.0). Hareketler: Mesh2Motion (CC0).\nSilahlar: r4m, wburton, Stein Games, Vintar (CC BY 4.0) ve Microsoft Rocketbox (MIT). Sesler: Freesound ve Kenney (CC0).\nAraçlar: Comrade1280 (CC BY 4.0). Çevre binaları: Daniel Zhabotinsky (CC BY 4.0).\nKaplama ve eşyalar: Poly Haven ve ambientCG (CC0). Modeller oyun için uyarlandı.\nCC BY 4.0: creativecommons.org/licenses/by/4.0", 20, Color("#ded7d0")))
+	card.add_child(UI.text("Yazı tipleri: Anton ve Barlow Condensed (SIL Open Font License).\nMenü görselleri oyun sahibinin tasarımından; düğme, pencere ve simgeler oyun için çizildi.\nİnsanlar: Microsoft Rocketbox (MIT), DanlyVostok ve SpatialNeglect (CC BY 4.0). Hareketler: Mesh2Motion (CC0).\nSilahlar: r4m, wburton, Stein Games, Vintar, Kendrick Russell (CC BY 4.0) ve Microsoft Rocketbox (MIT). Sesler: Freesound ve Kenney (CC0).\nAraçlar: Comrade1280 (CC BY 4.0). Çevre binaları: Daniel Zhabotinsky (CC BY 4.0).\nKaplama ve eşyalar: Poly Haven ve ambientCG (CC0). Modeller oyun için uyarlandı.\nCC BY 4.0: creativecommons.org/licenses/by/4.0", 20, Color("#ded7d0")))
 
 func _open_all_years() -> void:
 	YEARS.open_all()

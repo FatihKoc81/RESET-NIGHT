@@ -48,6 +48,7 @@ func _ready() -> void:
 	_visual.set("model", "swat" if side == "attack" else "random_defender")
 	_visual.set("mask_style", -2)
 	_visual.set("weapon", ["tufek", "makineli"][slot % 2])
+	_visual.set("mate", true)
 	add_child(_visual)
 	var tag := Label3D.new()
 	_tag = tag

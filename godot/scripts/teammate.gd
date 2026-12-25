@@ -33,6 +33,7 @@ func _ready() -> void:
 	visual = MODEL.new()
 	visual.model = ["survivor","swat","defender_f","raider_punk_f"][slot]
 	visual.weapon = "tufek"
+	visual.mate = true
 	visual.mask_style = -2
 	add_child(visual)
 	gun = GUN.instantiate()
