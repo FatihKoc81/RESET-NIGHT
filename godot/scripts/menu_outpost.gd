@@ -23,7 +23,7 @@ func _ready() -> void:
 	map.lamps(self, 16)
 	_searchlight(Vector3(-19.5, 8.7, 9.5), 0.0)
 	_searchlight(Vector3(19.5, 8.7, 9.5), 2.2)
-	_flag(Vector3(-6.9, 4.0, 12.46), Color("#a3171c"), 0)
+	_flag(Vector3(-9.0, 4.0, 12.46), Color("#a3171c"), 0)
 	_flag(Vector3(6.9, 4.0, 12.46), Color("#173a9a"), 1)
 	_car("polis", Vector3(-7.6, -0.03, 18.6), 28.0, true)
 	_car("devriye", Vector3(8.6, -0.03, 18.2), 208.0, false)
@@ -65,14 +65,14 @@ func _environment() -> void:
 	e.sky = sky
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	e.ambient_light_color = Color(0.33, 0.34, 0.39)
-	e.ambient_light_energy = 1.0
+	e.ambient_light_energy = 1.5
 	e.fog_enabled = true
 	e.fog_light_color = Color(0.085, 0.082, 0.105)
 	e.fog_light_energy = 0.7
 	e.fog_density = 0.0095
 	e.fog_sky_affect = 0.25
 	e.tonemap_mode = Environment.TONE_MAPPER_AGX
-	e.tonemap_exposure = 1.5
+	e.tonemap_exposure = 1.7
 	e.glow_enabled = true
 	e.glow_intensity = 0.6
 	e.glow_bloom = 0.06

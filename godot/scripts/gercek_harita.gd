@@ -9,6 +9,9 @@ const RANGE := 6.0
 ## Zeminler: yansıma panosu ve su birikintisi.
 const GROUND := {"avlu": "avlu", "parke": "cadde", "asfalt": "cadde", "toprak": "avlu", "beton_zemin": "avlu"}
 
+## Kaplama parlaklığı düzeltmesi.
+const TON := {"kum": 2.1, "avlu": 0.72, "beton_zemin": 0.62, "celik": 2.2, "siyah_boya": 6.0, "kn_mavi": 1.25, "kn_yesil": 1.3}
+
 const HEAD := """
 shader_type spatial;
 render_mode ambient_light_disabled, %s;
@@ -25,7 +28,8 @@ uniform float islak = 0.35;
 uniform float yagmur = 0.0;
 uniform vec3 ek_isik = vec3(0.0);
 uniform float poz = 1.0;
-uniform float gece = 1.3;
+uniform float gece = 2.2;
+uniform float ton = 1.0;
 varying vec3 wp;
 varying vec3 wn;
 varying float ay;
@@ -54,7 +58,8 @@ const LIGHT := """
 void light() {
 	float nl = max(dot(NORMAL, LIGHT), 0.0);
 	float att = ATTENUATION;
-	if (LIGHT_IS_DIRECTIONAL) { att *= ay; }
+	// ay: gölge maskesi pişmiştir, ışığı zemini karlı göstermeyecek kadar kısıktır
+	if (LIGHT_IS_DIRECTIONAL) { att *= ay * 0.34; }
 	vec3 h = normalize(LIGHT + VIEW);
 	float g = 1.0 - ROUGHNESS;
 	float p = mix(6.0, 260.0, g * g);
@@ -74,7 +79,7 @@ void fragment() {
 	n = normalize(TANGENT * t.x + BINORMAL * t.y + NORMAL * t.z);
 #endif
 	float kaba = m.g;
-	vec3 renk = dogrusal(a.rgb);
+	vec3 renk = dogrusal(a.rgb) * ton;
 	vec3 yn = wn;
 #ifdef ZEMIN
 	float g1 = texture(gurultu, wp.xz * 0.031).r;
@@ -225,6 +230,7 @@ func _material(key: String, wet: float, rain: bool) -> ShaderMaterial:
 	var mat := ShaderMaterial.new()
 	mat.shader = _shaders[flags]
 	mat.set_shader_parameter("alb", _tex("%sdokular/%s_alb.%s" % [DIR, kind, "png" if see_through else "jpg"]))
+	mat.set_shader_parameter("ton", TON.get(kind, 1.0))
 	if bump != null:
 		mat.set_shader_parameter("nor", bump)
 	var orm := _tex("%sdokular/%s_orm.jpg" % [DIR, kind])

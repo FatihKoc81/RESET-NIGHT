@@ -107,6 +107,7 @@ func _night(chapter: int, card: bool) -> void:
 			lamp.light_color = row[1]
 			lamp.light_energy = row[2]
 			lamp.omni_range = 8.0
+			lamp.light_cull_mask &= ~2
 			current_scene.add_child(lamp)
 			lamp.global_position = frame * (row[0] as Vector3)
 	for ally in get_nodes_in_group("allies"):
@@ -185,7 +186,7 @@ func _probe(what: String) -> void:
 func _tune(chapter: int) -> void:
 	var map := get_first_node_in_group("karakol_map")
 	var env: Environment = (current_scene.find_child("WorldEnvironment", true, false) as WorldEnvironment).environment
-	for row in [[4, 1.0, 1.3], [4, 1.5, 1.3], [4, 2.0, 1.3], [4, 1.5, 2.2], [2, 1.0, 1.3], [2, 0.7, 1.3], [2, 1.0, 2.0], [4, 1.5, 0.8]]:
+	for row in [[4, 1.4, 2.2], [4, 1.7, 1.6], [4, 1.7, 3.0], [4, 2.1, 2.2]]:
 		env.tonemap_mode = row[0]
 		env.tonemap_exposure = row[1]
 		if map != null and map.gercek != null:
@@ -207,12 +208,12 @@ func _portraits() -> void:
 		e.background_color = Color(0.012, 0.013, 0.018)
 		e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 		e.ambient_light_color = Color(0.3, 0.34, 0.45)
-		e.ambient_light_energy = 0.35
+		e.ambient_light_energy = 0.6
 		e.tonemap_mode = Environment.TONE_MAPPER_AGX
 		e.tonemap_exposure = 1.7
 		env.environment = e
 		view.add_child(env)
-		for row in [[Vector3(-24, 38, 0), Color(1.0, 0.86, 0.72), 1.5], [Vector3(-12, 205, 0), Color(0.45, 0.6, 1.0), 2.0], [Vector3(-8, -150, 0), Color(1.0, 0.25, 0.18), 1.2]]:
+		for row in [[Vector3(-24, 20, 0), Color(1.0, 0.9, 0.8), 1.5], [Vector3(-12, 205, 0), Color(0.55, 0.68, 1.0), 0.8], [Vector3(-8, -150, 0), Color(1.0, 0.3, 0.2), 0.45]]:
 			var l := DirectionalLight3D.new()
 			l.rotation_degrees = row[0]
 			l.light_color = row[1]
@@ -222,7 +223,7 @@ func _portraits() -> void:
 		model.set_script(load("res://scripts/human_model.gd"))
 		model.set("model", id)
 		model.set("weapon", "shotgun")
-		model.rotation.y = PI - 0.42
+		model.rotation.y = PI - 0.2
 		view.add_child(model)
 		var cam := Camera3D.new()
 		cam.fov = 24.0
