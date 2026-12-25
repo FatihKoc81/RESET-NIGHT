@@ -183,6 +183,7 @@ func build() -> void:
 			mi.visibility_range_end = 45.0
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_ground_shadow()
+	_yuz_bul()
 	_play(_armed_idle, 0.0)
 	anim.seek(randf() * 1.5, true)
 
@@ -242,7 +243,69 @@ func _ground_shadow() -> void:
 	blob.visibility_range_end = 40.0
 	add_child(blob)
 
+## Yüz ifadesi (tools/harita/kisi.py): öfke ve bağırma, göz kırpma, konuşma. Yalnız kameraya yakın kişide çalışır.
+var _yuz: MeshInstance3D
+var _yuz_sekil := PackedInt32Array()
+var _yuz_deger := Vector3.ZERO
+var _bagir := 0.0
+var _konus := 0.0
+var _kirp := 2.0
+var _yuz_ara := 0.0
+var sakin := false
+
+func _yuz_bul() -> void:
+	var mi := skeleton.get_node_or_null("Govde") as MeshInstance3D
+	if mi == null or mi.get_blend_shape_count() < 3:
+		return
+	for ad in ["ofke", "kirp", "konus"]:
+		_yuz_sekil.append(mi.find_blend_shape_by_name(ad))
+	if _yuz_sekil.find(-1) == -1:
+		_yuz = mi
+		_kirp = randf_range(0.5, 4.0)
+
+func bagir(sure := 0.5) -> void:
+	_bagir = maxf(_bagir, sure)
+
+func konus(sure := 1.5) -> void:
+	_konus = maxf(_konus, sure)
+
+func _yuz_isle(delta: float) -> void:
+	_bagir = maxf(0.0, _bagir - delta)
+	_konus = maxf(0.0, _konus - delta)
+	_kirp -= delta
+	_yuz_ara -= delta
+	if _yuz_ara > 0.0:
+		return
+	_yuz_ara = 0.033
+	var goz := get_viewport().get_camera_3d() if is_inside_tree() else null
+	if goz == null or goz.global_position.distance_squared_to(global_position) > 200.0:
+		if _yuz_deger != Vector3.ZERO:
+			_yuz_deger = Vector3.ZERO
+			for i in _yuz_sekil:
+				_yuz.set_blend_shape_value(i, 0.0)
+		return
+	var hedef := Vector3(0.0 if sakin else 0.28, 0.0, 0.0)
+	if dead:
+		hedef = Vector3(0.10, 0.85, 0.35)
+	else:
+		if _bagir > 0.0:
+			hedef.x = 1.0
+		if _konus > 0.0:
+			hedef.z = 0.25 + 0.6 * absf(sin(Time.get_ticks_msec() * 0.0125 + float(get_instance_id() % 97)))
+		if _kirp < 0.13:
+			hedef.y = 1.0
+			if _kirp <= 0.0:
+				_kirp = randf_range(1.8, 5.5)
+	var yeni := Vector3(lerpf(_yuz_deger.x, hedef.x, 0.34), lerpf(_yuz_deger.y, hedef.y, 0.6 if not dead else 0.12), lerpf(_yuz_deger.z, hedef.z, 0.45))
+	if yeni.distance_squared_to(_yuz_deger) < 0.000004:
+		return
+	_yuz_deger = yeni
+	for i in range(3):
+		_yuz.set_blend_shape_value(_yuz_sekil[i], yeni[i])
+
 func _process(delta: float) -> void:
+	if _yuz != null:
+		_yuz_isle(delta)
 	if _oneshot > 0.0:
 		_oneshot -= delta
 	_upper_body(delta)
@@ -420,6 +483,7 @@ func _turn_hips(angle: float) -> void:
 		_beden.target = angle
 
 func trigger_swing() -> void:
+	bagir(0.45)
 	if weapon == "bat":
 		_oneshot_play("Sword_Slash" if randf() < 0.6 else "Sword_Slash_2", 1.5)
 	elif weapon == "bottle":
@@ -497,6 +561,7 @@ func darbe(at: Vector3, dir: Vector3, guc := 1.0) -> int:
 	return yer
 
 func trigger_hit() -> void:
+	bagir(0.3)
 	if _oneshot > 0.0 or (_layer_left > 0.0 and _beden.clip in ["Reload_Gun", "Reload_Pistol"]):
 		return
 	if Time.get_ticks_msec() - _darbe_ms < 90 and randf() < 0.65:

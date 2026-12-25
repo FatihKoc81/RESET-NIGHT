@@ -80,8 +80,16 @@ func _environment() -> void:
 	e.glow_intensity = 0.6
 	e.glow_bloom = 0.06
 	e.glow_hdr_threshold = 1.1
+	e.adjustment_enabled = true
+	e.adjustment_color_correction = preload("res://scripts/renk_tablosu.gd").al()
 	env.environment = e
 	add_child(env)
+	if GERCEK.HACIM.var_mi("karakol"):
+		# Ay ve lambalar ışık hacminde pişmiştir (isik_hacmi.gd).
+		e.ambient_light_color = Color(0.46, 0.50, 0.62)
+		e.fog_light_color = Color(0.20, 0.21, 0.26)
+		e.fog_density = 0.013
+		return
 	var moon := DirectionalLight3D.new()
 	moon.rotation_degrees = Vector3(-52, -28, 0)
 	moon.light_color = Color(0.5, 0.6, 0.86)

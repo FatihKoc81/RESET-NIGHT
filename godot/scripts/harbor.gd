@@ -23,7 +23,7 @@ uniform sampler2D pano : filter_linear_mipmap, repeat_enable;
 uniform sampler2D gurultu : filter_linear_mipmap, repeat_enable;
 uniform float guc = 1.0;
 uniform float kabar = 1.0;
-varying vec3 p;
+varying vec3 dp;
 vec3 kodla(vec3 c) { return max(1.055 * pow(max(c, vec3(0.0)), vec3(0.416666667)) - 0.055, vec3(0.0)); }
 float dalga(vec2 q) {
 	return texture(gurultu, q * 0.021 + vec2(TIME * 0.0060, TIME * 0.0035)).r * 0.62
@@ -31,19 +31,19 @@ float dalga(vec2 q) {
 		+ texture(gurultu, q * 0.23 + vec2(TIME * 0.022, -TIME * 0.017)).r * 0.11;
 }
 void vertex() {
-	p = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	VERTEX.y += kabar * (0.10 * sin(p.x * 0.31 + TIME * 0.9) + 0.07 * cos(p.z * 0.47 + TIME * 0.7));
+	dp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	VERTEX.y += kabar * (0.10 * sin(dp.x * 0.31 + TIME * 0.9) + 0.07 * cos(dp.z * 0.47 + TIME * 0.7));
 }
 void fragment() {
 	float e = 0.22;
-	float h = dalga(p.xz);
-	vec3 n = normalize(vec3((h - dalga(p.xz + vec2(e, 0.0))) * 3.4 * kabar, 1.0, (h - dalga(p.xz + vec2(0.0, e))) * 3.4 * kabar));
+	float h = dalga(dp.xz);
+	vec3 n = normalize(vec3((h - dalga(dp.xz + vec2(e, 0.0))) * 3.4 * kabar, 1.0, (h - dalga(dp.xz + vec2(0.0, e))) * 3.4 * kabar));
 	vec3 v = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
-	float uzak = length(p - CAMERA_POSITION_WORLD);
+	float uzak = length(dp - CAMERA_POSITION_WORLD);
 	n = normalize(mix(n, vec3(0.0, 1.0, 0.0), clamp(uzak / 220.0, 0.0, 0.7)));
 	vec3 r = reflect(-v, n);
 	r.y = abs(r.y) + 0.01;
-	vec3 d = normalize(r + (p - vec3(0.0, 1.8, 2.0)) * 0.016);
+	vec3 d = normalize(r + (dp - vec3(0.0, 1.8, 2.0)) * 0.016);
 	vec2 uv = vec2(atan(d.x, -d.z) * 0.15915494 + 0.5, acos(clamp(d.y, -1.0, 1.0)) * 0.31830989);
 	vec3 c = textureLod(pano, uv, 1.5 + uzak * 0.02).rgb;
 	c = c * c * c * 6.0 * mix(0.3, 1.0, guc);
@@ -124,7 +124,7 @@ func _sea() -> void:
 	var pus: Node = m.gercek.hacim
 	mat.shader.code = WATER
 	if pus != null:
-		mat.shader.code = WATER.replace("varying vec3 p;", "varying vec3 p;\n" + HACIM.GLSL).replace("//PUS", "FOG = pus_al(CAMERA_POSITION_WORLD, p);")
+		mat.shader.code = WATER.replace("varying vec3 dp;", "varying vec3 dp;\n" + HACIM.GLSL).replace("//PUS", "FOG = pus_al(CAMERA_POSITION_WORLD, dp);")
 		pus.bagla(mat)
 	mat.set_shader_parameter("pano", load("res://assets/gercek/harita/liman_pano_avlu.png"))
 	mat.set_shader_parameter("gurultu", load("res://assets/gercek/harita/dokular/gurultu.png"))

@@ -1099,6 +1099,8 @@ func _voice(sound: String, volume_db: float) -> void:
 		return
 	_voice_ms = now
 	var visual:= _visual()
+	if visual != null and visual.has_method("bagir"):
+		visual.bagir(0.7)
 	var high: bool = visual != null and str(visual.model).ends_with("_f")
 	Sfx.play_at(sound, global_position + Vector3.UP * 1.6, volume_db, 34.0, 1.3 if high else (0.86 if kind in ["boss", "brute"] else 1.0))
 

@@ -162,8 +162,7 @@ void fragment() {
 		vec3 ic = vec3(f + rd.xy * th, rd.z * th);
 		float duvar = tz <= th ? 0.85 : (tk2.y <= th ? (rd.y > 0.0 ? 1.25 : 0.34) : 0.58);
 		float lamba = 1.0 / (0.35 + 3.2 * dot(ic - vec3(0.5, 0.92, 0.45), ic - vec3(0.5, 0.92, 0.45)));
-		float esya = step(ic.y, 0.10 + 0.26 * rs.x) * step(abs(ic.x - 0.2 - 0.6 * rs.y), 0.16 + 0.20 * rs.z) * step(0.8, ic.z);
-		vec3 icr = mix(vec3(0.92, 0.84, 0.70), vec3(0.62, 0.74, 0.80), step(0.72, rs.y)) * duvar * lamba * (1.0 - 0.6 * esya);
+		vec3 icr = mix(vec3(0.92, 0.84, 0.70), vec3(0.62, 0.74, 0.80), step(0.72, rs.y)) * duvar * lamba;
 		float per = (rs.z < 0.62 ? 0.10 + 0.34 * rs.x : 0.0);
 		float kumas = step(min(f.x, 1.0 - f.x), per);
 		icr = mix(icr, mix(vec3(0.62, 0.42, 0.28), vec3(0.72, 0.68, 0.56), rs.y) * (0.72 + 0.28 * sin(f.x * 95.0)), kumas);
@@ -369,7 +368,7 @@ func _material(key: String, wet: float, rain: bool) -> ShaderMaterial:
 		mat.set_shader_parameter("kutu_b", row[1])
 		mat.set_shader_parameter("merkez", row[2])
 	if hacim != null:
-		mat.set_shader_parameter("gece", 1.4)
+		mat.set_shader_parameter("gece", 1.55)
 		mat.set_shader_parameter("mavi", 0.9)
 		mat.set_shader_parameter("ay_guc", 0.0)
 		hacim.bagla(mat, ground)
@@ -386,7 +385,7 @@ func elektrik(on: bool) -> void:
 	set_param("guc", LAMBA if on else 0.015)
 	# Karartmada göz karanlığa alışır: gök ışığı biraz daha seçilir, yol okunur kalır.
 	if hacim != null:
-		set_param("gece", 1.4 if on else 2.4)
+		set_param("gece", 1.55 if on else 2.4)
 		hacim.elektrik(on)
 	else:
 		set_param("gece", 2.2 if on else 3.4)
