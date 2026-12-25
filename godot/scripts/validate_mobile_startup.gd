@@ -21,7 +21,8 @@ func _run() -> void:
 	await process_frame
 	current_scene._finish()
 	var deadline := Time.get_ticks_msec() + 90000
-	if not await _until_menu(deadline):
+	var reached: bool = await _until_menu(deadline)
+	if not reached:
 		push_error("Intro did not reach menu")
 		quit(1)
 		return

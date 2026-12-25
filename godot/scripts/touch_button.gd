@@ -44,10 +44,6 @@ func _reset_touch() -> void:
 	_mouse = false
 	queue_redraw()
 
-func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
-		_reset_touch()
-
 func set_radius(value: float) -> void:
 	radius = value
 	size = Vector2(value, value) * 2.0
@@ -129,9 +125,8 @@ func _process(delta: float) -> void:
 		queue_redraw()
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_VISIBILITY_CHANGED and not is_visible_in_tree():
-		_touch = -1
-		_mouse = false
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or (what == NOTIFICATION_VISIBILITY_CHANGED and not is_visible_in_tree()):
+		_reset_touch()
 
 static func plate(name: String) -> Texture2D:
 	if not _plates.has(name):
