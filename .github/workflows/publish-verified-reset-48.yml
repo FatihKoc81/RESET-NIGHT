@@ -26,7 +26,7 @@ jobs:
           asset=RESET-NIGHT-GODOT-Android.apk
           candidate=fca9543826e8b6b34dca53fce41316be830fef94
           release_id=441632222
-          old_id=921461956
+          old_id=941022710
           old_sha=a900f9a0e939386e1a11a25d0ed426d1109866cd4016265eb99e9d35bc08ec82
           new_sha=76187314855b8c5546f0cb154fad059ce7615dc69ce7419a6558e92b94f5be6c
           meta_sha=1195b34110ade79a8a2d99035e5d1af481ddfe380a8faae136e7bc240fc731c2
@@ -53,14 +53,8 @@ jobs:
           "$sdk" verify --print-certs "original/$asset" | grep -F 'ed07f2a4d97f5479b03bf59721273798a79b8c51e17ac3db9063a9f5834d4051'
           "$sdk" verify --print-certs "candidate/$asset" | grep -F 'ed07f2a4d97f5479b03bf59721273798a79b8c51e17ac3db9063a9f5834d4051'
           jq -n --arg asset "$asset" --arg sha "$old_sha" '{packageName:"com.fatihkoc.resetnight.godot3d",versionCode:47,versionName:"1.21.0",asset:$asset,sha256:$sha,bytes:59724499}' > original/update.json
-          tag_sha=$(gh api "repos/$GH_REPO/commits/$tag" --jq .sha)
-          status=$(curl -sS -o /dev/null -w '%{http_code}' "https://api.github.com/repos/$GH_REPO/releases/tags/$rollback")
-          [[ "$status" == 404 ]]
-          if gh release view "$rollback" >/dev/null 2>&1; then echo "Rollback tag already exists; refuse to overwrite"; exit 1; fi
-          gh release create "$rollback" --target "$tag_sha" --title "RESET NIGHT 1.21.0 (47) Internet rollback" --notes "Exact verified previous APK; preserved before update. SHA256 $old_sha. Not a Play release." --draft --prerelease --latest=false
-          gh release upload "$rollback" "original/$asset"
-          gh release upload "$rollback" original/update.json
-          gh release edit "$rollback" --draft=false --prerelease --latest=false
+          # Previous attempt already published and independently verified the exact rollback.
+          gh api "repos/$GH_REPO/releases/tags/$rollback" | jq -e --arg asset "$asset" --arg sha "sha256:$old_sha" '.id==497399152 and .prerelease==true and .draft==false and (.assets|length)==2 and any(.assets[]; .name==$asset and .digest==$sha and .size==59724499)'
           curl -fsSL --retry 3 "$rollback_url/$asset" -o rollback.apk
           echo "$old_sha  rollback.apk" | sha256sum -c -
           cmp "original/$asset" rollback.apk
@@ -93,9 +87,20 @@ jobs:
           changed=1
           [[ "$(gh api repos/$GH_REPO/releases/$release_id --jq '.assets|length')" == 0 ]]
           gh release upload "$tag" "candidate/$asset"
-          curl -fsSL --retry 3 "$stable_url/$asset" -o published.apk
+          new_id=$(gh api "repos/$GH_REPO/releases/$release_id" | jq -er --arg asset "$asset" --arg sha "sha256:$new_sha" 'select((.assets|length)==1 and .assets[0].name==$asset and .assets[0].digest==$sha and .assets[0].size==104213354) | .assets[0].id')
+          # Confirm the new immutable GitHub asset and bypass stale old redirect while propagation catches up.
+          curl -fsSL --retry 3 "$stable_url/$asset?asset=$new_id" -o published.apk
           echo "$new_sha  published.apk" | sha256sum -c -
-          gh api "repos/$GH_REPO/releases/$release_id" | jq -e --arg asset "$asset" --arg sha "sha256:$new_sha" '(.assets|length)==1 and .assets[0].name==$asset and .assets[0].digest==$sha'
+          canonical_ok=0
+          for attempt in $(seq 1 12); do
+            if curl -fsSL --max-time 30 -H 'Cache-Control: no-cache' -H 'Pragma: no-cache' "$stable_url/$asset" -o canonical.apk && echo "$new_sha  canonical.apk" | sha256sum -c -; then
+              canonical_ok=1
+              break
+            fi
+            sleep 10
+          done
+          [[ "$canonical_ok" == 1 ]]
+          gh api "repos/$GH_REPO/releases/$release_id" | jq -e --arg asset "$asset" --arg sha "sha256:$new_sha" --argjson id "$new_id" '(.assets|length)==1 and .assets[0].name==$asset and .assets[0].digest==$sha and .assets[0].id==$id'
           gh release upload "$tag" candidate/update.json
           curl -fsSL --retry 3 "$stable_url/update.json" -o published.json
           echo "$meta_sha  published.json" | sha256sum -c -
