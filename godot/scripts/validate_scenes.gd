@@ -59,20 +59,17 @@ func _validate() -> void:
 					failures.append("Main3D: açılış sinematiği başlamadı")
 				director_node.skip_intro()
 				await process_frame
-			var buildings:= 0
-			for node in game.find_children("Building_*", "MeshInstance3D", true, false):
-				var mesh:= (node as MeshInstance3D).mesh
-				if mesh == null:
-					failures.append("Şehir: bina modeli yüklenemedi (%s)" % node.name)
-					continue
-				buildings += 1
-				var mat:= mesh.surface_get_material(0) as BaseMaterial3D
-				if mat != null and mat.vertex_color_use_as_albedo:
-					failures.append("Şehir: bina malzemesinde vertex rengi kapatılmadı")
-			if buildings < 6:
-				failures.append("Şehir: en az 6 dokulu bina bekleniyordu (%d)" % buildings)
-			if game.find_children("Street_4Lane_Tiles", "MultiMeshInstance3D", true, false).is_empty():
-				failures.append("Şehir: cadde parçaları yok")
+			var map:= get_first_node_in_group("karakol_map")
+			if map == null or map.get("gercek") == null:
+				failures.append("Harita: gerçekçi görüntü yüklenmedi")
+			else:
+				var parts: int = map.gercek.find_children("*", "MeshInstance3D", true, false).size()
+				if parts < 60 or map.gercek.materials.size() < 30:
+					failures.append("Harita: eksik parça (%d) ya da malzeme (%d)" % [parts, map.gercek.materials.size()])
+				for mat in map.gercek.materials:
+					if mat.get_shader_parameter("alb") == null:
+						failures.append("Harita: kaplaması olmayan malzeme")
+						break
 			var pmodel:= get_first_node_in_group("player").get_node_or_null("Visual") if get_first_node_in_group("player") != null else null
 			if pmodel == null or pmodel.get("anim") == null:
 				failures.append("Oyuncu: animasyonlu insan modeli yok")

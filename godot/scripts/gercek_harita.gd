@@ -25,11 +25,19 @@ uniform float islak = 0.35;
 uniform float yagmur = 0.0;
 uniform vec3 ek_isik = vec3(0.0);
 uniform float poz = 1.0;
+uniform float gece = 1.6;
 varying vec3 wp;
 varying vec3 wn;
 varying float ay;
 const float R = 6.0;
-vec3 ac(vec3 c) { return c * c * R; }
+// küp kökü kodlu ışık (karanlıkta yeterli basamak): B lambaları 6, A gök ve ateş 2 aralığında
+vec3 ac(vec3 c) { return c * c * c * R; }
+vec3 ac_a(vec3 c) {
+	c = c * c * c * 2.0;
+	float l = dot(c, vec3(0.3, 0.5, 0.2));
+	// gök ışığının mavisi yumuşar, ateşin turuncusu kalır
+	return mix(vec3(l), c, c.b > c.r ? 0.6 : 1.0) * mix(gece, 1.0, smoothstep(0.08, 0.4, l));
+}
 vec3 pano_al(vec3 d, float lod) {
 	vec2 uv = vec2(atan(d.x, -d.z) * 0.15915494 + 0.5, acos(clamp(d.y, -1.0, 1.0)) * 0.31830989);
 	return ac(textureLod(pano, uv, lod).rgb) * mix(0.22, 1.0, guc);
@@ -105,12 +113,12 @@ void fragment() {
 	vec3 y = texture(yon, UV2).xyz * 2.0 - 1.0;
 	odak = clamp(length(y), 0.0, 1.0);
 	dogru = y / max(odak, 0.01);
-	float d0 = max(dot(normalize(wn), dogru), 0.12);
-	float k = clamp(mix(1.0, max(dot(nw, dogru), 0.0) / d0, odak), 0.0, 2.4);
-	isik = ac(la.rgb) * k + b * guc * k;
+	// düz yüzeyde tam 1: yön haritası yanılsa da duvar kararmaz
+	float k = clamp(mix(1.0, (max(dot(nw, dogru), 0.0) + 0.2) / (max(dot(normalize(wn), dogru), 0.0) + 0.2), odak), 0.25, 2.2);
+	isik = (ac_a(la.rgb) + b * guc) * k;
 #else
-	vec3 ca = COLOR.rgb * COLOR.rgb * R;
-	b = vec3(1.0, 0.80, 0.56) * COLOR.a * COLOR.a * R;
+	vec3 ca = ac_a(COLOR.rgb);
+	b = vec3(1.0, 0.80, 0.56) * COLOR.a * COLOR.a * COLOR.a * R;
 	isik = ca + b * guc;
 	isik *= 0.72 + 0.28 * clamp(1.0 + dot(nw - normalize(wn), normalize(vec3(0.3, 1.0, 0.2))) * 1.6, 0.0, 2.0);
 	ay = 0.0;
@@ -119,7 +127,7 @@ void fragment() {
 	vec3 parla = vec3(0.0);
 #ifdef CAM
 	float cam = m.b;
-	vec3 pen = b * guc * (0.35 + renk * 5.0);
+	vec3 pen = b * guc * (0.10 + renk * 2.6);
 	parla = pen * cam;
 	isik *= 1.0 - cam * 0.9;
 #endif

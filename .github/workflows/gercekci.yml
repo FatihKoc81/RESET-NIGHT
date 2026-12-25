@@ -112,7 +112,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        is: ['kart 1,2,3', 'kart 4,5,6,7', 'kart 8,9,10', 'oyun 1', 'oyun 3', 'oyun 4,5', 'oyun 6,7', 'oyun 9,10', 'ekran 0']
+        is: ['kart 1,2,3', 'kart 4,5,6,7', 'kart 8,9,10', 'oyun 1', 'oyun 3', 'oyun 4,5', 'oyun 6,7', 'oyun 9,10', 'ekran 0', 'ayar 1', 'ayar 2']
     steps:
       - uses: actions/download-artifact@v4
         with: { name: proje }

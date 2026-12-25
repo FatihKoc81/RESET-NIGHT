@@ -163,6 +163,6 @@ KAM=dict(oyun=((0,2.2,10.5),(0,2.0,-20)),guney=((0,2.2,2),(4,1.8,30)),bati=((6,2
 if __name__=='__main__':
     import time; t=time.time(); h=kur(); print('üçgen',h.kac(),'parça',len(h.p),'ışık',len(h.isik),round(time.time()-t,1),'sn')
     if 'pisir' in sys.argv:
-        import pickle; q=28 if 'hizli' not in sys.argv else 12; pisir(h,2048,q,3); pencere_yak(h); ay_golgesi(h,euler(-52,-28)); h.pano=dict(avlu=cubepano(h,(0,1.8,2))); print('bitti',round(time.time()-t,1)); KL='/home/claude/reset-night/godot/assets/gercek/harita/'; m=yaz(h,KL); dokular(KL+'dokular/',m); print('yazildi',round(time.time()-t,1))
+        import pickle; q=28 if 'hizli' not in sys.argv else 12; pisir(h,2048,q,3); pencere_yak(h); ay_golgesi(h,euler(-52,-28)); h.pano=dict(avlu=cubepano(h,(0,1.8,2))); pickle.dump(h,open('/home/claude/uret/liman.pkl','wb')); print('bitti',round(time.time()-t,1)); KL='/home/claude/reset-night/godot/assets/gercek/harita/'; m=yaz(h,KL); dokular(KL+'dokular/',m); print('yazildi',round(time.time()-t,1))
     else:
         for k in sys.argv[1:]: bak(h,*KAM[k],72,(960,432),8,3.).save(f'/home/claude/l_{k}.jpg',quality=90); print(k,round(time.time()-t,1))

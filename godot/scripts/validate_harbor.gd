@@ -40,6 +40,16 @@ func finish_wave() -> void:
 	await frames(2)
 	d.tick(.3)
 
+## Taretin kurulacağı yeri dolduran cisimler (hata ayıklama çıktısı).
+func blockers(p: Node3D) -> Array:
+	var f: Vector3 = -p.global_transform.basis.z
+	var q := PhysicsShapeQueryParameters3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(1.2, 1.1, 1.2)
+	q.shape = box
+	q.transform = Transform3D(Basis(), p.global_position + f * 3.0 + Vector3(0, .7, 0))
+	return p.get_world_3d().direct_space_state.intersect_shape(q, 6).map(func(h): return "%s %s" % [h.collider.get_path(), h.collider.global_position])
+
 func _run() -> void:
 	session = root.get_node("NetworkManager")
 	save = root.get_node("SaveManager")
@@ -69,6 +79,9 @@ func _run() -> void:
 	var builder := get_first_node_in_group("build_system")
 	p.global_position = Vector3(3,.2,23)
 	builder.build("turret")
+	if builder._turrets.is_empty():
+		for hit in blockers(p):
+			print("ENGEL ", hit)
 	check(builder.points==3 and builder._turrets.size()==1, "Taret kurulamadı")
 	for box in get_nodes_in_group("loot_containers"):
 		p.global_position = box.global_position + Vector3.UP*.2

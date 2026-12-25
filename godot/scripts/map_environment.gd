@@ -87,7 +87,7 @@ func _process(delta: float) -> void:
 		var light := _police_lights[i]
 		if is_instance_valid(light):
 			var phase := fmod(_time * 2.6 + float(i) * 0.5, 1.0)
-			light.light_energy = 3.2 if phase < 0.5 else 0.15
+			light.light_energy = 1.7 * maxf(0.06, sin(minf(phase * 2.0, 1.0) * PI))
 	_alarm_k = move_toward(_alarm_k, 1.0 if _alarm else 0.0, delta * 0.8)
 	for s in _searchlights:
 		var pivot: Node3D = s["pivot"]

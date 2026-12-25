@@ -44,7 +44,7 @@ void fragment() {
 	vec3 d = normalize(r + (p - vec3(0.0, 1.8, 2.0)) * 0.016);
 	vec2 uv = vec2(atan(d.x, -d.z) * 0.15915494 + 0.5, acos(clamp(d.y, -1.0, 1.0)) * 0.31830989);
 	vec3 c = textureLod(pano, uv, 1.5 + uzak * 0.02).rgb;
-	c = c * c * 6.0 * mix(0.3, 1.0, guc);
+	c = c * c * c * 6.0 * mix(0.3, 1.0, guc);
 	float f = 0.03 + 0.97 * pow(1.0 - max(dot(n, v), 0.0), 5.0);
 	ALBEDO = vec3(0.004, 0.012, 0.016);
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);

@@ -21,6 +21,9 @@ func _run() -> void:
 	out = args[0]
 	if args[1] == "ekran":
 		await _screens()
+	elif args[1] == "ayar":
+		await _night(int(args[2]), false)
+		await _tune(int(args[2]))
 	else:
 		for c in args[2].split(","):
 			await _night(int(c), args[1] == "kart")
@@ -136,6 +139,17 @@ func _night(chapter: int, card: bool) -> void:
 		d._update_relay()
 		await create_timer(1.0).timeout
 		await shot("jenerator")
+
+## Işık ayarı denemesi: aynı kare, farklı ton eğrisi / pozlama / gök ışığı.
+func _tune(chapter: int) -> void:
+	var map := get_first_node_in_group("karakol_map")
+	var env: Environment = (current_scene.find_child("WorldEnvironment", true, false) as WorldEnvironment).environment
+	for row in [[4, 1.8, 1.6], [4, 2.4, 1.6], [4, 3.2, 1.6], [4, 2.4, 2.6], [2, 1.6, 1.8], [2, 2.2, 1.8], [2, 1.6, 3.0], [3, 2.4, 2.0]]:
+		env.tonemap_mode = row[0]
+		env.tonemap_exposure = row[1]
+		if map != null and map.gercek != null:
+			map.gercek.set_param("gece", row[2])
+		await shot("ayar-%02d-%d-%.1f-%.1f" % [chapter, row[0], row[1], row[2]])
 
 func _screens() -> void:
 	var records := ConfigFile.new()

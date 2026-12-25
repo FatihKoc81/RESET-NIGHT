@@ -51,7 +51,7 @@ func _process(delta: float) -> void:
 	for f in _flags:
 		(f as ShaderMaterial).set_shader_parameter("time", _t)
 	for i in range(_police.size()):
-		_police[i].light_energy = 3.0 if fmod(_t * 1.6 + float(i) * 0.5, 1.0) < 0.5 else 0.1
+		_police[i].light_energy = 1.6 * maxf(0.06, sin(minf(fmod(_t * 1.6 + float(i) * 0.5, 1.0) * 2.0, 1.0) * PI))
 	_fire.light_energy = 2.4 + sin(_t * 13.0) * 0.45 + sin(_t * 7.3) * 0.35
 
 func _environment() -> void:
@@ -71,8 +71,8 @@ func _environment() -> void:
 	e.fog_light_energy = 0.7
 	e.fog_density = 0.0095
 	e.fog_sky_affect = 0.25
-	e.tonemap_mode = Environment.TONE_MAPPER_ACES
-	e.tonemap_exposure = 1.75
+	e.tonemap_mode = Environment.TONE_MAPPER_AGX
+	e.tonemap_exposure = 2.4
 	e.glow_enabled = true
 	e.glow_intensity = 0.6
 	e.glow_bloom = 0.06
