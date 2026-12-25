@@ -1,0 +1,16 @@
+== ekip4 cikis 0
+COOP PASS client1 4 players / 0 allies
+Godot Engine v4.6.3.stable.official.7d41c59c4 - https://godotengine.org
+
+--
+COOP PASS client2 4 players / 0 allies
+Godot Engine v4.6.3.stable.official.7d41c59c4 - https://godotengine.org
+
+--
+COOP PASS client3 4 players / 0 allies
+Godot Engine v4.6.3.stable.official.7d41c59c4 - https://godotengine.org
+
+--
+REMOTE HIT OK
+REMOTE LOOT OK
+COOP PASS host 4 players / 0 allies

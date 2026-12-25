@@ -1,0 +1,21 @@
+package: name='com.fatihkoc.resetnight.godot3d.yillar.test' versionCode='55' versionName='1.27.0-test' platformBuildVersionName='16' platformBuildVersionCode='36' compileSdkVersion='36' compileSdkVersionCodename='16'
+targetSdkVersion:'36'
+application-label:'RESET NIGHT Test'
+native-code: 'arm64-v8a'
+apk:
+total 193128
+drwxr-xr-x 2 runner runner     4096 Dec 25 02:06 .
+drwxr-xr-x 8 runner runner     4096 Dec 25 02:06 ..
+-rw-r--r-- 1 runner runner 66251033 Dec 25 02:06 pc-ham.apk
+-rw-r--r-- 1 runner runner 66309272 Dec 25 02:06 pc.apk
+-rw-r--r-- 1 runner runner   525669 Dec 25 02:06 pc.apk.idsig
+-rw-r--r-- 1 runner runner 64662499 Dec 25 02:06 telefon-ham.apk
+
+out:
+total 63176
+drwxr-xr-x 2 runner runner     4096 Dec 25 02:06 .
+drwxr-xr-x 8 runner runner     4096 Dec 25 02:06 ..
+-rw-r--r-- 1 runner runner 64662499 Dec 25 02:06 RESET-NIGHT-imzasiz.apk
+-rw-r--r-- 1 runner runner      301 Dec 25 02:06 apk-kimlik.txt
+-rw-r--r-- 1 runner runner     7277 Dec 25 02:06 apk-pc.log
+-rw-r--r-- 1 runner runner     7283 Dec 25 02:06 apk.log

@@ -1,0 +1,17 @@
+Godot Engine v4.6.3.stable.official.7d41c59c4 - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:364)
+OpenGL API 4.5 (Core Profile) Mesa 25.2.8-0ubuntu0.24.04.5 - Compatibility - Using Device: Mesa - llvmpipe (LLVM 20.1.2, 256 bits)
+
+WARNING: Orientation not supported by this display server.
+     at: screen_set_orientation (servers/display/display_server.cpp:563)
+     GDScript backtrace (most recent call first):
+         [0] _ready (res://scripts/main_menu_3d.gd:54)
+SHOT menu-ana
+SHOT menu-yillar
+SHOT menu-yillar-bas
+SHOT menu-yillar-son
+SHOT brifing-01
+SHOT brifing-03
+SHOT brifing-09
+SHOT bitis

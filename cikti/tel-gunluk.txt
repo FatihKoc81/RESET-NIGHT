@@ -1,0 +1,113 @@
+--------- beginning of main
+12-25 02:08:46.050  3422  3422 V Godot   : InitEngine with params: [--xr_mode_regular, --xr-mode, off, --fullscreen, --background_color, #000000]
+12-25 02:08:46.050  3422  3422 V Godot   : Initializing Godot plugin registry
+12-25 02:08:46.118  3422  3422 V Godot   : Godot native layer initialization completed: true
+12-25 02:08:46.212  3422  3422 V Godot   : Godot native layer setup completed
+12-25 02:08:46.212  3422  3422 V Godot   : OnInitRenderView: GodotFragment{863f594} (016023d7-4c0c-405d-ae77-7c6df205ce72 id=0x7f070033)
+12-25 02:08:46.232  3422  3422 D Godot   : Render view should be transparent: false
+12-25 02:08:46.233  3422  3422 D Godot   : usesVulkan(): false
+12-25 02:08:46.233  3422  3422 D Godot   : 			renderingDevice: opengl3 (ProjectSettings)
+12-25 02:08:46.233  3422  3422 D Godot   : 			renderer: gl_compatibility (ProjectSettings)
+12-25 02:08:46.238  3422  3422 V Godot   : OnStart: GodotFragment{863f594} (016023d7-4c0c-405d-ae77-7c6df205ce72 id=0x7f070033)
+12-25 02:08:46.240  3422  3422 V Godot   : OnResume: GodotFragment{863f594} (016023d7-4c0c-405d-ae77-7c6df205ce72 id=0x7f070033)
+12-25 02:08:46.599  3422  3519 I godot   : Godot Engine v4.6.3.stable.official.7d41c59c4 - https://godotengine.org
+12-25 02:08:48.658  3011  3029 W libc    : Access denied finding property "persist.adb.tls_server.enable"
+12-25 02:08:48.660  3011  3029 W libc    : Access denied finding property "service.adb.tls.port"
+12-25 02:08:48.728  1306  2782 W libc    : Access denied finding property "ro.hardware.chipname"
+12-25 02:08:50.450  3422  3519 I godot   : OpenGL API OpenGL ES 3.1 (OpenGL ES 3.1.0 (ANGLE 2.1.17841 git hash: 5fa2e61da947)) - Compatibility - Using Device: Google (Google Inc. (Google)) - Android Emulator OpenGL ES Translator (ANGLE (Google, Vulkan 1.2.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver-5.0.0))
+12-25 02:08:50.490  3422  3519 I godot   : 
+12-25 02:08:52.052  3422  3519 V Godot   : OnGodotSetupCompleted
+12-25 02:08:52.924  3011  3039 W libc    : Access denied finding property "persist.adb.tls_server.enable"
+12-25 02:08:52.947  3011  3039 W libc    : Access denied finding property "service.adb.tls.port"
+12-25 02:08:52.976  3422  3519 V Godot   : OnGodotMainLoopStarted
+12-25 02:08:55.070  3011  3029 W libc    : Access denied finding property "persist.adb.tls_server.enable"
+12-25 02:08:55.084  3011  3029 W libc    : Access denied finding property "service.adb.tls.port"
+12-25 02:09:00.352  3011  3029 W libc    : Access denied finding property "persist.adb.tls_server.enable"
+12-25 02:09:00.352  3011  3029 W libc    : Access denied finding property "service.adb.tls.port"
+12-25 02:09:01.270  3011  3066 W libc    : Access denied finding property "persist.adb.tls_server.enable"
+12-25 02:09:01.270  3011  3066 W libc    : Access denied finding property "service.adb.tls.port"
+12-25 02:09:03.234  3011  3039 W libc    : Access denied finding property "persist.adb.tls_server.enable"
+12-25 02:09:03.234  3011  3039 W libc    : Access denied finding property "service.adb.tls.port"
+12-25 02:09:04.349  3011  3066 W libc    : Access denied finding property "persist.adb.tls_server.enable"
+12-25 02:09:04.349  3011  3066 W libc    : Access denied finding property "service.adb.tls.port"
+12-25 02:09:07.173  3011  3039 W libc    : Access denied finding property "persist.adb.tls_server.enable"
+12-25 02:09:07.173  3011  3039 W libc    : Access denied finding property "service.adb.tls.port"
+12-25 02:09:12.011  1150  1164 W libc    : Access denied finding property "ro.vendor.aware_available"
+12-25 02:09:12.202  1150  1164 W libc    : Access denied finding property "ro.vendor.aware_available"
+12-25 02:09:12.283  1150  1164 W libc    : Access denied finding property "ro.vendor.aware_available"
+12-25 02:09:12.327  1150  1164 W libc    : Access denied finding property "ro.vendor.aware_available"
+12-25 02:09:12.527  1150  1164 W libc    : Access denied finding property "ro.vendor.aware_available"
+12-25 02:09:12.583  1150  1164 W libc    : Access denied finding property "ro.vendor.aware_available"
+12-25 02:09:12.612  1150  1164 W libc    : Access denied finding property "ro.vendor.aware_available"
+12-25 02:09:18.718  1306  5091 W libc    : Access denied finding property "ro.hardware.chipname"
+12-25 02:09:19.025  3011  3653 W libc    : Access denied finding property "persist.adb.tls_server.enable"
+12-25 02:09:19.025  3011  3653 W libc    : Access denied finding property "service.adb.tls.port"
+12-25 02:09:20.049  3011  3465 W libc    : Access denied finding property "persist.adb.tls_server.enable"
+12-25 02:09:20.049  3011  3465 W libc    : Access denied finding property "service.adb.tls.port"
+12-25 02:09:20.814  3422  3519 E godot   : WARNING: Failed to load cached shader, recompiling.
+12-25 02:09:20.814  3422  3519 E godot   :    at: _load_from_cache (drivers/gles3/shader_gles3.cpp:612)
+12-25 02:09:20.845  3011  3029 W libc    : Access denied finding property "persist.adb.tls_server.enable"
+12-25 02:09:20.845  3011  3029 W libc    : Access denied finding property "service.adb.tls.port"
+12-25 02:09:22.419  4468  4468 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-25 02:09:22.582  5227  5227 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-25 02:09:23.690  5277  5277 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-25 02:09:23.872  5300  5300 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-25 02:09:24.193  5325  5325 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-25 02:09:24.217  1150  1195 W libc    : Access denied finding property "ro.vendor.aware_available"
+12-25 02:09:24.312  1150  1195 W libc    : Access denied finding property "ro.vendor.aware_available"
+12-25 02:09:24.320  1150  1195 W libc    : Access denied finding property "ro.vendor.aware_available"
+12-25 02:09:24.337  5345  5345 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-25 02:09:24.537  5372  5372 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-25 02:09:24.787  5391  5391 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-25 02:09:25.692  5443  5443 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-25 02:09:25.914  5466  5466 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-25 02:09:26.082  5483  5483 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-25 02:09:26.216  5502  5502 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-25 02:09:26.469  5524  5524 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-25 02:09:26.606  5544  5544 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-25 02:09:26.708  5575  5575 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-25 02:09:26.808  5595  5595 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-25 02:09:26.976  5614  5614 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-25 02:09:27.066  5633  5633 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-25 02:09:29.919  1150  1195 W libc    : Access denied finding property "ro.vendor.aware_available"
+12-25 02:09:29.938  1150  1163 W libc    : Access denied finding property "ro.vendor.aware_available"
+12-25 02:09:29.946  1150  1195 W libc    : Access denied finding property "ro.vendor.aware_available"
+12-25 02:09:29.953  1150  1195 W libc    : Access denied finding property "ro.vendor.aware_available"
+12-25 02:09:29.997  1150  1195 W libc    : Access denied finding property "ro.vendor.aware_available"
+12-25 02:09:30.022  1150  1163 W libc    : Access denied finding property "ro.vendor.aware_available"
+12-25 02:09:30.035  1150  1195 W libc    : Access denied finding property "ro.vendor.aware_available"
+12-25 02:09:30.041  1150  1195 W libc    : Access denied finding property "ro.vendor.aware_available"
+12-25 02:09:30.047  1150  1163 W libc    : Access denied finding property "ro.vendor.aware_available"
+12-25 02:09:30.065  1150  1163 W libc    : Access denied finding property "ro.vendor.aware_available"
+12-25 02:09:30.125  1150  1163 W libc    : Access denied finding property "ro.vendor.aware_available"
+12-25 02:09:30.131  1150  1163 W libc    : Access denied finding property "ro.vendor.aware_available"
+12-25 02:09:30.150  1150  1163 W libc    : Access denied finding property "ro.vendor.aware_available"
+12-25 02:09:32.753  5836  5836 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-25 02:09:32.963  5854  5854 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-25 02:09:33.230  5875  5875 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-25 02:09:33.367  5893  5893 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-25 02:09:33.473  5912  5912 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-25 02:09:39.094  5956  5956 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-25 02:09:45.420  6015  6015 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-25 02:09:45.560  6035  6035 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-25 02:09:45.697  6053  6053 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-25 02:09:46.198  6071  6071 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-25 02:09:46.323  6089  6089 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-25 02:09:51.985  6187  6187 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-25 02:09:52.143  6208  6208 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-25 02:09:52.329  6227  6227 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-25 02:09:53.017  6253  6253 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-25 02:09:53.175  6276  6276 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-25 02:09:53.341  3011  6268 W libc    : Access denied finding property "persist.adb.tls_server.enable"
+12-25 02:09:53.341  3011  6268 W libc    : Access denied finding property "service.adb.tls.port"
+12-25 02:10:01.205  3011  4866 W libc    : Access denied finding property "persist.adb.tls_server.enable"
+12-25 02:10:01.206  3011  4866 W libc    : Access denied finding property "service.adb.tls.port"
+12-25 02:10:03.376  6721  6721 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-25 02:10:03.734  6741  6741 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-25 02:10:03.932  6758  6758 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-25 02:10:04.182  6776  6776 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-25 02:10:09.228  3011  4866 W libc    : Access denied finding property "persist.adb.tls_server.enable"
+12-25 02:10:09.228  3011  4866 W libc    : Access denied finding property "service.adb.tls.port"
+12-25 02:10:09.486  6439  6500 W libc    : Access denied finding property "ro.hardware.chipname"
+12-25 02:10:16.472  3011  3039 W libc    : Access denied finding property "persist.adb.tls_server.enable"
+12-25 02:10:16.472  3011  3039 W libc    : Access denied finding property "service.adb.tls.port"
