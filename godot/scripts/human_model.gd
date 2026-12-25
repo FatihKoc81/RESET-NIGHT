@@ -127,6 +127,23 @@ static func motions() -> AnimationLibrary:
 	donor.free()
 	return _library
 
+## Yükleme ekranında sırayla arka planda hazırlanabilen gerçek model yolları.
+static func warm_paths() -> Array[String]:
+	var paths: Array[String] = [MOTIONS]
+	for path in MODELS.values() + WEAPONS.values():
+		paths.append(str(path))
+	paths.append(SHIELD_MODEL)
+	for i in range(MASK_COUNT):
+		paths.append("res://assets/maskeler/maske%d.glb" % i)
+	return paths
+
+static func has_warm_scene(path: String) -> bool:
+	return _scene_cache.has(path)
+
+static func keep_warm_scene(path: String, packed: PackedScene) -> void:
+	if packed != null:
+		_scene_cache[path] = packed
+
 static func preload_all() -> void:
 	motions()
 	for path in MODELS.values():

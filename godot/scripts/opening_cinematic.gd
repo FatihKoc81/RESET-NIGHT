@@ -16,6 +16,7 @@ const LENGTH := 22.0
 ## Anonsun konuşması 16,4. saniyede biter; buraya kadar izlendiyse anons duyulmuş sayılır.
 const ANONS_END := 16.4
 const HANDOFF := 1.3
+const MOBILE_LOAD := preload("res://scripts/mobile_scene_loader.gd")
 
 var _layer: CanvasLayer
 var _back: ColorRect
@@ -25,9 +26,11 @@ var _bed: AudioStreamPlayer
 var _skip: Button
 var _time := 0.0
 var _leaving := false
+var _last_video_pos := 0.0
+var _stalled_for := 0.0
 
 func _ready() -> void:
-	DisplayServer.screen_set_orientation(DisplayServer.SCREEN_LANDSCAPE)
+	DisplayServer.screen_set_orientation(DisplayServer.SCREEN_SENSOR_LANDSCAPE)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_layer = CanvasLayer.new()
 	_layer.layer = 20
@@ -54,7 +57,7 @@ func _ready() -> void:
 	_skip.offset_right = -20
 	_skip.offset_top = 16
 	_skip.offset_bottom = 60
-	_skip.modulate.a = 0.0
+	_skip.modulate.a = 1.0
 	_skip.pressed.connect(_finish)
 	_layer.add_child(_skip)
 	_anons = AudioStreamPlayer.new()
@@ -83,7 +86,13 @@ func _process(delta: float) -> void:
 	if _time > 1.0 and _skip.modulate.a < 1.0:
 		_skip.modulate.a = minf(1.0, _skip.modulate.a + delta * 2.0)
 	var pos := _video.stream_position if _video.is_playing() else _time
-	if pos >= LENGTH - HANDOFF or (not _video.is_playing() and _time > 2.0):
+	if _video.is_playing() and pos <= _last_video_pos + 0.001:
+		_stalled_for += delta
+	else:
+		_stalled_for = 0.0
+	_last_video_pos = pos
+	# Bazı cihazlarda video çözücü açık kalıp kare üretmiyor. Menüye geçişi kilitleme.
+	if pos >= LENGTH - HANDOFF or (not _video.is_playing() and _time > 2.0) or _time > LENGTH + 5.0 or (_time > 4.0 and _stalled_for > 3.0):
 		_finish()
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -99,17 +108,24 @@ func _finish() -> void:
 	if _leaving:
 		return
 	_leaving = true
-	_skip.visible = false
+	_skip.disabled = true
+	_skip.text = "YÜKLENİYOR…"
 	# Video erirken basılanlar alttaki menüye geçmesin (ATLA'ya iki kez basınca MESAJLAR açılıyordu).
 	_back.mouse_filter = Control.MOUSE_FILTER_STOP
 	var heard := _anons.get_playback_position() >= ANONS_END or (_time >= ANONS_END and not _anons.playing)
 	Engine.set_meta("rn_anons_heard", heard)
 	if not heard:
 		_anons.stop()
-	var packed := load(MENU_SCENE) as PackedScene
+	# Son kareyi tut, video çözmeyi bırak ve ağır sahne kaynağını arkada aç.
+	_video.paused = true
+	await get_tree().process_frame
+	var packed := await MOBILE_LOAD.scene(get_tree(), MENU_SCENE)
+	if not is_inside_tree():
+		return
 	if packed == null:
 		get_tree().change_scene_to_file(MENU_SCENE)
 		return
+	_skip.hide()
 	var menu := packed.instantiate()
 	var tree := get_tree()
 	tree.root.add_child(menu)

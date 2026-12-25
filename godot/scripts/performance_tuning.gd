@@ -10,7 +10,7 @@ const LIGHT_FADE_BEGIN_MOBILE := 15.0
 const LIGHT_FADE_LENGTH := 6.0
 
 static func is_mobile() -> bool:
-	return OS.has_feature("mobile") or OS.has_feature("android") or OS.has_feature("ios")
+	return OS.has_feature("mobile") or OS.has_feature("android") or OS.has_feature("ios") or OS.get_environment("RN_TEST_MOBILE") == "1"
 
 static func apply(root: Node) -> void:
 	if root == null:
@@ -63,7 +63,7 @@ static func _tune_light(light: Light3D, mobile: bool) -> void:
 		var moon := light as DirectionalLight3D
 		# Tek parça gölge haritası: dört parçalı PSSM sahneyi dört kez daha çizer.
 		moon.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
-		moon.directional_shadow_max_distance = 22.0 if mobile else 30.0
+		moon.directional_shadow_max_distance = 18.0 if mobile else 30.0
 		moon.shadow_blur = 1.0
 		return
 	if is_flashlight(light):

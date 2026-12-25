@@ -4,25 +4,26 @@ extends Node
 ## orada kare hızı azıcık bile düşerse geri iner ve o düzeyi bir daha denemez.
 ## Arayüz hep tam çözünürlüktedir. Yalnız telefonda çalışır.
 
-const LOW := 38.0
+const LOW := 43.0
 const HIGH := 57.0
 const STEP := 0.06
 const FLOOR := 0.48
-const CEILING := 0.88
+const CEILING := 0.80
 const STEADY := 54.0
 const WINDOW := 2.0
 
 # Bu telefonda akıcı kalan en yüksek düzey; yeni geceye geçince unutulmaz.
 static var _top := CEILING
 
-var _base := 0.72
+var _base := 0.62
 var _time := 0.0
 var _frames := 0
 var _good := 0
-var _wait := 4.0
+var _wait := 2.0
 
 func _ready() -> void:
-	_base = float(ProjectSettings.get_setting_with_override("rendering/scaling_3d/scale"))
+	_base = minf(0.62, float(ProjectSettings.get_setting_with_override("rendering/scaling_3d/scale")))
+	get_viewport().scaling_3d_scale = _base
 	process_mode = Node.PROCESS_MODE_ALWAYS
 
 func _process(delta: float) -> void:

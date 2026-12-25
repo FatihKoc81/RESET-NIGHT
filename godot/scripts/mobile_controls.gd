@@ -11,7 +11,18 @@ func _ready() -> void:
     set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     mouse_filter = Control.MOUSE_FILTER_IGNORE
     _input_manager = get_node_or_null("/root/MobileInputManager")
+    get_viewport().size_changed.connect(_reset_touch)
     queue_redraw()
+
+func _reset_touch() -> void:
+    _touch_index = -1
+    if is_instance_valid(_input_manager):
+        _input_manager.move_vector = Vector2.ZERO
+    queue_redraw()
+
+func _notification(what: int) -> void:
+    if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+        _reset_touch()
 
 func _home() -> Vector2:
     var screen_size := get_viewport_rect().size

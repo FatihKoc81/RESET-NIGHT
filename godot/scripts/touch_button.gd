@@ -37,6 +37,16 @@ func _ready() -> void:
 	focus_mode = Control.FOCUS_NONE
 	add_to_group("touch_buttons")
 	set_radius(radius)
+	get_viewport().size_changed.connect(_reset_touch)
+
+func _reset_touch() -> void:
+	_touch = -1
+	_mouse = false
+	queue_redraw()
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		_reset_touch()
 
 func set_radius(value: float) -> void:
 	radius = value

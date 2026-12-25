@@ -8,6 +8,9 @@ const PARCA := preload("res://scripts/menu_parca.gd")
 const VITRIN := preload("res://scripts/vitrin.gd")
 const ARSENAL := preload("res://scripts/arsenal.gd")
 const OUTPOST := preload("res://scripts/menu_outpost.gd")
+const MOBILE_LOAD := preload("res://scripts/mobile_scene_loader.gd")
+const PERF := preload("res://scripts/performance_tuning.gd")
+const HUMAN := preload("res://scripts/human_model.gd")
 const HOME := preload("res://scripts/menu_home.gd")
 const YEARS := preload("res://scripts/purge_years.gd")
 const YEAR_SCREEN := preload("res://scripts/year_screen.gd")
@@ -20,7 +23,7 @@ const CHARACTERS := [
 	{"id": "scout", "name": "İZCİ", "model": "raider_punk_f", "slot": Rect2(157, 133, 92, 63), "story": "Sokakları ezbere bilir, çeteden kaçıp geldi."},
 ]
 const CARS := [["polis", "POLİS ARACI"], ["devriye", "DEVRİYE KAMYONETİ"], ["polis_suv", "MÜDAHALE ARACI"], ["sedan", "SEDAN"], ["taksi", "TAKSİ"], ["station", "STATION"], ["minivan", "MİNİBÜS"], ["hatchback", "HATCHBACK"]]
-const VERSION_NAME := "1.29.0-test"
+const VERSION_NAME := "1.29.1-test"
 const PORT := 2456
 const TEST_RELEASES := "https://github.com/FatihKoc81/RESET-NIGHT/releases"
 
@@ -40,6 +43,10 @@ var _panel_wrap: MarginContainer
 var _version: Label
 var _world: SubViewportContainer
 var _world_view: SubViewport
+var _outpost: Node3D
+var _world_ready := false
+var _mobile_backdrop: TextureRect
+var _loading_game := false
 var _shade: TextureRect
 var _home: Control
 var _years: Control
@@ -51,7 +58,7 @@ var _market_tab := "silah"
 var _car := 0
 
 func _ready() -> void:
-	DisplayServer.screen_set_orientation(DisplayServer.SCREEN_LANDSCAPE)
+	DisplayServer.screen_set_orientation(DisplayServer.SCREEN_SENSOR_LANDSCAPE)
 	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	get_tree().paused = false
@@ -71,19 +78,36 @@ func _ready() -> void:
 	_layout_menu()
 
 func _build_shell() -> void:
+	var mobile := PERF.is_mobile()
+	if mobile:
+		# Oyunun mevcut bölüm görseli, 3B dünya hazırlanırken görünür; arayüz kilitlenmez.
+		_mobile_backdrop = TextureRect.new()
+		_mobile_backdrop.texture = preload("res://assets/ui/years/yil-01.jpg")
+		_mobile_backdrop.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		_mobile_backdrop.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		_mobile_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_mobile_backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(_mobile_backdrop)
 	_world = SubViewportContainer.new()
 	_world.name = "OutpostWorld"
 	_world.stretch = true
+	# Menü arka planı fiziksel ekranın yarı çözünürlüğünde; düğmeler tam çözünürlükte.
+	_world.stretch_shrink = 2 if mobile else 1
 	_world.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_world.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_world.visible = not mobile
 	add_child(_world)
 	_world_view = SubViewport.new()
 	_world_view.own_world_3d = true
 	_world_view.msaa_3d = Viewport.MSAA_DISABLED
+	_world_view.render_target_update_mode = SubViewport.UPDATE_DISABLED if mobile else SubViewport.UPDATE_WHEN_VISIBLE
 	_world.add_child(_world_view)
-	var outpost := Node3D.new()
-	outpost.set_script(OUTPOST)
-	_world_view.add_child(outpost)
+	_outpost = Node3D.new()
+	_outpost.set_script(OUTPOST)
+	if mobile:
+		_outpost.connect("build_completed", _on_outpost_ready)
+	_world_view.add_child(_outpost)
+	_world_ready = not mobile
 
 	# Sayfaların arkasındaki karartma: ortası biraz açık, kenarları koyu.
 	var ramp := Gradient.new()
@@ -162,6 +186,22 @@ func _build_shell() -> void:
 	_version.add_theme_font_size_override("font_size", 13)
 	add_child(_version)
 
+func _on_outpost_ready(ok: bool) -> void:
+	if not ok or _loading_game:
+		return
+	_world_ready = true
+	_world.show()
+	_set_background_live(_home.visible)
+	if is_instance_valid(_mobile_backdrop):
+		_mobile_backdrop.hide()
+
+func _set_background_live(live: bool) -> void:
+	if not _world_ready:
+		return
+	_world_view.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE if live else SubViewport.UPDATE_ONCE
+	if is_instance_valid(_outpost):
+		_outpost.process_mode = Node.PROCESS_MODE_INHERIT if live else Node.PROCESS_MODE_DISABLED
+
 func _process(delta: float) -> void:
 	if _notice_left > 0.0:
 		_notice_left -= delta
@@ -213,7 +253,7 @@ func _clear_page() -> void:
 	_version.visible = false
 	_panel_wrap.visible = true
 	_shade.visible = true
-	_world_view.render_target_update_mode = SubViewport.UPDATE_ONCE
+	_set_background_live(false)
 	call_deferred("_focus_first")
 
 ## Sayfa başlığı: geri tuşu, başlık, alt yazı ve isteğe göre kredi/elmas.
@@ -278,6 +318,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 ## Telefonun geri tuşu: sayfada bir önceki sayfaya döner, ana ekranda oyundan çıkar.
 func _notification(what: int) -> void:
+	if _loading_game:
+		return
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		if _back_action.is_valid():
 			_back_action.call()
@@ -308,8 +350,8 @@ func _show_home() -> void:
 	_clear_page()
 	_panel_wrap.visible = false
 	_shade.visible = false
-	_world_view.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
 	_home.visible = true
+	_set_background_live(true)
 	_version.visible = true
 	_home.call("refresh")
 	_home.call("set_side", _selected_side, _chapter)
@@ -494,24 +536,57 @@ func _switch_side_brief(side: String, mode: String, back: Callable) -> void:
 	_set_side(side)
 	_show_briefing(mode, back)
 
+func _show_game_loading(chapter: int) -> Control:
+	_loading_game = true
+	_set_background_live(false)
+	_world_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	if not _world_ready and is_instance_valid(_outpost):
+		_outpost.queue_free()
+	var cover := PARCA.Yukleme.new()
+	cover.plan = YEARS.plan(chapter)
+	cover.map_name = YEARS.map_name(chapter)
+	cover.picture = _years._picture(chapter)
+	add_child(cover)
+	return cover
+
+func _warm_game(chapter: int) -> PackedScene:
+	MOBILE_LOAD.game_hold = await MOBILE_LOAD.scene(get_tree(), GAME_SCENE)
+	var map_ad := "liman" if bool(YEARS.plan(chapter).harbor) else "karakol"
+	MOBILE_LOAD.map_hold = await MOBILE_LOAD.scene(get_tree(), "res://assets/gercek/harita/%s.glb" % map_ad)
+	# Mevcut model önbelleği korunur; diskten ilk açılış animasyon/render anına yığılmaz.
+	for path in HUMAN.warm_paths():
+		if not HUMAN.has_warm_scene(path):
+			var packed := await MOBILE_LOAD.scene(get_tree(), path)
+			HUMAN.keep_warm_scene(path, packed)
+	return MOBILE_LOAD.game_hold
+
+func _game_load_failed(cover: Control, message: String) -> void:
+	if is_instance_valid(cover):
+		cover.queue_free()
+	_loading_game = false
+	_set_background_live(_home.visible)
+	_say(message)
+
 func _start_map(mode: String) -> void:
-	DisplayServer.screen_set_orientation(DisplayServer.SCREEN_LANDSCAPE)
+	if _loading_game:
+		return
+	DisplayServer.screen_set_orientation(DisplayServer.SCREEN_SENSOR_LANDSCAPE)
 	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 	NetworkManager.close_session(false)
 	NetworkManager.chapter = _chapter
 	NetworkManager.game_mode = mode
 	NetworkManager.player_side = _selected_side
-	var cover := PARCA.Yukleme.new()
-	cover.plan = YEARS.plan(_chapter)
-	cover.map_name = YEARS.map_name(_chapter)
-	cover.picture = _years._picture(_chapter)
-	add_child(cover)
+	var cover := _show_game_loading(_chapter)
 	for i in range(3):
 		await get_tree().process_frame
-	var error := get_tree().change_scene_to_file(GAME_SCENE)
+	var error: int
+	if PERF.is_mobile():
+		var packed := await _warm_game(_chapter)
+		error = get_tree().change_scene_to_packed(packed) if packed != null else get_tree().change_scene_to_file(GAME_SCENE)
+	else:
+		error = get_tree().change_scene_to_file(GAME_SCENE)
 	if error != OK:
-		cover.queue_free()
-		_say("Oyun alanı açılamadı. Hata kodu: %d" % error)
+		_game_load_failed(cover, "Oyun alanı açılamadı. Hata kodu: %d" % error)
 
 # ------------------------------------------------------------------ ekip
 
@@ -1061,7 +1136,16 @@ func _set_touch_sensitivity(value: float) -> void:
 	MobileInputManager.set_touch_sensitivity(0.005 * value)
 
 func _continue_game() -> void:
-	if not SaveManager.resume():
+	if _loading_game:
+		return
+	var saved := _saved_chapter()
+	if PERF.is_mobile() and saved > 0:
+		var cover := _show_game_loading(saved)
+		await get_tree().process_frame
+		await _warm_game(saved)
+		if not SaveManager.resume():
+			_game_load_failed(cover, "Geçerli bir tek oyunculu kayıt bulunamadı.")
+	elif not SaveManager.resume():
 		_say("Geçerli bir tek oyunculu kayıt bulunamadı.")
 
 func _exit_game() -> void:

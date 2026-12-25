@@ -26,6 +26,16 @@ func _ready() -> void:
 	_install_gamepad_mappings()
 	Input.joy_connection_changed.connect(_on_joy_connection_changed)
 	_refresh_gamepad()
+	get_viewport().size_changed.connect(_reset_touch_state)
+
+func _reset_touch_state() -> void:
+	_look_touch = -1
+	_pending_look = Vector2.ZERO
+	move_vector = Vector2.ZERO
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		_reset_touch_state()
 
 func _process(delta: float) -> void:
 	_apply_pending_look(delta)

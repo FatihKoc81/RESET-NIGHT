@@ -1,11 +1,11 @@
-name: Build RESET NIGHT 1.29.0 Test APK
+name: Build RESET NIGHT 1.29.1 Test APK rotation and performance
 on:
   push:
-    branches: [ candidate/permanent-internet-129 ]
+    branches: [ candidate/reset-test-1291-rotation-performance ]
 permissions:
   contents: read
 concurrency:
-  group: reset-night-permanent-internet-129
+  group: reset-night-test-1291
   cancel-in-progress: true
 jobs:
   build:
@@ -55,6 +55,8 @@ jobs:
             XDG_DATA_HOME="$RUNNER_TEMP/profile-$test" RN_TEST=1 timeout 300 godot --headless --path godot --script "res://scripts/validate_$test.gd" > "$RUNNER_TEMP/test-$test.log" 2>&1 || { tail -100 "$RUNNER_TEMP/test-$test.log"; exit 1; }
             tail -20 "$RUNNER_TEMP/test-$test.log"
           done
+          XDG_DATA_HOME="$RUNNER_TEMP/profile-mobile" RN_TEST=1 RN_TEST_MOBILE=1 timeout 240 godot --headless --path godot --script res://scripts/validate_mobile_startup.gd > "$RUNNER_TEMP/test-mobile.log" 2>&1 || { tail -100 "$RUNNER_TEMP/test-mobile.log"; exit 1; }
+          grep -F "MOBILE STARTUP PASSED" "$RUNNER_TEMP/test-mobile.log"
       - name: Export same-signed Internet APK and metadata
         run: |
           set -euo pipefail
@@ -65,9 +67,11 @@ jobs:
           SDK="$ANDROID_HOME/build-tools/36.1.0"
           "$SDK/apksigner" verify --print-certs output/RESET-NIGHT-Test.apk | grep -Fi 'ed07f2a4d97f5479b03bf59721273798a79b8c51e17ac3db9063a9f5834d4051'
           python3 tools/make_update_metadata.py output/RESET-NIGHT-Test.apk "$SDK/aapt" com.fatihkoc.resetnight.godot3d.internet
-          jq -e '.versionCode==57 and .versionName=="1.29.0-test"' output/update.json
+          jq -e '.versionCode==58 and .versionName=="1.29.1-test"' output/update.json
           "$SDK/aapt" dump badging output/RESET-NIGHT-Test.apk | grep -E '^package:|^sdkVersion:|^targetSdkVersion:|^native-code:'
           "$SDK/aapt" dump permissions output/RESET-NIGHT-Test.apk | grep 'android.permission.REQUEST_INSTALL_PACKAGES'
+          "$SDK/aapt" dump xmltree output/RESET-NIGHT-Test.apk AndroidManifest.xml | grep -E 'screenOrientation.*0x6'
+          "$SDK/aapt" dump badging output/RESET-NIGHT-Test.apk | grep "application-label:'RESET NIGHT Test'"
           python3 - <<'PY'
           import zipfile
           with zipfile.ZipFile('output/RESET-NIGHT-Test.apk') as z:
@@ -75,6 +79,6 @@ jobs:
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: RESET-NIGHT-1.29.0-Test-APK
+          name: RESET-NIGHT-1.29.1-Test-APK
           path: output/*
           if-no-files-found: error

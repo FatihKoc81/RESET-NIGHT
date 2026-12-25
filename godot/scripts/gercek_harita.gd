@@ -205,6 +205,35 @@ func build(ad: String, wet: float, rain: bool) -> void:
 				cache[key] = _material(key, wet, rain)
 			mi.set_surface_override_material(s, cache[key])
 
+## Menü için karelere bölünmüş harita yüklemesi: UI baştan çalışır. Oyun haritasının eşzamanlı yolu değişmez.
+func build_incremental(ad: String, wet: float, rain: bool) -> bool:
+	map_name = ad
+	name = "GercekHarita"
+	var packed := await preload("res://scripts/mobile_scene_loader.gd").scene(get_tree(), DIR + ad + ".glb")
+	if not is_inside_tree() or packed == null:
+		return false
+	var scene := packed.instantiate() as Node3D
+	add_child(scene)
+	var cache := {}
+	var surfaces := 0
+	for node in scene.find_children("*", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		mi.layers = 1 << (LAYER - 1)
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		for slot in range(mi.mesh.get_surface_count()):
+			var key := mi.mesh.surface_get_material(slot).resource_name
+			var fresh := not cache.has(key)
+			if fresh:
+				cache[key] = _material(key, wet, rain)
+			mi.set_surface_override_material(slot, cache[key])
+			surfaces += 1
+			if fresh or surfaces % 24 == 0:
+				await get_tree().process_frame
+				if not is_inside_tree():
+					return false
+	return true
+
 ## Birbirinin aynısı olan dokular bir kez yüklenir (bellek ve APK boyu).
 const ORTAK := {
 	"c_E_Trim_FLR_1_orm": "c_Concrete_FLR_1_orm",
@@ -312,6 +341,8 @@ func lamps(parent: Node3D, limit := 26) -> Array[Light3D]:
 	var rows: Array = JSON.parse_string(FileAccess.get_file_as_string(DIR + map_name + "_isik.json"))
 	rows = rows.filter(func(r): return str(r.g) == "B" and float(r.e) >= 1.0)
 	rows.sort_custom(func(a, b): return float(a.e) * float(a.r) > float(b.e) * float(b.r))
+	if preload("res://scripts/performance_tuning.gd").is_mobile():
+		limit = mini(limit, 14)
 	for r in rows.slice(0, limit):
 		var light: Light3D
 		if str(r.t) == "spot":
