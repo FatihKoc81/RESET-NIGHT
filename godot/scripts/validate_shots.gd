@@ -21,6 +21,9 @@ func _run() -> void:
 	out = args[0]
 	if args[1] == "ekran":
 		await _screens()
+	elif args[1] == "gez":
+		for c in args[2].split(","):
+			await _tour(int(c))
 	elif args[1] == "ayar":
 		await _night(int(args[2]), false)
 		await _tune(int(args[2]))
@@ -139,6 +142,24 @@ func _night(chapter: int, card: bool) -> void:
 		d._update_relay()
 		await create_timer(1.0).timeout
 		await shot("jenerator")
+
+## Haritayı dolaşan boş kareler (arayüzsüz, insan boyundan).
+func _tour(chapter: int) -> void:
+	await _night(chapter, true)
+	for e in get_nodes_in_group("enemies"):
+		e.queue_free()
+	var cam := root.get_camera_3d()
+	cam.fov = 66.0
+	for lamp in current_scene.get_children():
+		if lamp is OmniLight3D:
+			lamp.queue_free()
+	var rows := [[Vector3(0, 1.8, 9), Vector3(-6, 1.6, -12)], [Vector3(3, 1.8, -8), Vector3(13, 1.6, 6)], [Vector3(-10, 1.8, -4), Vector3(2, 1.8, 12)], [Vector3(-20, 1.8, 24), Vector3(10, 2.6, 27)], [Vector3(18, 1.8, 21), Vector3(-10, 3.0, 26)], [Vector3(-3, 1.8, 28), Vector3(0, 2.2, 8)], [Vector3(14, 1.8, 2), Vector3(24, 1.5, -5)], [Vector3(10, 1.8, 24), Vector3(26, 1.0, 25)]]
+	if get_first_node_in_group("director").harbor:
+		rows = [[Vector3(0, 1.8, 10), Vector3(0, 2.6, -22)], [Vector3(6, 1.8, -10), Vector3(20, 6, -22)], [Vector3(-8, 1.8, -18), Vector3(8, 5, -34)], [Vector3(0, 1.8, 0), Vector3(3, 1.8, 30)], [Vector3(-14, 1.8, 24), Vector3(20, 2.2, 4)], [Vector3(14, 1.8, -4), Vector3(-22, 3, -4)], [Vector3(-26, 1.8, 12), Vector3(-10, 2, -20)], [Vector3(24, 1.8, 24), Vector3(-6, 3, 10)]]
+	for i in range(rows.size()):
+		cam.global_position = rows[i][0]
+		cam.look_at(rows[i][1])
+		await shot("gez-%02d-%d" % [chapter, i + 1])
 
 ## Işık ayarı denemesi: aynı kare, farklı ton eğrisi / pozlama / gök ışığı.
 func _tune(chapter: int) -> void:
