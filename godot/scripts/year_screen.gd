@@ -33,6 +33,7 @@ class YearCard extends Button:
 		clip_text = true
 		for event in [mouse_entered, mouse_exited, focus_entered, focus_exited, button_down, button_up]:
 			event.connect(queue_redraw)
+		button_down.connect(func() -> void: UI.click(self))
 
 	func _line(value: String, y: float, size_px: int, color: Color, title := false, x := 16.0, width := -1.0, align := HORIZONTAL_ALIGNMENT_LEFT) -> void:
 		var font := FONTS.title() if title else FONTS.body()

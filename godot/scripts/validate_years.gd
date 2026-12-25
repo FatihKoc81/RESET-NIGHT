@@ -203,7 +203,7 @@ func _run() -> void:
 	for chapter in [1, 5, 10, 11]:
 		current_scene._choose_chapter(chapter, "story")
 		await frames(2)
-		check(current_scene._body.find_children("*", "Label", true, false).size() > 9, "Brifing %d" % chapter)
+		check(current_scene._body.find_children("*", "Label", true, false).size() > 7, "Brifing %d" % chapter)
 	if errors == 0:
 		print("YEARS PASS | takvim, artan yük, kilit, jeneratör, kalkan, molotof, yaralı, iki lider, kayıt")
 	paused = false

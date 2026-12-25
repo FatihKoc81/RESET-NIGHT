@@ -20,7 +20,7 @@ func _run() -> void:
 	var args := OS.get_cmdline_user_args()
 	out = args[0]
 	if args[1] == "ekran":
-		await _screens()
+		await _screens(int(args[2]))
 	elif args[1] == "gez":
 		for c in args[2].split(","):
 			await _tour(int(c))
@@ -165,16 +165,20 @@ func _battle(chapter: int) -> void:
 		p.fire(true)
 		await physics_frame
 		await physics_frame
+	Engine.time_scale = 0.04
 	p.fire(true)
 	await shot(tag + "nisan")
+	Engine.time_scale = 1.0
 	p.toggle_focus()
 	await create_timer(0.5).timeout
 	for foe in foes:
 		if is_instance_valid(foe) and not foe.dead:
 			foe._shot_look(p.global_position + Vector3(randf_range(-1.5, 1.5), 1.2, 0))
+	Engine.time_scale = 0.04
 	p.fire(true)
 	await physics_frame
 	await shot(tag + "ates")
+	Engine.time_scale = 1.0
 	for i in range(2):
 		if i < foes.size() and is_instance_valid(foes[i]):
 			foes[i].mark_head()
@@ -210,8 +214,10 @@ func _battle(chapter: int) -> void:
 	await shot(tag + "yan-bekle")
 	p.fire(true)
 	await create_timer(0.12).timeout
+	Engine.time_scale = 0.04
 	p.fire(true)
 	await shot(tag + "yan-ates")
+	Engine.time_scale = 1.0
 	p.rifle_ammo = 3
 	p.reload_rifle()
 	await create_timer(0.95).timeout
@@ -233,9 +239,11 @@ func _battle(chapter: int) -> void:
 	p.stamina = 100.0
 	await create_timer(0.3).timeout
 	p.roll()
-	await create_timer(0.24).timeout
+	await create_timer(0.16).timeout
+	Engine.time_scale = 0.04
 	place.call()
 	await shot(tag + "yan-yuvarlan")
+	Engine.time_scale = 1.0
 	Input.action_release("move_forward")
 	await create_timer(0.8).timeout
 	p.toggle_crouch()
@@ -382,7 +390,8 @@ func _portraits() -> void:
 		print("SHOT portre ", id)
 		view.queue_free()
 
-func _screens() -> void:
+## part 1: 3B modelli sayfalar, 2: öbür sayfalar, 3: yıllar ve brifing, 4: oyun içi pencereler, 0: hepsi.
+func _screens(part: int) -> void:
 	var records := ConfigFile.new()
 	records.set_value("years", "open", 1)
 	for c in [1, 2]:
@@ -394,7 +403,8 @@ func _screens() -> void:
 	change_scene_to_file("res://scenes/ui/MainMenu3D.tscn")
 	await scene_changed
 	await create_timer(2.5).timeout
-	await shot("menu-ana")
+	if part <= 1:
+		await shot("menu-ana")
 	# Her sayfa ve düğmelerin bütün halleri: hazır ödül, kilitli silah, alınmış geliştirme.
 	var profile := root.get_node("PlayerProfile")
 	profile.stats = {"kills": 128, "crates": 11, "waves": 26, "games": 9, "wins": 3, "win_defense": 1}
@@ -405,56 +415,63 @@ func _screens() -> void:
 	profile.owned["forest"] = true
 	profile.xp = 320
 	profile.level = 4
-	for page in ["weapons", "equipment", "character", "garage", "market", "messages", "settings", "profile", "missions", "achievements", "ranking", "event", "rewards", "coop"]:
+	var solid := ["weapons", "equipment", "character", "garage", "profile"]
+	var plain := ["market", "messages", "settings", "missions", "achievements", "ranking", "event", "rewards", "coop"]
+	for page in {0: solid + plain, 1: solid, 2: plain}.get(part, []):
 		current_scene._on_home_action(page)
 		await create_timer(1.6 if page in ["weapons", "equipment", "character", "garage", "profile"] else .5).timeout
 		await shot("menu-" + page)
-	current_scene._show_weapons("makineli")
-	await create_timer(1.2).timeout
-	await shot("menu-weapons-kilitli")
-	current_scene._show_weapons("bat")
-	await create_timer(1.2).timeout
-	await shot("menu-weapons-sopa")
-	for tab in ["kiyafet", "gelistir", "takas"]:
-		current_scene._show_market(tab)
+	if part <= 1:
+		current_scene._show_weapons("makineli")
+		await create_timer(1.2).timeout
+		await shot("menu-weapons-kilitli")
+		current_scene._show_weapons("bat")
+		await create_timer(1.2).timeout
+		await shot("menu-weapons-sopa")
+	if part in [0, 2]:
+		for tab in ["kiyafet", "gelistir", "takas"]:
+			current_scene._show_market(tab)
+			await create_timer(.5).timeout
+			await shot("menu-market-" + tab)
+		current_scene._show_credits()
 		await create_timer(.5).timeout
-		await shot("menu-market-" + tab)
-	current_scene._show_credits()
-	await create_timer(.5).timeout
-	await shot("menu-emek")
-	current_scene._say("Ad kaydedildi.")
-	# Basılı düğme.
-	current_scene._on_home_action("start")
-	await create_timer(.4).timeout
-	for b in current_scene._body.find_children("*", "Button", true, false):
-		if (b as Button).text == "GÖREVE BAŞLA":
-			var at: Vector2 = (b as Button).get_global_rect().get_center()
-			var press := InputEventMouseButton.new()
-			press.button_index = MOUSE_BUTTON_LEFT
-			press.pressed = true
-			press.position = at
-			root.push_input(press, true)
-	await create_timer(.2).timeout
-	await shot("brifing-basili")
-	var release := InputEventMouseButton.new()
-	release.button_index = MOUSE_BUTTON_LEFT
-	release.position = Vector2(5, 5)
-	root.push_input(release, true)
-	current_scene._show_home()
-	await create_timer(.3).timeout
-	current_scene._on_home_action("story")
-	await create_timer(1.0).timeout
-	await shot("menu-yillar")
-	current_scene._years._strip.scroll_horizontal = 0
-	await create_timer(.4).timeout
-	await shot("menu-yillar-bas")
-	current_scene._years._strip.scroll_horizontal = 99999
-	await create_timer(.4).timeout
-	await shot("menu-yillar-son")
-	for c in [1, 3, 9]:
-		current_scene._choose_chapter(c, "story")
-		await create_timer(.5).timeout
-		await shot("brifing-%02d" % c)
+		await shot("menu-emek")
+		current_scene._say("Ad kaydedildi.")
+	if part in [0, 3]:
+		# Basılı düğme.
+		current_scene._on_home_action("start")
+		await create_timer(.4).timeout
+		for b in current_scene._body.find_children("*", "Button", true, false):
+			if (b as Button).text == "GÖREVE BAŞLA":
+				var at: Vector2 = (b as Button).get_global_rect().get_center()
+				var press := InputEventMouseButton.new()
+				press.button_index = MOUSE_BUTTON_LEFT
+				press.pressed = true
+				press.position = at
+				root.push_input(press, true)
+		await create_timer(.2).timeout
+		await shot("brifing-basili")
+		var release := InputEventMouseButton.new()
+		release.button_index = MOUSE_BUTTON_LEFT
+		release.position = Vector2(5, 5)
+		root.push_input(release, true)
+		current_scene._show_home()
+		await create_timer(.3).timeout
+		current_scene._on_home_action("story")
+		await create_timer(1.0).timeout
+		await shot("menu-yillar")
+		current_scene._years._strip.scroll_horizontal = 0
+		await create_timer(.4).timeout
+		await shot("menu-yillar-bas")
+		current_scene._years._strip.scroll_horizontal = 99999
+		await create_timer(.4).timeout
+		await shot("menu-yillar-son")
+		for c in [1, 3, 9]:
+			current_scene._choose_chapter(c, "story")
+			await create_timer(.5).timeout
+			await shot("brifing-%02d" % c)
+	if part not in [0, 4]:
+		return
 	# Bitiş ekranı.
 	root.get_node("NetworkManager").chapter = 3
 	Engine.set_meta("rn_anons_heard", true)

@@ -34,7 +34,9 @@ class HomeButton extends Button:
 			add_theme_color_override(c, Color(0, 0, 0, 0))
 		for s in ["normal", "hover", "pressed", "focus", "disabled", "hover_pressed"]:
 			add_theme_stylebox_override(s, StyleBoxEmpty.new())
-		button_down.connect(func(): scale = Vector2(0.96, 0.96))
+		button_down.connect(func():
+			scale = Vector2(0.96, 0.96)
+			load("res://scripts/arayuz.gd").click(self))
 		button_up.connect(func(): scale = Vector2.ONE)
 		focus_entered.connect(queue_redraw)
 		focus_exited.connect(queue_redraw)

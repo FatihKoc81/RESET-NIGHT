@@ -60,8 +60,8 @@ func _ready() -> void:
 
 	broadcast_label.text = ("EKİP %02d  •  " % (NetworkManager.roster.find(multiplayer.get_unique_id())+1) if NetworkManager.in_match else "ARINMA AKTİF  •  ") + YEARS.date_of(NetworkManager.chapter) + "  •  " + YEARS.map_name(NetworkManager.chapter)
 	broadcast_label.add_theme_color_override("font_color", Color("#ff6a5f"))
-	message_label = _label(_root, "", 17, Color(1.0, 0.94, 0.84))
-	message_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	message_label = _label(_root, "", 19, Color("#ffd58a"))
+	message_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	message_label.modulate.a = 0.0
 
 	_mini = preload("res://scripts/mini_harita.gd").new()
@@ -161,8 +161,8 @@ func _layout_hud() -> void:
 	_mini.setup(84.0 * s)
 	_mini.position = Vector2(margin + inset_left, margin)
 	_cards.position = Vector2(view.x * 0.5 - _cards.size.x * 0.5, view.y - 112.0)
-	message_label.position = Vector2(view.x * 0.5 - 320.0, view.y * 0.72)
-	message_label.size = Vector2(640, 26)
+	message_label.position = Vector2(margin + inset_left + 190.0 * s, margin + 58.0 * s)
+	message_label.size = Vector2(460, 26)
 	inventory_panel.position = (view - inventory_panel.size) * 0.5
 
 func _on_card(slot: int) -> void:

@@ -91,6 +91,7 @@ class Secim extends Button:
 		body.offset_top = 6
 		body.offset_bottom = -6
 		add_child(body)
+		button_down.connect(func() -> void: UI.click(self))
 		pressed.connect(action)
 
 ## "HASAR ▮▮▮▮▯" satırı.
@@ -139,10 +140,42 @@ class Baslik extends Control:
 			draw_line(Vector2(x, 15), Vector2(size.x, 15), Color(1, 1, 1, 0.13), 1.0)
 
 ## Yazı + açıklama sütunu.
-static func words(title: String, desc: String, title_px := 22, desc_px := 17, color := Color("#f3ede6")) -> VBoxContainer:
+static func words(title: String, desc: String, title_px := 22, desc_px := 18, color := Color("#f3ede6")) -> VBoxContainer:
 	var box := UI.column(1)
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
 	box.add_child(UI.text(title, title_px, color))
 	if desc != "":
 		box.add_child(UI.text(desc, desc_px, UI.SOFT))
 	return box
+
+## Göreve girerken: gecenin resmi tam ekran, adı ve bir ipucu. Oyun açılırken ekranda bu durur.
+class Yukleme extends Control:
+	const TIPS := ["Kafadan vuruş iki kat can yakar.", "Eğilince nişanın toparlanır, siperin arkasında kalırsın.", "Kalkanlıya yandan ateş et ya da kalkanını sopayla kır.",
+		"Kumaş ve alkolle çantandan molotof üretirsin.", "Dalga arası kısadır: şarjörünü doldur, tabyanı kur.", "Lazer çizgisi görürsen yerinden kalk: nişancı seni seçti."]
+	var picture: Texture2D
+	var plan := {}
+	var map_name := ""
+	var tip := ""
+
+	func _init() -> void:
+		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		mouse_filter = Control.MOUSE_FILTER_STOP
+		tip = TIPS[randi() % TIPS.size()]
+
+	func _draw() -> void:
+		draw_rect(Rect2(Vector2.ZERO, size), Color("#08090c"))
+		if picture != null:
+			var ps := picture.get_size()
+			var k := maxf(size.x / ps.x, size.y / ps.y)
+			draw_texture_rect_region(picture, Rect2(Vector2.ZERO, size), Rect2((ps - size / k) * Vector2(0.5, 0.4), size / k), Color(0.86, 0.84, 0.86))
+		var clear := Color(0.02, 0.022, 0.03, 0.0)
+		var dark := Color(0.02, 0.022, 0.03, 0.97)
+		draw_polygon(PackedVector2Array([Vector2(0, size.y * 0.35), Vector2(size.x, size.y * 0.35), size, Vector2(0, size.y)]), PackedColorArray([clear, clear, dark, dark]))
+		var left := 70.0
+		var y := size.y - 150.0
+		draw_colored_polygon(PackedVector2Array([Vector2(left + 8, y - 74), Vector2(left + 17, y - 74), Vector2(left + 3, y + 22), Vector2(left - 6, y + 22)]), Color("#e23a2b"))
+		draw_string(FONTS.body(), Vector2(left + 34, y - 52), "%s   •   %s" % [str(plan.get("date", "")), map_name], HORIZONTAL_ALIGNMENT_LEFT, -1, 24, UI.GOLD)
+		draw_string_outline(FONTS.title(), Vector2(left + 32, y + 18), str(plan.get("name", "")), HORIZONTAL_ALIGNMENT_LEFT, size.x - 200, 64, 10, Color(0, 0, 0, 0.6))
+		draw_string(FONTS.title(), Vector2(left + 32, y + 18), str(plan.get("name", "")), HORIZONTAL_ALIGNMENT_LEFT, size.x - 200, 64, UI.INK)
+		draw_string(FONTS.body(), Vector2(left + 34, y + 62), tip, HORIZONTAL_ALIGNMENT_LEFT, size.x * 0.6, 22, Color("#d9d2cb"))
+		draw_string(FONTS.body(), Vector2(size.x - 420, y + 62), "GECE HAZIRLANIYOR", HORIZONTAL_ALIGNMENT_RIGHT, 350, 22, UI.SOFT)

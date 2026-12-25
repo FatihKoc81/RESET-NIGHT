@@ -2,6 +2,8 @@ extends Control
 ## Ekran ortası: dağılımla açılan hedef işareti, isabet çarpısı, imha yazısı; sağ üstte imha satırları.
 
 const FONTS := preload("res://scripts/ui_fonts.gd")
+const ICONS := preload("res://scripts/hud_icons.gd")
+const ARSENAL := preload("res://scripts/arsenal.gd")
 const WHITE := Color(0.96, 0.97, 0.98)
 const RED := Color("#ff3b2f")
 const AMBER := Color("#f5b84a")
@@ -37,9 +39,16 @@ func kill(who: String, head: bool, points: int) -> void:
 		_shout = "SERİ x%d" % _streak
 	_shout_sub = "%s  +%d" % [who, points]
 	_shout_left = 1.5
-	_rows.push_front([who, head, 4.5])
+	_rows.push_front([who, head, 4.5, _held_model()])
 	if _rows.size() > 4:
 		_rows.pop_back()
+
+func _held_model() -> String:
+	if not is_instance_valid(_player):
+		return "tufek"
+	if float(_player.get("bat_timer")) > 0.0:
+		return "sopa"
+	return str(ARSENAL.gun(str(_player.current_gun_id())).model)
 
 func _process(delta: float) -> void:
 	if not is_instance_valid(_player):
@@ -105,7 +114,7 @@ func _draw() -> void:
 	if _shout_left > 0.0:
 		var alpha := clampf(_shout_left / 0.5, 0.0, 1.0)
 		var rise := (1.5 - _shout_left) * 10.0
-		var at := c + Vector2(0, size.y * 0.17 - rise)
+		var at := c + Vector2(0, size.y * 0.115 - rise)
 		if _shout != "":
 			_center(FONTS.title(), at, _shout, 26, Color(AMBER, alpha))
 		_center(FONTS.body(), at + Vector2(0, 24), _shout_sub, 19, Color(1, 1, 1, alpha))
@@ -113,16 +122,24 @@ func _draw() -> void:
 
 func _draw_rows() -> void:
 	var font := FONTS.body()
-	var y := 92.0
+	var y := 100.0
 	for row in _rows:
 		var alpha := clampf(float(row[2]) / 0.6, 0.0, 1.0)
-		var text := "SEN  %s  %s" % ["✕" if not bool(row[1]) else "KAFADAN", str(row[0]).to_upper()]
-		var wide := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
-		var x := size.x - wide - 46.0
-		draw_rect(Rect2(x - 12.0, y - 17.0, wide + 24.0, 25.0), Color(0.03, 0.035, 0.045, 0.62 * alpha))
-		draw_rect(Rect2(x - 12.0, y - 17.0, 3.0, 25.0), Color(RED, alpha))
-		draw_string(font, Vector2(x, y + 1.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color(1, 0.95, 0.9, alpha))
-		y += 30.0
+		# SEN [silah] [kafa] KİM
+		var who := str(row[0]).to_upper()
+		var a := font.get_string_size("SEN", HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x
+		var b := font.get_string_size(who, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x
+		var head := 26.0 if bool(row[1]) else 0.0
+		var wide := a + b + head + 92.0
+		var x := size.x - wide - 40.0
+		draw_colored_polygon(PackedVector2Array([Vector2(x - 6.0, y - 20.0), Vector2(x + wide + 12.0, y - 20.0), Vector2(x + wide + 12.0, y + 9.0), Vector2(x - 14.0, y + 9.0)]), Color(0.03, 0.035, 0.045, 0.66 * alpha))
+		draw_colored_polygon(PackedVector2Array([Vector2(x - 6.0, y - 20.0), Vector2(x - 2.0, y - 20.0), Vector2(x - 10.0, y + 9.0), Vector2(x - 14.0, y + 9.0)]), Color(RED, alpha))
+		draw_string(font, Vector2(x + 4.0, y + 1.0), "SEN", HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color(AMBER, alpha))
+		ICONS.draw_gun(self, str(row[3]), Rect2(x + a + 12.0, y - 19.0, 66.0, 26.0), Color(1, 1, 1, alpha))
+		if head > 0.0:
+			ICONS.draw_icon(self, "nisan", Vector2(x + a + 96.0, y - 6.0), 10.0, Color(RED, alpha))
+		draw_string(font, Vector2(x + a + 86.0 + head, y + 1.0), who, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color(1, 0.96, 0.92, alpha))
+		y += 34.0
 
 func _center(font: Font, at: Vector2, text: String, font_size: int, color: Color) -> void:
 	var wide := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x

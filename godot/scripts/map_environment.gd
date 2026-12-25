@@ -12,6 +12,7 @@ const GERCEK := preload("res://scripts/gercek_harita.gd")
 var plan := {}
 ## Sabit görüntü (şekil + ışık haritası). Açıkken aşağıdaki kurucular yalnız çarpışma kutularını koyar.
 var gercek: Node3D
+var _glow_layer: Node3D
 var _gizli := false
 var is_harbor := false
 const LOOT_SCENE := preload("res://scenes/interactables/LootContainer3D.tscn")
@@ -69,6 +70,9 @@ func _ready() -> void:
 	weather.kind = str(plan.weather)
 	weather.dark = bool(plan.blackout)
 	add_child(weather)
+	_glow_layer = preload("res://scripts/parilti.gd").new()
+	add_child(_glow_layer)
+	_glow_layer.build("liman" if is_harbor else "karakol", str(plan.weather))
 	if plan.blackout:
 		set_power(false)
 	_start_director()
@@ -480,13 +484,15 @@ var _power_glow: Array = []
 
 func set_power(on: bool) -> void:
 	powered = on
+	if is_instance_valid(_glow_layer):
+		_glow_layer.call("power", on)
 	for light in _power_lights:
 		if is_instance_valid(light):
 			light.visible = on
 	for s in _searchlights:
 		(s["spot"] as Light3D).visible = on
 	if is_instance_valid(gercek):
-		gercek.set_param("guc", 1.0 if on else 0.015)
+		gercek.set_param("guc", GERCEK.LAMBA if on else 0.015)
 		# Karartmada göz karanlığa alışır: gök ışığı biraz daha seçilir, yol okunur kalır.
 		gercek.set_param("gece", 2.2 if on else 3.4)
 	for row in _power_glow:
@@ -630,6 +636,10 @@ func _build_karakol() -> void:
 		_police_lights.append(light)
 	_car(Vector3(25.0, 0, 25.5), 0.3, 0, true)
 	_car(Vector3(-26.0, 0, 27.0), -0.2, 3, false)
+	# Kaldırıma çekilmiş arabalar: sokak boş görünmesin, siper de olsun.
+	for row in [["taksi", Vector3(-15.5, 0, 30.6), 3.0], ["minivan", Vector3(-6.5, 0, 30.9), 178.0], ["hatchback", Vector3(12.0, 0, 30.7), 184.0], ["station", Vector3(20.5, 0, 19.8), -4.0]]:
+		_vehicle(props, row[0], row[1], deg_to_rad(row[2]), false)
+		cover_points.append(row[1])
 	for c in [Vector3(6.5, 0, 3.0), Vector3(-9.5, 0, 2.5), Vector3(-11.0, 0, 19.0), Vector3(-17.0, 0, -1.8), Vector3(25.0, 0, 25.5), Vector3(-2.8, 0, 16.0), Vector3(3.2, 0, 18.6), Vector3(-2.6, 0, 21.4)]:
 		cover_points.append(c)
 	# Kapı önü zikzak beton bariyerler.

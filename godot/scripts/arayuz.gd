@@ -45,6 +45,13 @@ class Plaka extends StyleBox:
 		return rect.has_point(point)
 
 static var _boxes := {}
+static var _pics := {}
+
+## Çizimde kullanılan doku elde tutulur; bırakılırsa ekrana beyaz kutu düşer.
+static func tex(name: String) -> Texture2D:
+	if not _pics.has(name):
+		_pics[name] = load(DIR + name + ".png")
+	return _pics[name]
 static var _icons := {}
 static var _icon_sheet: Texture2D
 
@@ -108,8 +115,16 @@ static func style(button: Button, kind := "celik", font_px := 0) -> void:
 static func _press(button: Button, to: float) -> void:
 	if not button.is_inside_tree():
 		return
+	if to < 1.0:
+		click(button)
 	button.pivot_offset = button.size * 0.5
 	button.create_tween().set_process_mode(Tween.TWEEN_PROCESS_IDLE).tween_property(button, "scale", Vector2(to, to), 0.06)
+
+## Düğme sesi: gerçek mekanik tık (assets/audio/gercek).
+static func click(node: Node) -> void:
+	var sfx := node.get_node_or_null("/root/Sfx")
+	if sfx != null:
+		sfx.play("button", -9.0)
 
 ## Seçim halkası yalnız kol ya da klavye bağlıyken görünür; parmakla oynayana fazlalık olur.
 static func focus_ring() -> StyleBox:
@@ -161,6 +176,8 @@ static func picture(texture: Texture2D, box: Vector2, tint := Color.WHITE) -> Te
 	return view
 
 static func text(value: String, px := 20, color := INK, title := false, align := HORIZONTAL_ALIGNMENT_LEFT, wrap := true) -> Label:
+	# Telefonda okunmayacak kadar küçük yazı olmaz.
+	px = maxi(px, 18)
 	var label := Label.new()
 	label.text = value
 	label.horizontal_alignment = align
@@ -194,13 +211,14 @@ class Rozet extends Control:
 	func _draw() -> void:
 		var s := minf(size.x, size.y)
 		var c := size * 0.5
-		var plate_tex: Texture2D = load(DIR + ("rozet_kizil.png" if kizil else "rozet.png"))
+		var ui: GDScript = load("res://scripts/arayuz.gd")
+		var plate_tex: Texture2D = ui.tex("rozet_kizil" if kizil else "rozet")
 		draw_texture_rect(plate_tex, Rect2(c - Vector2(s, s) * 0.58, Vector2(s, s) * 1.16), false)
 		if yazi != "":
 			var px := int(s * 0.46)
 			draw_string(FONTS.title(), Vector2(0, c.y + px * 0.42), yazi, HORIZONTAL_ALIGNMENT_CENTER, size.x, px, renk)
 		elif simge != "":
-			draw_texture_rect(load("res://scripts/arayuz.gd").icon(simge), Rect2(c - Vector2(s, s) * 0.25, Vector2(s, s) * 0.5), false, renk)
+			draw_texture_rect(ui.icon(simge), Rect2(c - Vector2(s, s) * 0.25, Vector2(s, s) * 0.5), false, renk)
 
 ## Dolan çubuk: "kizil", "altin", "mavi", "yesil".
 class Cubuk extends Control:
@@ -276,7 +294,7 @@ class Salter extends Button:
 		toggled.connect(func(_on: bool) -> void: queue_redraw())
 
 	func _draw() -> void:
-		draw_texture_rect(load(DIR + ("salter_acik.png" if button_pressed else "salter_kapali.png")), Rect2(Vector2(0, (size.y - 46) * 0.5), Vector2(92, 46)), false)
+		draw_texture_rect(load("res://scripts/arayuz.gd").tex("salter_acik" if button_pressed else "salter_kapali"), Rect2(Vector2(0, (size.y - 46) * 0.5), Vector2(92, 46)), false)
 
 static func _half(texture: String) -> Texture2D:
 	var image := (load(DIR + texture + ".png") as Texture2D).get_image()

@@ -1,5 +1,5 @@
 name: RESET NIGHT hız karşılaştırması
-# Commit iletisinde [hiz] varsa: aynı makinede 1.27.0 ile yan yana ölçüm. Sonuç claude/gercek-hiz dalında.
+# Commit iletisinde [hiz] varsa: aynı makinede 1.28.0 ile yan yana ölçüm. Sonuç claude/gercek-hiz dalında.
 on:
   push:
     branches: [claude/gercekci-gorunum]
@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@v4
         with: { path: yeni }
       - uses: actions/checkout@v4
-        with: { ref: claude/yil-bolumleri, path: eski }
+        with: { ref: 4a2074895b082c17bf160637410b51bbc1053de5, path: eski }
       - run: |
           set -uo pipefail
           curl -fsSL --retry 3 https://github.com/godotengine/godot-builds/releases/download/4.6.3-stable/Godot_v4.6.3-stable_linux.x86_64.zip -o g.zip

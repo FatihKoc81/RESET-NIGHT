@@ -87,8 +87,8 @@ func _build_shell() -> void:
 
 	# Sayfaların arkasındaki karartma: ortası biraz açık, kenarları koyu.
 	var ramp := Gradient.new()
-	ramp.set_color(0, Color(0.028, 0.03, 0.04, 0.84))
-	ramp.set_color(1, Color(0.008, 0.009, 0.012, 0.97))
+	ramp.set_color(0, Color(0.028, 0.03, 0.04, 0.76))
+	ramp.set_color(1, Color(0.008, 0.009, 0.012, 0.95))
 	var glow := GradientTexture2D.new()
 	glow.gradient = ramp
 	glow.fill = GradientTexture2D.FILL_RADIAL
@@ -159,6 +159,7 @@ func _build_shell() -> void:
 	add_child(_notice)
 
 	_version = UI.text("v" + VERSION_NAME, 13, Color("#a9a4a0"), false, HORIZONTAL_ALIGNMENT_RIGHT, false)
+	_version.add_theme_font_size_override("font_size", 13)
 	add_child(_version)
 
 func _process(delta: float) -> void:
@@ -500,8 +501,16 @@ func _start_map(mode: String) -> void:
 	NetworkManager.chapter = _chapter
 	NetworkManager.game_mode = mode
 	NetworkManager.player_side = _selected_side
+	var cover := PARCA.Yukleme.new()
+	cover.plan = YEARS.plan(_chapter)
+	cover.map_name = YEARS.map_name(_chapter)
+	cover.picture = _years._picture(_chapter)
+	add_child(cover)
+	for i in range(3):
+		await get_tree().process_frame
 	var error := get_tree().change_scene_to_file(GAME_SCENE)
 	if error != OK:
+		cover.queue_free()
 		_say("Oyun alanı açılamadı. Hata kodu: %d" % error)
 
 # ------------------------------------------------------------------ ekip
@@ -961,7 +970,7 @@ func _show_settings() -> void:
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	left.size_flags_stretch_ratio = 1.5
 	row.add_child(left)
-	var box := UI.column(8)
+	var box := UI.column(14)
 	left.add_child(box)
 	_section(box, "SES")
 	_slider(box, "ses", "Genel ses", 0.0, 1.0, float(_settings.get_value("audio", "master", 0.8)), _set_master_volume)

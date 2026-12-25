@@ -403,6 +403,21 @@ func _validate_gamepad_play(failures: Array[String], player: Node3D, hud: Node, 
 		failures.append("İlk fişek yanlış yüklendi")
 
 	var ammo:= int(player.shotgun_ammo)
+	var rounds:= int(player.rifle_ammo)
+	player.equip_slot(0)
+	_pad_axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	for i in range(14):
+		await physics_frame
+	_pad_axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
+	await physics_frame
+	if int(player.rifle_ammo) > rounds - 2:
+		failures.append("Kol: RT basılı tutunca tüfek seri atmadı")
+	player.equip_slot(1)
+	for i in range(40):
+		await physics_frame
+	player.shotgun_ammo = ammo
+	player.shotgun_reserve = 3
+	player.reload_shotgun()
 	_pad_axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
 	await physics_frame
 	await physics_frame

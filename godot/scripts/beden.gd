@@ -126,7 +126,7 @@ func _left_hand(skeleton: Skeleton3D, amount: float) -> void:
 	var frame := gun.basis.orthonormalized()
 	var x := Vector3(-0.25, 0.97, 0.0)
 	x = (x - HAND_Y * x.dot(HAND_Y)).normalized()
-	var want := frame * Basis(x, HAND_Y, x.cross(HAND_Y))
+	var want := (frame * Basis(x, HAND_Y, x.cross(HAND_Y))).orthonormalized()
 	var shoulder := skeleton.get_bone_global_pose(_bones[6]).origin
 	var elbow := skeleton.get_bone_global_pose(_bones[7]).origin
 	var wrist := skeleton.get_bone_global_pose(_bones[8]).origin

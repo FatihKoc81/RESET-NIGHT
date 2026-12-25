@@ -81,6 +81,7 @@ jobs:
           echo "== $t cikis $code" > out/ozet-$t.txt
           grep -E "ERROR|PASS|OK|TIMEOUT|^YIL" -A2 out/denetim-$t.log | head -90 >> out/ozet-$t.txt || true
           cat out/ozet-$t.txt
+          test $code = 0
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: 'out-denetim-${{ matrix.t }}', path: out, retention-days: 1 }
@@ -113,7 +114,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        is: ${{ fromJSON(contains(github.event.head_commit.message, '[savas]') && contains(github.event.head_commit.message, '[ekran]') && '["savas 1", "savas 2", "ekran 0"]' || contains(github.event.head_commit.message, '[savas]') && '["savas 1", "savas 2"]' || contains(github.event.head_commit.message, '[ekran]') && '["ekran 0"]' || '["kart 1,2,3", "kart 4,5,6,7", "kart 8,9,10", "oyun 1", "oyun 3", "oyun 4,5", "oyun 6,7", "oyun 9,10", "ekran 0", "gez 1,3", "gez 2,4", "savas 1", "savas 2"]') }}
+        is: ${{ fromJSON(contains(github.event.head_commit.message, '[savas]') && contains(github.event.head_commit.message, '[ekran]') && '["savas 1", "savas 2", "ekran 1", "ekran 2", "ekran 3", "ekran 4"]' || contains(github.event.head_commit.message, '[savas]') && '["savas 1", "savas 2"]' || contains(github.event.head_commit.message, '[ekran]') && '["ekran 1", "ekran 2", "ekran 3", "ekran 4"]' || '["kart 1,2,3", "kart 4,5,6,7", "kart 8,9,10", "oyun 1", "oyun 3", "oyun 4,5", "oyun 6,7", "oyun 9,10", "ekran 1", "ekran 2", "ekran 3", "ekran 4", "gez 1,3", "gez 2,4", "savas 1", "savas 2"]') }}
     steps:
       - uses: actions/download-artifact@v4
         with: { name: proje }
@@ -238,6 +239,29 @@ jobs:
           ls -la out
       - uses: actions/upload-artifact@v4
         with: { name: out-sinema, path: out, retention-days: 1 }
+  film:
+    # Tanıtım çekimi: oyunun kendisi, kendi sesiyle (tools/film/film.gd). Çekim: bölüm dalga ısınma süre tohum.
+    needs: hazirla
+    if: contains(github.event.head_commit.message, '[film]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix: { p: ['1 2 9 8 11', '2 1 10 8 5', '4 2 10 8 3', '5 3 12 8 7', '9 2 11 8 2', '1 3 14 9 4'] }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: proje }
+      - run: |
+          set -- ${{ matrix.p }}; tar -xf proje.tar; mkdir -p kare prof out; cp tools/film/film.gd godot/_film.gd
+          sudo apt-get update -qq; sudo apt-get install -y -qq xvfb ffmpeg libgl1-mesa-dri libegl1 libxcursor1 libxinerama1 libxrandr2 libxi6 > /dev/null
+          XDG_DATA_HOME=$PWD/prof timeout 2300 xvfb-run -a -s "-screen 0 1700x900x24" gd/godot --path godot --audio-driver Dummy --rendering-driver opengl3 --resolution 1600x720 --windowed --write-movie $PWD/kare/f.png --fixed-fps 30 --script res://_film.gd -- $1 $2 $3 $4 $5 > film.log 2>&1 || true
+          grep -E "CEKIM|BITTI|SCRIPT ERROR" -A1 film.log | head; N=$(ls kare/*.png | wc -l); K=$(( $4 * 30 )); B=$(( N - K )); S=$(python3 -c "print($B/30)")
+          ad=$(ls kare/*.png | sort | sed -n $(( B + 1 ))p); ilk=$(basename $ad .png | grep -oE '[0-9]+$'); gen=${#ilk}
+          ffmpeg -v error -framerate 30 -start_number $((10#$ilk)) -i kare/f%0${gen}d.png -ss $S -i $(ls kare/*.wav | head -1) -map 0:v -map 1:a -t $4 -c:v libx264 -crf 19 -preset medium -pix_fmt yuv420p -c:a aac -b:a 160k out/film-$1-$2-$5.mp4
+          cp film.log out/film-$1-$2-$5.log; ls -la out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'out-film-${{ strategy.job-index }}', path: out, retention-days: 1 }
   tani:
     needs: hazirla
     if: contains(github.event.head_commit.message, '[tani]')
@@ -278,7 +302,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: 'out-onizle-${{ matrix.p }}', path: out, retention-days: 1 }
   topla:
-    needs: [onizle, tani, hazirla, denetim, sim, resim, apk, sinema2]
+    needs: [onizle, tani, hazirla, denetim, sim, resim, apk, sinema2, film]
     if: always() && contains(github.event.head_commit.message, '[') && !contains(github.event.head_commit.message, '[indir]')
     runs-on: ubuntu-24.04
     steps:

@@ -23,7 +23,11 @@ func frames(n: int) -> void:
 		await process_frame
 
 func scene_ready() -> void:
-	await frames(5)
+	for i in range(60):
+		await process_frame
+		if current_scene != null and current_scene.has_node("EnemySpawner") and get_first_node_in_group("director") != null:
+			break
+	await frames(4)
 	d = get_first_node_in_group("director")
 	p = get_first_node_in_group("player")
 	spawner = current_scene.get_node("EnemySpawner")

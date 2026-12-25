@@ -25,3 +25,14 @@ Oynanış, görevler, yıllar, çarpışma kutuları ve açılış anonsu 1.27.0
 `.github/workflows/gercekci.yml`, `claude/gercekci-gorunum` dalında commit etiketleriyle çalışır: `[denetim] [sim] [resim] [apk] [sinema] [hiz]`. Çıktı `claude/gercek-cikti` dalındadır. İmzasız APK orada 45 MB'lık parçalar hâlindedir; `cat imzasiz.parca-*` ile birleşir, depoda olmayan test anahtarıyla imzalanır. İmzalı test APK'sı 100 MB'tan büyük olduğu için `claude/gercek-indir` dalında Git LFS ile durur.
 
 `tools/apk_sikistir.py` dokuları APK içinde sıkıştırır (281 MB → 163 MB). Yeni bir doku eklerken kabartma ve orm haritalarında `process/size_limit` değerini gerektiği kadar tut.
+
+## 1.29.0: rakiplere yaklaşma turu
+
+- **Silahlar ve ateş** (`scripts/arsenal.gd`, `gun_3d.gd`, `namlu.gd`, `iz_katmani.gd`): basılı tutunca atan üç ana silah, ikinci silah, sopa. Mermi izi, kovan, kurşun deliği, yerde kan, toz ve duman hazır havuzdan çizilir; oyun ortasında düğüm açılmaz. Parçacık (CPUParticles3D) kullanılmaz: rengi bazı sürücülerde siyah çıkıyordu.
+- **Gövde** (`beden.gd`): bacaklar yürürken üst gövde nişan alır, şarjör değiştirir, tepki verir; sol el silahı tutar.
+- **Düşman** (`enemy.gd`): siper alır, siperden bakıp ateş eder, yandan dolaşır.
+- **Ekran** (`hud.gd`, `hud_overlay.gd`, `mini_harita.gd`, `silah_karti.gd`, `savas_hud.gd`): küçük harita, pusula, silah kartları, iki ateş tuşu, eğilme, yuvarlanma.
+- **Menüler** (`arayuz.gd`, `menu_parca.gd`, `main_menu_3d.gd`, `vitrin.gd`, `sonuc_ekrani.gd`, `canta_penceresi.gd`, `field_store.gd`): bütün düğme ve pencereler aynı plakalardan. `arayuz.gd` varsayılan temayı da değiştirir; elle biçim verilmemiş düğme bile düz görünmez.
+- **Gecenin havası** (`parilti.gd`): lamba parıltısı, ışık hüzmesi, ampul dizileri, yerdeki pus.
+- **Kendi çizimlerimiz** (`assets/arayuz`): plakalar `tools/harita/plaka.py`, simgeler `ikon.py` ve `menu_ikon.py`, küçük haritalar `mini.py`, oyun içi düğmeler `dugme_yap.py`. Dışarıdan görsel yoktur.
+- **Çekim** (`tools/film/film.gd`): tanıtım filmini oyunun kendisi, deneme botu oynarken çeker.

@@ -30,8 +30,8 @@ func _init() -> void:
 	e.background_mode = Environment.BG_CLEAR_COLOR
 	var sky := Sky.new()
 	var dome := ProceduralSkyMaterial.new()
-	dome.sky_top_color = Color(0.62, 0.66, 0.74)
-	dome.sky_horizon_color = Color(0.32, 0.31, 0.34)
+	dome.sky_top_color = Color(0.40, 0.43, 0.50)
+	dome.sky_horizon_color = Color(0.15, 0.15, 0.17)
 	dome.ground_bottom_color = Color(0.05, 0.04, 0.04)
 	dome.ground_horizon_color = Color(0.2, 0.15, 0.14)
 	dome.sun_angle_max = 0.0
@@ -39,13 +39,13 @@ func _init() -> void:
 	sky.radiance_size = Sky.RADIANCE_SIZE_64
 	e.sky = sky
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	e.ambient_light_energy = 0.55
+	e.ambient_light_energy = 0.5
 	e.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	e.tonemap_exposure = 1.15
 	env.environment = e
 	_view.add_child(env)
-	_sun(Vector3(-34, 38, 0), Color(1.0, 0.9, 0.78), 1.7)
+	_sun(Vector3(-34, 38, 0), Color(1.0, 0.9, 0.78), 1.35)
 	_sun(Vector3(-8, 214, 0), Color(1.0, 0.26, 0.16), 1.5)
 	_sun(Vector3(-14, 138, 0), Color(0.45, 0.62, 1.0), 1.2)
 	_pivot = Node3D.new()
@@ -81,7 +81,7 @@ func person(model: String, weapon: String, outfit := "plain", start := -0.45) ->
 	_turn = start
 	_spin = 0.0
 	_reach = 0.0
-	_camera.position = Vector3(0, 1.06, 4.75)
+	_camera.position = Vector3(0, 1.03, 4.4)
 	_camera.rotation_degrees = Vector3(-2.2, 0, 0)
 	_podium(0.62, 0.0)
 
@@ -132,7 +132,7 @@ func _fit() -> void:
 	if _reach <= 0.0:
 		return
 	var aspect := size.x / size.y if size.x > 1.0 and size.y > 1.0 else 1.4
-	var away := _reach * 0.5 / (tan(deg_to_rad(_camera.fov * 0.5)) * _fill * minf(aspect, 2.2)) + _reach * 0.3
+	var away := _reach * 0.5 / (tan(deg_to_rad(_camera.fov * 0.5)) * _fill * minf(aspect, 1.6)) + _reach * 0.3
 	_camera.position = Vector3(0, away * _lift, away)
 	_camera.look_at(Vector3(0, _low * 0.25 * signf(_lift), 0), Vector3.UP)
 

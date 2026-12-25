@@ -6,6 +6,8 @@ extends Node3D
 const DIR := "res://assets/gercek/harita/"
 const LAYER := 2
 const RANGE := 6.0
+## Pişmiş lambaların gücü (harita ile canlı karşılıkları birlikte): sokak daha okunur, daha sıcak.
+const LAMBA := 1.5
 ## Zeminler: yansıma panosu ve su birikintisi.
 const GROUND := {"avlu": "avlu", "parke": "cadde", "asfalt": "cadde", "toprak": "avlu", "beton_zemin": "avlu"}
 
@@ -23,7 +25,7 @@ uniform sampler2D lm_b : filter_linear, repeat_disable;
 uniform sampler2D yon : filter_linear, repeat_disable;
 uniform sampler2D pano : filter_linear_mipmap, repeat_enable;
 uniform sampler2D gurultu : filter_linear_mipmap, repeat_enable;
-uniform float guc = 1.0;
+uniform float guc = 1.5;
 uniform float islak = 0.35;
 uniform float yagmur = 0.0;
 uniform vec3 ek_isik = vec3(0.0);
@@ -140,7 +142,7 @@ void fragment() {
 	isik *= 1.0 - cam * 0.9;
 #endif
 #ifdef YAZI
-	parla = renk * m.b * 2.3 * mix(1.0, guc, step(0.5, m.r));
+	parla = renk * m.b * 2.3 * mix(1.0, min(guc, 1.0), step(0.5, m.r));
 #endif
 	float fr0 = 0.04 + 0.96 * pow(1.0 - max(dot(nw, v), 0.0), 5.0);
 #ifdef ZEMIN
@@ -319,7 +321,7 @@ func lamps(parent: Node3D, limit := 26) -> Array[Light3D]:
 			omni.omni_attenuation = 2.0
 			light = omni
 		light.light_color = Color(r.c[0], r.c[1], r.c[2])
-		light.light_energy = float(r.e)
+		light.light_energy = float(r.e) * LAMBA
 		light.position = Vector3(r.p[0], r.p[1], r.p[2])
 		light.set_meta("pismis", true)
 		light.light_cull_mask = 0xFFFFF & ~(1 << (LAYER - 1))
