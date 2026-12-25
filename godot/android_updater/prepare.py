@@ -16,7 +16,7 @@ if not build.exists():
 (build / ".gdignore").touch()
 src = build / "src/fk/update"
 src.mkdir(parents=True, exist_ok=True)
-for name in ("ResetUpdater.java", "OneTapUpdater.java"):
+for name in ("ResetUpdater.java", "OneTapUpdater.java", "UpdaterFileProvider.java"):
     shutil.copy2(root / name, src / name)
 res = build / "res/xml"
 res.mkdir(parents=True, exist_ok=True)
@@ -27,7 +27,7 @@ if 'org.godotengine.plugin.v2.ResetUpdater' not in data:
     assert data.count("</application>") == 1
     data = data.replace("</application>", """
         <meta-data android:name="org.godotengine.plugin.v2.ResetUpdater" android:value="fk.update.ResetUpdater" />
-        <provider android:name="androidx.core.content.FileProvider"
+        <provider android:name="fk.update.UpdaterFileProvider"
             android:authorities="${applicationId}.fkupdater" android:exported="false" android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/fk_update_paths" />
         </provider>
