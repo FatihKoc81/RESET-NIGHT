@@ -21,6 +21,7 @@ var harbor := false
 ## Karakol'da dalga öncesi görevler: hangi dalgadan önce bitirildiyse o bit açılır.
 var task_mask := 0
 var _mask_seen := 0
+var _fed := 0
 var rushes := 0
 var _warned := {}
 var _next_button: Button
@@ -661,6 +662,11 @@ func _outpost_tick(delta: float) -> void:
 					_send_wave(wave - 1, last)
 					boss_spawned = boss_spawned or last
 
+func _focus_end() -> void:
+	var button := _next_button if _next_button.visible else _restart_button
+	if button.is_inside_tree():
+		button.grab_focus()
+
 func _team_inside(point: Vector3, radius: float) -> bool:
 	var players := get_tree().get_nodes_in_group("player")
 	if NetworkManager.in_match:
@@ -769,6 +775,13 @@ func _task_tick(delta: float) -> void:
 
 ## Biten görevin etkisi. Ekip oyununda konuk telefonlarda da bu çalışır (task_mask ağdan gelir).
 func _sync_tasks() -> void:
+	# Temizlenen her dalganın fişeği; ekipte herkes kendi telefonunda alır.
+	var cleared := wave - int(wave_active)
+	if cleared > _fed:
+		var player := get_tree().get_first_node_in_group("player")
+		if player != null and int(plan.resupply) > 0:
+			player.add_ammo(int(plan.resupply) * (cleared - _fed))
+		_fed = cleared
 	if task_mask == _mask_seen:
 		return
 	var map := get_tree().get_first_node_in_group("karakol_map")
@@ -1050,7 +1063,7 @@ func _end(victory: bool) -> void:
 		_next_button.text = "SIRADAKİ YIL   •   %s" % Years.date_of(int(plan.chapter) + 1)
 		if NetworkManager.in_match:
 			_restart_button.text = "EKİP LOBİSİNE DÖN"
-		(_next_button if _next_button.visible else _restart_button).call_deferred("grab_focus")
+		call_deferred("_focus_end")
 	var saver:= get_node_or_null("/root/SaveManager")
 	if is_instance_valid(saver):
 		saver.set("_busy", true)
@@ -1526,6 +1539,7 @@ func restore_checkpoint(data: Dictionary) -> void:
 	stage = clampi(int(data.get("stage",0)),0,2) as Stage
 	wave = clampi(int(data.get("wave",0)),0,plan.waves.size())
 	wave_active = bool(data.get("active",false))
+	_fed = wave - int(wave_active)
 	wave_break = maxf(0.0,float(data.get("break",0)))
 	elapsed = maxf(0.0,float(data.get("elapsed",0)))
 	score = maxi(0,int(data.get("score",0)))

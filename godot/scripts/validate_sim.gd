@@ -21,6 +21,9 @@ var kits := 0
 var immortal := false
 var built := 0
 var shots := 0
+var far_best := INF
+var far_time := 0.0
+var quiet := 0.0
 
 func _initialize() -> void:
 	call_deferred("_run")
@@ -119,7 +122,14 @@ func _pick() -> Node3D:
 func _goal() -> Vector3:
 	var at: Vector3 = d.get_objective_position()
 	if d.stage == 1 and d.wave_active:
-		# Dalga sürerken açıkta değil, haritanın ortasına yakın dur.
+		# Uzun süre kimse görünmezse kalanları ara; yoksa haritanın ortasına yakın dur.
+		if quiet > 6.0:
+			var near: Node3D = null
+			for e in get_nodes_in_group("enemies"):
+				if e.hunting and not e.dead and (near == null or p.global_position.distance_to(e.global_position) < p.global_position.distance_to(near.global_position)):
+					near = e
+			if near != null:
+				return near.global_position
 		return Vector3(0, 0, 0) if not d.harbor else Vector3(1, 0, -3)
 	return at if at != Vector3.INF else Vector3(0, 0, 1)
 
@@ -148,6 +158,7 @@ func _think(delta: float) -> void:
 			builder.build("turret" if builder.points >= 3 else "sandbag")
 			if builder.points < had:
 				built += 1
+	quiet = 0.0 if focus != null and p.global_position.distance_to(focus.global_position) < 15.0 else quiet + delta
 	var goal := _goal()
 	var to := goal - p.global_position
 	to.y = 0.0
@@ -161,6 +172,18 @@ func _think(delta: float) -> void:
 		hold_radius = 1.5
 	if to.length() > hold_radius:
 		walk = to.normalized()
+	# Bot yol bulamıyor: 14 sn hedefe yaklaşamazsa hedefin yanına konur (insan oyuncu dolaşırdı).
+	var left := p.global_position.distance_to(goal)
+	if left < far_best - 0.7 or left < hold_radius + 0.5 or absf(left - far_best) > 9.0:
+		far_best = left
+		far_time = 0.0
+	elif quiet > 1.0 or not d.wave_active:
+		far_time += delta
+	if far_time > 14.0:
+		far_time = 0.0
+		far_best = INF
+		warps += 1
+		p.global_position = Vector3(goal.x, 0.3, goal.z)
 	if focus != null:
 		var off := focus.global_position - p.global_position
 		off.y = 0.0
@@ -170,7 +193,10 @@ func _think(delta: float) -> void:
 		var want := atan2(-dir.x, -dir.z)
 		yaw = rotate_toward(yaw, want + randfn(0.0, 0.03), 5.5 * delta)
 		p.get_node("CameraPivot").rotation.x = lerp_angle(p.get_node("CameraPivot").rotation.x, 0.0, 0.2)
-		if far < 5.0:
+		if p.shotgun_reserve + p.shotgun_ammo == 0:
+			# Fişek bitti: sopayla üstüne git.
+			walk = dir if far > 2.2 else side * 0.6
+		elif far < 5.0:
 			walk = (walk * 0.3 - dir * 0.9 + side * 0.5)
 		elif walk == Vector3.ZERO or d.wave_active:
 			walk = walk * 0.6 + side * 0.7

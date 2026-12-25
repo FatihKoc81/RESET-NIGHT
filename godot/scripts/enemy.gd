@@ -11,7 +11,7 @@ const KIND_STATS:= {
 	"gunner": {"health": 55.0, "speed": 2.6, "damage": 7.0, "points": 200, "scale": 1.0, "weapon": "pistol"},
 	"shield": {"health": 80.0, "speed": 2.0, "damage": 10.0, "points": 260, "scale": 1.03, "weapon": "bat"},
 	"thrower": {"health": 50.0, "speed": 2.5, "damage": 6.0, "points": 240, "scale": 0.98, "weapon": "bottle"},
-	"sniper": {"health": 45.0, "speed": 2.3, "damage": 20.0, "points": 320, "scale": 1.0, "weapon": "shotgun"},
+	"sniper": {"health": 45.0, "speed": 2.3, "damage": 17.0, "points": 320, "scale": 1.0, "weapon": "shotgun"},
 	"boss": {"health": 650.0, "speed": 2.4, "damage": 22.0, "points": 1500, "scale": 1.2, "weapon": "bat"}
 }
 const GUNNER_MIN:= 6.5
@@ -365,7 +365,8 @@ func _check_stuck(delta: float, distance: float, player_dead: bool) -> void:
 		reach = GUNNER_MAX + 1.5
 	elif kind == "sniper":
 		reach = SNIPER_RANGE
-	var should_close:= distance > reach
+	# Görüşü yoksa da yaklaşmak zorundadır: duvar arkasında takılan son düşman geceyi kilitlemesin.
+	var should_close:= distance > reach or (reach > 2.2 and _throw_left <= 0.0 and _reload_left <= 0.0 and not _has_line_of_sight())
 	if not hunting or player_dead or stun_time > 0.0 or not should_close:
 		_stuck_check = 0.0
 		_stuck_from = global_position
@@ -680,7 +681,8 @@ func _sniper_behaviour(delta: float, offset: Vector3, distance: float) -> bool:
 	var direction:= offset / distance
 	_face(direction)
 	var sees:= _has_line_of_sight()
-	if not sees or distance > SNIPER_RANGE:
+	# Dalganın son kişileri uzakta beklemez, oyuncunun menziline girer.
+	if not sees or distance > (GUNNER_MAX if _hunters_left() <= 2 else SNIPER_RANGE):
 		if _aim_left > 0.0:
 			_aim_left = 0.0
 			shot_cooldown = maxf(shot_cooldown, 0.9)

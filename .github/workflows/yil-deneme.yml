@@ -90,7 +90,7 @@ jobs:
       fail-fast: false
       max-parallel: 20
       matrix:
-        ch: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 15, 20]
+        ch: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 16, 18, 20]
     steps:
       - uses: actions/download-artifact@v4
         with: { name: proje }
@@ -124,8 +124,76 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: 'out-resim-${{ strategy.job-index }}', path: out, retention-days: 1 }
+  apk:
+    needs: hazirla
+    if: contains(github.event.head_commit.message, '[apk]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: proje }
+      - uses: actions/cache@v4
+        id: kalip
+        with: { path: kalip, key: godot-463-android-kalip }
+      - if: steps.kalip.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p kalip
+          curl -fsSL --retry 3 https://github.com/godotengine/godot-builds/releases/download/4.6.3-stable/Godot_v4.6.3-stable_export_templates.tpz -o t.tpz
+          echo '3fbe2c0e2dec9d537ab9ec97bcf8da91dcf23357fc51f67092dd068d839290a8  t.tpz' | sha256sum -c -
+          unzip -oqj t.tpz 'templates/android_release.apk' 'templates/android_debug.apk' 'templates/version.txt' -d kalip
+      - name: İmzasız APK (telefon ve öykünücü)
+        run: |
+          set -euo pipefail
+          tar -xf proje.tar; mkdir -p out apk
+          T=$HOME/.local/share/godot/export_templates/4.6.3.stable; mkdir -p $T; cp kalip/* $T/
+          C=$HOME/.config/godot; mkdir -p $C
+          J=$(dirname $(dirname $(readlink -f $(command -v java))))
+          printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\n' "$ANDROID_HOME" "$J" > $C/editor_settings-4.6.tres
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          # Ayrı test uygulaması: elimizde 1.26.x anahtarı yok, onun üstüne kurulamaz.
+          sed -i 's/godot3d.merge.test/godot3d.yillar.test/; s/package\/name="RESET NIGHT"/package\/name="RESET NIGHT Test"/; s/package\/signed=true/package\/signed=false/' godot/export_presets.cfg
+          sed -i 's/architectures\/x86_64=true/architectures\/x86_64=false/' godot/export_presets.cfg
+          gd/godot --headless --path godot --export-release Android $PWD/apk/telefon-ham.apk > out/apk.log 2>&1 || { tail -60 out/apk.log; exit 1; }
+          sed -i 's/architectures\/x86_64=false/architectures\/x86_64=true/; s/architectures\/arm64-v8a=true/architectures\/arm64-v8a=false/' godot/export_presets.cfg
+          gd/godot --headless --path godot --export-release Android $PWD/apk/pc-ham.apk > out/apk-pc.log 2>&1 || { tail -60 out/apk-pc.log; exit 1; }
+          $BT/zipalign -f -P 16 4 apk/telefon-ham.apk out/RESET-NIGHT-imzasiz.apk
+          $BT/zipalign -f -P 16 4 apk/pc-ham.apk apk/pc.apk
+          keytool -genkeypair -keystore k.p12 -storetype PKCS12 -storepass gecici1 -alias a -dname CN=gecici -keyalg RSA -keysize 2048 -validity 30 2>/dev/null
+          $BT/apksigner sign --ks k.p12 --ks-pass pass:gecici1 apk/pc.apk
+          $BT/aapt2 dump badging out/RESET-NIGHT-imzasiz.apk | grep -E "^package|native-code|application-label:|sdkVersion|targetSdk" | tee out/apk-kimlik.txt
+          ls -la out apk | tee -a out/apk-kimlik.txt
+      - name: Sanal telefonda aç
+        continue-on-error: true
+        timeout-minutes: 14
+        run: |
+          set -uo pipefail
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH" ANDROID_AVD_HOME=$RUNNER_TEMP/avd
+          mkdir -p $ANDROID_AVD_HOME; img='system-images;android-33;google_apis;x86_64'; tools=$ANDROID_HOME/cmdline-tools/latest/bin
+          yes | $tools/sdkmanager --install platform-tools emulator "$img" > sdk.log 2>&1
+          echo no | $tools/avdmanager create avd --force -n R -k "$img" --device pixel_4 --path $ANDROID_AVD_HOME/R.avd
+          [ -f $ANDROID_AVD_HOME/R.ini ] || printf 'avd.ini.encoding=UTF-8\npath=%s/R.avd\ntarget=android-33\n' "$ANDROID_AVD_HOME" > $ANDROID_AVD_HOME/R.ini
+          sudo chmod 666 /dev/kvm
+          emulator -avd R -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back none -camera-front none -memory 3072 -cores 3 > emu.log 2>&1 &
+          for n in {1..100}; do [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 3; done
+          adb shell wm size 720x1600; adb shell wm density 300
+          id=com.fatihkoc.resetnight.godot3d.yillar.test
+          adb install --no-streaming apk/pc.apk; adb logcat -c
+          adb shell am start -W -n "$(adb shell cmd package resolve-activity --brief $id | tr -d '\r' | tail -1)"
+          sleep 25; adb exec-out screencap -p > out/tel-1.png
+          for i in 1 2 3; do adb shell input tap 1500 60; sleep 3; done; sleep 12; adb exec-out screencap -p > out/tel-2.png
+          adb shell input tap 1320 150; sleep 6; adb exec-out screencap -p > out/tel-3-yillar.png
+          adb shell input tap 190 330; sleep 5; adb exec-out screencap -p > out/tel-4-brifing.png
+          adb shell input tap 800 485; sleep 25; adb exec-out screencap -p > out/tel-5.png
+          adb shell input tap 800 200; sleep 12; adb exec-out screencap -p > out/tel-6-oyun.png
+          adb logcat -d -s godot Godot AndroidRuntime libc DEBUG > out/tel-gunluk.txt
+          adb shell pidof $id && echo ACIK | tee out/tel-durum.txt
+          grep -E "SCRIPT ERROR|FATAL|Fatal|ERROR" out/tel-gunluk.txt | head -20 | tee -a out/tel-durum.txt
+          adb emu kill || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: out-apk, path: out, retention-days: 1 }
   topla:
-    needs: [hazirla, denetim, sim, resim]
+    needs: [hazirla, denetim, sim, resim, apk]
     if: always()
     runs-on: ubuntu-24.04
     steps:
