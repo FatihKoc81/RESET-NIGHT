@@ -1,4 +1,4 @@
-name: Build permanent RESET NIGHT 1.29 Internet APK
+name: Build RESET NIGHT 1.29.0 Test APK
 on:
   push:
     branches: [ candidate/permanent-internet-129 ]
@@ -61,20 +61,20 @@ jobs:
           chmod +x godot/build_android.sh
           GODOT_BIN=godot ANDROID_HOME="$ANDROID_HOME" RUNNER_TEMP="$RUNNER_TEMP" godot/build_android.sh > "$RUNNER_TEMP/build.log" 2>&1 || { tail -180 "$RUNNER_TEMP/build.log"; exit 1; }
           mkdir -p output
-          cp RESET-NIGHT-GODOT.apk output/RESET-NIGHT-GODOT-Android.apk
+          cp RESET-NIGHT-GODOT.apk output/RESET-NIGHT-Test.apk
           SDK="$ANDROID_HOME/build-tools/36.1.0"
-          "$SDK/apksigner" verify --print-certs output/RESET-NIGHT-GODOT-Android.apk | grep -Fi 'ed07f2a4d97f5479b03bf59721273798a79b8c51e17ac3db9063a9f5834d4051'
-          python3 tools/make_update_metadata.py output/RESET-NIGHT-GODOT-Android.apk "$SDK/aapt" com.fatihkoc.resetnight.godot3d.internet
+          "$SDK/apksigner" verify --print-certs output/RESET-NIGHT-Test.apk | grep -Fi 'ed07f2a4d97f5479b03bf59721273798a79b8c51e17ac3db9063a9f5834d4051'
+          python3 tools/make_update_metadata.py output/RESET-NIGHT-Test.apk "$SDK/aapt" com.fatihkoc.resetnight.godot3d.internet
           jq -e '.versionCode==57 and .versionName=="1.29.0-test"' output/update.json
-          "$SDK/aapt" dump badging output/RESET-NIGHT-GODOT-Android.apk | grep -E '^package:|^sdkVersion:|^targetSdkVersion:|^native-code:'
-          "$SDK/aapt" dump permissions output/RESET-NIGHT-GODOT-Android.apk | grep 'android.permission.REQUEST_INSTALL_PACKAGES'
+          "$SDK/aapt" dump badging output/RESET-NIGHT-Test.apk | grep -E '^package:|^sdkVersion:|^targetSdkVersion:|^native-code:'
+          "$SDK/aapt" dump permissions output/RESET-NIGHT-Test.apk | grep 'android.permission.REQUEST_INSTALL_PACKAGES'
           python3 - <<'PY'
           import zipfile
-          with zipfile.ZipFile('output/RESET-NIGHT-GODOT-Android.apk') as z:
+          with zipfile.ZipFile('output/RESET-NIGHT-Test.apk') as z:
               assert any(b'ResetUpdater' in z.read(n) for n in z.namelist() if n.startswith('classes') and n.endswith('.dex'))
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: RESET-NIGHT-1.29-Permanent-Internet-APK
+          name: RESET-NIGHT-1.29.0-Test-APK
           path: output/*
           if-no-files-found: error
