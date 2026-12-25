@@ -26,6 +26,7 @@ var _fed := 0
 var rushes := 0
 var _warned := {}
 var _next_button: Button
+const KIND_NAMES := {"runner": "Koşucu", "brute": "İri kıyım", "gunner": "Silahlı", "shield": "Kalkanlı", "thrower": "Molotofçu", "sniper": "Keskin nişancı"}
 const TASKS := {
 	"generator": {"pos": Vector3(0, 0, -15.6), "seconds": 7.0, "text": "Jeneratörü çalıştır", "phase": "JENERATÖRÜ ÇALIŞTIR"},
 	"wounded": {"pos": Vector3(14, 0, 5.8), "seconds": 6.0, "text": "Yaralı nöbetçiye yardım et", "phase": "YARALI NÖBETÇİYE ULAŞ"},
@@ -87,9 +88,6 @@ var _extract_beacon: Node3D
 var _subtitle: Label
 var _subtitle_timer:= 0.0
 var _lines: Array = []
-var _crosshair: Array[ColorRect] = []
-var _marker_timer:= 0.0
-var _marker_kill:= false
 var _boss_root: Control
 var _boss_bar: ColorRect
 var _boss_label: Label
@@ -108,6 +106,9 @@ var _broadcast_body: Label
 var _broadcast_count: Label
 var _broadcast_live: Label
 var _anons: AudioStreamPlayer
+var _music: Node
+## Hedef işareti, isabet işareti, imha satırları (savas_hud.gd)
+var _battle: Control
 var _caches_announced:= 0
 var boss_spawned:= false
 var boss_down:= false
@@ -132,6 +133,8 @@ func _ready() -> void:
 	if harbor:
 		extract_pos = Harbor.BERTH
 	_build_ui()
+	_music = preload("res://scripts/muzik.gd").new()
+	add_child(_music)
 	if _defense() and not NetworkManager.in_match:
 		var builder:= Node.new()
 		builder.name = "BuildSystem"
@@ -203,7 +206,7 @@ func _warm_up_shaders() -> void:
 	var variants:= [
 		["raider_punk", 0, "bat"], ["raider_casual", 1, "pistol"], ["swat", -2, "pistol"],
 		["raider_worker", 2, "bat"], ["boss_suit", 4, "bat"], ["defender_f", -2, "bat"],
-		["raider_punk_f", 5, "pistol"], ["survivor", -2, "shotgun"], ["raider_casual", 6, "none"]
+		["raider_punk_f", 5, "makineli"], ["survivor", -2, "shotgun"], ["swat", -2, "tufek"], ["defender_f", -2, "kalas"], ["raider_denim", 3, "durbunlu"], ["raider_casual", 6, "none"]
 	]
 	for i in range(variants.size()):
 		var v: Array = variants[i]
@@ -224,11 +227,18 @@ func _warm_up_shaders() -> void:
 	holder.add_child(spot)
 	spot.position = Vector3(0.0, 1.4, 1.5)
 
-	ENEMY_SCRIPT._ensure_fx()
-	var tracer:= MeshInstance3D.new()
-	tracer.mesh = ENEMY_SCRIPT._tracer_mesh
-	holder.add_child(tracer)
-	tracer.position = Vector3(0.0, 1.0, 0.5)
+	# İz, delik, kan, kovan ve namlu alevi de ilk atıştan önce bir kez çizilir.
+	var layer: Node = preload("res://scripts/iz_katmani.gd").of(get_tree().current_scene)
+	if layer != null:
+		var front:= holder.global_position + Vector3(0, 1.2, 0)
+		layer.streak(front, front + holder.global_basis.x * 4.0, Color(1.0, 0.72, 0.34))
+		layer.shell(front, Vector3.RIGHT, Vector3.ZERO)
+		layer.hole(front, Vector3.UP, 0.05)
+		layer.pool(front, 0.05)
+	var flash:= preload("res://scripts/namlu.gd").new()
+	holder.add_child(flash)
+	flash.position = Vector3(0.4, 1.1, 0.2)
+	flash.flash(0.4, true)
 	# Efekt gölgelendiricileri ilk atışta takılmasın diye ilk karelerde bir kez çizilir.
 	EFEKT.muzzle(holder, holder.global_position + Vector3(0, 1, 0), Vector3.UP, 0.4, false)
 	EFEKT.blood(holder, holder.global_position + Vector3(0.3, 1, 0))
@@ -409,9 +419,24 @@ func _next_line() -> void:
 	if sfx != null:
 		sfx.play("radio", -10.0)
 
-func hit_marker(kill: bool) -> void:
-	_marker_timer = 0.18 if not kill else 0.35
-	_marker_kill = kill
+func hit_marker(kill: bool, head:= false) -> void:
+	if is_instance_valid(_battle):
+		_battle.hit(kill, head)
+	_sfx("hit_tick" if not kill else "kill_tick", -13.0 if not kill else -8.0)
+
+## Gecenin müziği: lider ayaktaysa lider parçası, dalgada hareketli, arada sakin.
+func _update_music() -> void:
+	if not is_instance_valid(_music):
+		return
+	var next:= "calm"
+	if finished or intro_active or _anons_playing() or broadcast_active:
+		next = ""
+	elif is_instance_valid(_boss_root) and _boss_root.visible:
+		next = "boss"
+	elif (stage == Stage.WAVES and wave_active) or (stage == Stage.EXTRACT and rush_sent):
+		next = "wave"
+	if _music.state != next:
+		_music.play(next)
 
 func _count_word(n: int) -> String:
 	return ["", "bir", "iki", "üç", "dört", "beş"][clampi(n, 0, 5)]
@@ -448,14 +473,7 @@ func _story_process(delta: float) -> void:
 		if _siren_time <= 0.0:
 			_siren.stop()
 
-	_marker_timer = maxf(0.0, _marker_timer - delta)
-	for bar in _crosshair:
-		if _marker_timer > 0.0:
-			bar.color = Color(1.0, 0.15, 0.1, 1.0) if _marker_kill else Color(1.0, 1.0, 1.0, 1.0)
-			bar.scale = Vector2.ONE * 1.6
-		else:
-			bar.color = Color(1.0, 1.0, 1.0, 0.8)
-			bar.scale = Vector2.ONE
+	_update_music()
 
 	var player:= get_tree().get_first_node_in_group("player")
 	if is_instance_valid(player) and is_instance_valid(_vignette):
@@ -544,10 +562,14 @@ func get_objective_position() -> Vector3:
 		return extract_pos
 	return Vector3.INF
 
-func register_kill(points: int) -> void:
+func register_kill(points: int, head:= false, kind:= "", title:= "") -> void:
 	if finished:
 		return
 	var reward:= PlayerProfile.reward_kill(points)
+	if head:
+		reward.x += 50
+	if is_instance_valid(_battle):
+		_battle.kill(title if title != "" else str(KIND_NAMES.get(kind, "Saldırgan" if _defense() else "Nöbetçi")), head, reward.x)
 	kills += 1
 	score += reward.x
 	kill_credits += reward.y
@@ -1017,6 +1039,9 @@ func _end(victory: bool) -> void:
 	if NetworkManager.live and NetworkManager.is_host:
 		NetworkManager.round_over.rpc(victory,NetworkManager.team._stats())
 	won = victory
+	if is_instance_valid(_music):
+		_music.play("")
+		_music.sting("vurgu_safak.ogg" if victory else "vurgu_kayip.ogg")
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	skip_intro()
 	if victory:
@@ -1308,23 +1333,8 @@ func _add_crosshair(root: Control) -> void:
 	_threat.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	_threat.hide()
 	_threat.set_process(false)
-	var parts:= [Rect2(-12, -1, 7, 2), Rect2(5, -1, 7, 2), Rect2(-1, -12, 2, 7), Rect2(-1, 5, 2, 7)]
-	for item in parts:
-		var rect: Rect2 = item
-		var bar:= ColorRect.new()
-		bar.color = Color(1.0, 1.0, 1.0, 0.8)
-		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		bar.anchor_left = 0.5
-		bar.anchor_right = 0.5
-		bar.anchor_top = 0.5
-		bar.anchor_bottom = 0.5
-		bar.offset_left = rect.position.x
-		bar.offset_top = rect.position.y
-		bar.offset_right = rect.end.x
-		bar.offset_bottom = rect.end.y
-		bar.pivot_offset = - rect.position
-		root.add_child(bar)
-		_crosshair.append(bar)
+	_battle = preload("res://scripts/savas_hud.gd").new()
+	root.add_child(_battle)
 
 func _build_broadcast(root: Control) -> void:
 	_broadcast_root = Control.new()

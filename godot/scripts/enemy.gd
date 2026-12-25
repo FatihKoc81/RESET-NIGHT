@@ -1,6 +1,10 @@
 extends CharacterBody3D
 
 const EFEKT := preload("res://scripts/efekt.gd")
+const LAYER := preload("res://scripts/iz_katmani.gd")
+## Silahın sesi ve seri uzunluğu.
+const VOICE := {"kalas": ["kalas", 3], "makineli": ["makineli", 4], "pistol": ["pistol", 1], "shotgun": ["shotgun", 1], "durbunlu": ["sniper", 1]}
+const MAX_BODIES := 9
 const PerformanceTuning:= preload("res://scripts/performance_tuning.gd")
 const BOTTLE:= preload("res://scenes/weapons/Molotov.tscn")
 
@@ -9,10 +13,10 @@ const KIND_STATS:= {
 	"walker": {"health": 60.0, "speed": 2.3, "damage": 8.0, "points": 100, "scale": 1.0, "weapon": "bat"},
 	"runner": {"health": 40.0, "speed": 3.9, "damage": 6.0, "points": 150, "scale": 0.97, "weapon": "none"},
 	"brute": {"health": 190.0, "speed": 1.9, "damage": 18.0, "points": 300, "scale": 1.16, "weapon": "bat"},
-	"gunner": {"health": 55.0, "speed": 2.6, "damage": 7.0, "points": 200, "scale": 1.0, "weapon": "pistol"},
+	"gunner": {"health": 55.0, "speed": 2.6, "damage": 7.0, "points": 200, "scale": 1.0, "weapon": "kalas"},
 	"shield": {"health": 80.0, "speed": 2.0, "damage": 10.0, "points": 260, "scale": 1.03, "weapon": "bat"},
 	"thrower": {"health": 50.0, "speed": 2.5, "damage": 6.0, "points": 240, "scale": 0.98, "weapon": "bottle"},
-	"sniper": {"health": 45.0, "speed": 2.3, "damage": 17.0, "points": 320, "scale": 1.0, "weapon": "shotgun"},
+	"sniper": {"health": 45.0, "speed": 2.3, "damage": 17.0, "points": 320, "scale": 1.0, "weapon": "durbunlu"},
 	"boss": {"health": 650.0, "speed": 2.4, "damage": 22.0, "points": 1500, "scale": 1.2, "weapon": "bat"}
 }
 const GUNNER_MIN:= 6.5
@@ -100,7 +104,9 @@ func _enter_tree() -> void:
 		boss_index = get_tree().get_nodes_in_group("bosses").size()
 		if bool(rules.get("boss_gun", false)) and boss_index == 0:
 			_shoots = true
-			visual.weapon = "shotgun"
+			visual.weapon = "kalas"
+	if kind == "gunner":
+		visual.weapon = ["makineli", "makineli", "kalas", "kalas", "pistol"][randi() % 5]
 	if faction == "defense":
 		visual.model = "random_defender"
 		visual.mask_style = -2
@@ -177,6 +183,9 @@ func _ready() -> void:
 		collision.shape = capsule
 		collision.position.y = 0.9 * body_scale
 	strafe_sign = 1.0 if randf() < 0.5 else -1.0
+	_flank = randf_range(0.25, 0.95) * strafe_sign
+	_cover_wait = randf_range(0.6, 2.5)
+	_body_height = 1.8 * body_scale
 	if kind != "thrower":
 		shot_cooldown = randf_range(0.8, 2.0)
 	_target_yaw = rotation.y
@@ -201,6 +210,8 @@ func _choose_target() -> void:
 	_los_timer = 0
 
 func _physics_process(delta: float) -> void:
+	if _burst_left > 0 and not dead:
+		_burst_tick(delta)
 	if NetworkManager.in_match and NetworkManager.is_host and not dead:
 		_retarget -= delta
 		if _retarget<=0 and pending_hit<=0:
@@ -239,6 +250,7 @@ func _physics_process(delta: float) -> void:
 			if kind != "boss" and kind != "gunner" and _has_waiting_melee():
 				_release_melee_slot(0.8)
 	if stun_time > 0.0:
+		_leave_cover(1.0)
 		_windup_time = 0.0
 		_throw_left = 0.0
 		_aim_left = 0.0
@@ -294,7 +306,9 @@ func _physics_process(delta: float) -> void:
 	_check_stuck(delta, distance, player_dead)
 	_footsteps(delta, distance)
 	var visual:= _visual()
+	_fit_body()
 	if visual != null and visual.has_method("locomotion"):
+		visual.crouched = ducked
 		visual.locomotion(_planar.length(), shooting)
 
 const MAG:= 6
@@ -303,24 +317,137 @@ var _reload_left:= 0.0
 var _cover:= Vector3.INF
 
 
-func _pick_cover() -> Vector3:
+## Siper davranışı: koş, çök, kalkıp birkaç seri at, yeniden çök. Son iki düşman siperde beklemez.
+enum {OPEN, RUN_TO, HIDE, PEEK}
+var ducked:= false
+var _cover_state:= OPEN
+var _cover_time:= 0.0
+var _cover_wait:= 1.0
+var _cover_rounds:= 0
+var _cover_total:= 0.0
+var _flank:= 0.0
+var _body_height:= 1.8
+
+func _leave_cover(wait: float) -> void:
+	_cover_state = OPEN
+	ducked = false
+	_cover_wait = maxf(_cover_wait, wait)
+
+func _pick_cover(reach:= 9.0) -> Vector3:
 	if not _map_checked:
 		_map_checked = true
 		_map = get_tree().get_first_node_in_group("karakol_map")
 	if _map == null or not ("cover_points" in _map) or not is_instance_valid(target):
 		return Vector3.INF
 	var best:= Vector3.INF
-	var best_d:= 9.0
+	var best_d:= reach
 	for c in _map.cover_points:
 		var d:= global_position.distance_to(c)
 		if d < best_d:
 			var away: Vector3 = (c - target.global_position)
 			away.y = 0.0
-			if away.length() < 3.0:
+			var gap:= away.length()
+			if gap < 5.0 or gap > 20.0:
 				continue
-			best = c + away.normalized() * 1.5
+			var spot: Vector3 = c + away / gap * 1.35
+			var taken:= false
+			for other in _neighbours():
+				if other != self and is_instance_valid(other) and "_cover" in other and int(other._cover_state) != OPEN and (other._cover as Vector3).distance_to(spot) < 1.6:
+					taken = true
+					break
+			if taken:
+				continue
+			best = spot
 			best_d = d
 	return best
+
+## Siperdeyken true döner; hareketi ve ateşi kendisi yönetir.
+func _cover_behaviour(delta: float, direction: Vector3, distance: float) -> bool:
+	_cover_wait -= delta
+	if _cover_state == OPEN:
+		if _cover_wait > 0.0 or not hunting or kind == "boss" or _hunters_left() <= 2 or distance > 19.0 or distance < 6.0:
+			return false
+		_cover_wait = randf_range(1.4, 2.6)
+		_cover = _pick_cover()
+		if _cover == Vector3.INF:
+			return false
+		_cover_state = RUN_TO
+		_cover_time = 0.0
+		_cover_total = 0.0
+		_cover_rounds = randi_range(2, 4)
+	_cover_time += delta
+	_cover_total += delta
+	if _cover_total > 13.0 or distance < 4.2 or distance > 24.0 or _hunters_left() <= 2:
+		_leave_cover(randf_range(4.0, 7.0))
+		return false
+	match _cover_state:
+		RUN_TO:
+			ducked = false
+			if Vector2(global_position.x - _cover.x, global_position.z - _cover.z).length() > 0.55:
+				if _cover_time > 4.5:
+					_leave_cover(3.0)
+					return false
+				_go_to(_cover)
+				velocity.x *= 1.35
+				velocity.z *= 1.35
+				return true
+			_cover_state = HIDE
+			_cover_time = 0.0
+			_cover_wait = randf_range(0.7, 1.5) * _reaction
+		HIDE:
+			ducked = true
+			velocity.x = 0.0
+			velocity.z = 0.0
+			_face(direction)
+			if _cover_time >= _cover_wait and _reload_left <= 0.0:
+				_cover_state = PEEK
+				_cover_time = 0.0
+				_cover_wait = randf_range(1.3, 2.3)
+				_mag_shots = 0
+		PEEK:
+			ducked = false
+			_face(direction)
+			velocity.x = 0.0
+			velocity.z = 0.0
+			if _cover_time > 0.35 and shot_cooldown <= 0.0 and _mag_shots < 2 and _has_line_of_sight():
+				_mag_shots += 1
+				_shoot_once(distance)
+			if _cover_time >= _cover_wait:
+				_cover_rounds -= 1
+				if _cover_rounds <= 0:
+					_leave_cover(randf_range(3.0, 6.0))
+					return false
+				_cover_state = HIDE
+				_cover_time = 0.0
+				_cover_wait = randf_range(0.8, 1.7) * _reaction
+	return true
+
+var _mag_shots:= 0
+
+func _shoot_once(distance: float) -> void:
+	shot_cooldown = (SHOT_COOLDOWN * (0.62 if kind == "boss" else 1.0) + randf_range(-0.3, 0.5)) * _reaction
+	_fire_at_target(distance)
+	_mag -= 1
+	if _mag <= 0:
+		_mag = MAG
+		_reload_left = randf_range(1.8, 2.4)
+		if _cover_state == OPEN:
+			_cover = _pick_cover()
+		_sfx_at("mag_out", -5.0)
+		var visual:= _visual()
+		if visual != null and visual.has_method("trigger_reload"):
+			visual.trigger_reload(_reload_left)
+
+## Çökünce çarpışma kapsülü de alçalır: siperin üstünden atılan mermi kafasına değmez.
+func _fit_body() -> void:
+	var goal:= (1.2 if ducked else 1.8) * float(KIND_STATS[kind]["scale"])
+	if absf(goal - _body_height) < 0.01:
+		return
+	_body_height = goal
+	var collision:= get_node_or_null("CollisionShape3D") as CollisionShape3D
+	if collision != null and collision.shape is CapsuleShape3D:
+		(collision.shape as CapsuleShape3D).height = goal
+		collision.position.y = goal * 0.5
 
 
 var _map: Node = null
@@ -368,7 +495,7 @@ func _check_stuck(delta: float, distance: float, player_dead: bool) -> void:
 		reach = SNIPER_RANGE
 	# Görüşü yoksa da yaklaşmak zorundadır: duvar arkasında takılan son düşman geceyi kilitlemesin.
 	var should_close:= distance > reach or (reach > 2.2 and _throw_left <= 0.0 and _reload_left <= 0.0 and not _has_line_of_sight())
-	if not hunting or player_dead or stun_time > 0.0 or not should_close:
+	if not hunting or player_dead or stun_time > 0.0 or not should_close or _cover_state != OPEN:
 		_stuck_check = 0.0
 		_stuck_from = global_position
 		return
@@ -401,20 +528,8 @@ func _check_stuck(delta: float, distance: float, player_dead: bool) -> void:
 	_stuck_from = spot
 
 
-static var _tracer_mesh: BoxMesh
 static var _crowd_frame:= -1
 static var _crowd: Array[Node] = []
-
-static func _ensure_fx() -> void:
-	if _tracer_mesh != null:
-		return
-	_tracer_mesh = BoxMesh.new()
-	_tracer_mesh.size = Vector3(0.022, 0.022, 1.0)
-	var glow:= StandardMaterial3D.new()
-	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	glow.albedo_color = Color(1.0, 0.85, 0.45)
-	_tracer_mesh.material = glow
-
 
 func _neighbours() -> Array[Node]:
 	var frame:= Engine.get_physics_frames()
@@ -492,6 +607,9 @@ func _acquire_or_hold_melee_slot(delta: float) -> bool:
 
 func _melee_behaviour(delta: float, offset: Vector3, distance: float) -> void:
 	var direction:= offset / distance
+	if distance > 5.0 and kind != "boss" and _hunters_left() > 2:
+		# Tek sıra gelmezler: her biri kendi açısından dolaşır, yaklaşınca üstüne döner.
+		direction = direction.rotated(Vector3.UP, _flank * clampf((distance - 5.0) / 9.0, 0.0, 1.0))
 	_face(direction)
 	if kind == "boss":
 		var speed:= walk_speed
@@ -585,6 +703,10 @@ func _melee_behaviour(delta: float, offset: Vector3, distance: float) -> void:
 func _gunner_behaviour(delta: float, offset: Vector3, distance: float) -> bool:
 	var direction:= offset / distance
 
+	if _cover_state != OPEN and _reload_left > 0.0:
+		_reload_left -= delta
+	if _cover_behaviour(delta, direction, distance):
+		return _cover_state == PEEK
 	if _reload_left > 0.0:
 		_reload_left -= delta
 		if _cover != Vector3.INF and Vector2(global_position.x - _cover.x, global_position.z - _cover.z).length() > 0.7:
@@ -607,7 +729,8 @@ func _gunner_behaviour(delta: float, offset: Vector3, distance: float) -> bool:
 	if hunting and _hunters_left() <= 2:
 		max_range = GUNNER_MIN + 1.5
 	if distance > max_range or not sees:
-		move = _steer_around_obstacles(direction)
+		var swing:= _flank * 0.8 * clampf((distance - 8.0) / 10.0, 0.0, 1.0) if _hunters_left() > 2 else 0.0
+		move = _steer_around_obstacles(direction.rotated(Vector3.UP, swing))
 	elif distance < GUNNER_MIN:
 		move = ( - direction * 0.8 + side * 0.4).normalized()
 	else:
@@ -615,14 +738,7 @@ func _gunner_behaviour(delta: float, offset: Vector3, distance: float) -> bool:
 	velocity.x = move.x * walk_speed
 	velocity.z = move.z * walk_speed
 	if sees and distance <= GUNNER_MAX + 4.0 and shot_cooldown <= 0.0:
-		shot_cooldown = (SHOT_COOLDOWN * (0.62 if kind == "boss" else 1.0) + randf_range(-0.3, 0.5)) * _reaction
-		_fire_at_target(distance)
-		_mag -= 1
-		if _mag <= 0:
-			_mag = MAG
-			_reload_left = randf_range(1.8, 2.4)
-			_cover = _pick_cover()
-			_sfx_at("reload", -9.0)
+		_shoot_once(distance)
 		return true
 	return distance <= GUNNER_MAX and sees
 
@@ -690,7 +806,7 @@ func _sniper_behaviour(delta: float, offset: Vector3, distance: float) -> bool:
 		velocity.z = - direction.z * walk_speed
 	if _aim_left > 0.0:
 		_aim_left -= delta
-		laser_to(target.global_position + Vector3.UP * 1.1, _aim_left < 0.35)
+		laser_to(_aim_at(target), _aim_left < 0.35)
 		if _aim_left <= 0.0:
 			_laser_off()
 			shot_cooldown = (SNIPER_GAP + randf_range(-0.5, 0.9)) * _reaction
@@ -698,7 +814,7 @@ func _sniper_behaviour(delta: float, offset: Vector3, distance: float) -> bool:
 			return true
 	elif shot_cooldown <= 0.0:
 		_aim_left = SNIPER_AIM * maxf(0.75, _reaction)
-		_sfx_at("reload", -6.0)
+		_sfx_at("bolt", -4.0)
 	return true
 
 static var _laser_mesh: BoxMesh
@@ -721,7 +837,7 @@ func laser_to(point: Vector3, hot: bool) -> void:
 		_laser.mesh = _laser_mesh
 		_laser.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		scene.add_child(_laser)
-	var muzzle:= global_position + Vector3.UP * 1.38 - global_transform.basis.z * 0.55
+	var muzzle: Vector3 = _visual().muzzle_point() if _visual() != null else global_position + Vector3.UP * 1.38
 	var length:= muzzle.distance_to(point)
 	if length < 0.2:
 		return
@@ -736,21 +852,29 @@ func _laser_off() -> void:
 		_laser.queue_free()
 	_laser = null
 
+## Hedefin gövde ortası; eğilen oyuncuda alçalır.
+func _aim_at(victim: Node3D) -> Vector3:
+	return victim.global_position + Vector3.UP * (0.68 if victim.get("crouched") == true else 1.1)
+
+var _burst_left:= 0
+var _burst_gap:= 0.0
+var _burst_to:= Vector3.ZERO
+
+## Bir karar, bir seri: isabet ilk mermide belli olur, kalan mermiler hedefin çevresinden geçer.
 func _fire_at_target(distance: float) -> void:
-	var visual:= _visual()
-	if visual != null and visual.has_method("trigger_shoot"):
-		visual.trigger_shoot()
 	var muzzle:= global_position + Vector3.UP * 1.35 - global_transform.basis.z * 0.55
 	var victim:= _shot_victim(distance, muzzle)
 	if victim != target:
 		distance = global_position.distance_to(victim.global_position)
-	var aim:= victim.global_position + Vector3.UP * 1.1
+	var aim:= _aim_at(victim)
 	var player_speed:= 0.0
 	if target is CharacterBody3D:
 		player_speed = Vector2((target as CharacterBody3D).velocity.x, (target as CharacterBody3D).velocity.z).length()
 	var hit_chance:= clampf(0.78 - distance * 0.03 - player_speed * 0.05 + _aim_bonus, 0.18, 0.75 + _aim_bonus)
 	if kind == "sniper":
 		hit_chance = 0.32 if player_speed > 3.4 else 0.88
+	if victim.get("crouched") == true:
+		hit_chance *= 0.85
 	var hit:= randf() < hit_chance
 	var end_point:= aim
 	if not hit:
@@ -760,14 +884,64 @@ func _fire_at_target(distance: float) -> void:
 	if not obstruction.is_empty():
 		end_point = obstruction.position
 		hit = false
-	_tracer(muzzle, end_point)
-	_sfx_at("shotgun" if kind == "sniper" else "pistol", -2.0)
+		_mark_wall(obstruction)
+	_shot_look(end_point)
+	var gun: Array = VOICE.get(str(_visual().weapon) if _visual() != null else "pistol", VOICE["pistol"])
+	_burst_left = int(gun[1]) - 1 + (randi() % 2 if int(gun[1]) > 1 else 0)
+	_burst_gap = 0.1
+	_burst_to = aim
 	if hit:
 		if victim == target:
 			victim.take_damage(attack_damage, global_position)
 		else:
 			victim.take_damage(attack_damage)
-			Sfx.play_at("hit", victim.global_position + Vector3.UP, -5.0)
+			Sfx.play_at("flesh", victim.global_position + Vector3.UP, -5.0)
+	elif victim == target and target.is_in_group("player") and distance > 3.0 and randf() < 0.5:
+		Sfx.play_at("ricochet", target.global_position + Vector3(randf_range(-1, 1), 1.4, randf_range(-1, 1)), -9.0)
+
+func _burst_tick(delta: float) -> void:
+	_burst_gap -= delta
+	if _burst_gap > 0.0:
+		return
+	_burst_gap = randf_range(0.085, 0.12)
+	_burst_left -= 1
+	if stun_time > 0.0 or not is_instance_valid(target):
+		_burst_left = 0
+		return
+	var to:= _burst_to + Vector3(randf_range(-0.8, 0.8), randf_range(-0.2, 0.8), randf_range(-0.8, 0.8))
+	var from:= global_position + Vector3.UP * 1.35
+	to += (to - from).normalized() * 7.0
+	var wall:= _shot_blocker(from, to, target)
+	if not wall.is_empty():
+		to = wall.position
+		_mark_wall(wall)
+	_shot_look(to)
+
+func _mark_wall(hit: Dictionary) -> void:
+	if (hit.normal as Vector3).is_zero_approx() or not hit.collider is StaticBody3D:
+		return
+	var layer: Node = LAYER.of(get_tree().current_scene)
+	if layer != null:
+		layer.hole(hit.position, hit.normal, 0.17)
+	if randf() < 0.5:
+		EFEKT.impact(get_tree().current_scene, hit.position, hit.normal)
+
+## Atışın görüntüsü ve sesi: namlu alevi, iz, patlama. Ekip oyununda konuklara da gider.
+func _shot_look(to: Vector3) -> void:
+	if NetworkManager.live and NetworkManager.is_host and has_meta("net_id"):
+		NetworkManager.cue.rpc("foe", int(get_meta("net_id")), to)
+	show_shot(to)
+
+func show_shot(to: Vector3) -> void:
+	var visual:= _visual()
+	if visual == null or not visual.has_method("trigger_shoot"):
+		return
+	visual.trigger_shoot()
+	var from: Vector3 = visual.muzzle_point()
+	var layer: Node = LAYER.of(get_tree().current_scene)
+	if layer != null:
+		layer.streak(from, to, Color(1.0, 0.42, 0.18), 0.05 if kind == "sniper" else 0.032)
+	_sfx_at(str(VOICE.get(str(visual.weapon), VOICE["pistol"])[0]), -2.0)
 
 func _shot_blocker(muzzle: Vector3, end_point: Vector3, victim: Node3D) -> Dictionary:
 	var query:= PhysicsRayQueryParameters3D.create(muzzle, end_point)
@@ -798,23 +972,6 @@ func _shot_victim(player_distance: float, muzzle: Vector3) -> Node3D:
 	if not get_world_3d().direct_space_state.intersect_ray(q).is_empty():
 		return target
 	return best
-
-func _tracer(from: Vector3, to: Vector3) -> void:
-	var scene:= get_tree().current_scene
-	if scene == null:
-		return
-	var length:= from.distance_to(to)
-	if length < 0.1:
-		return
-	_ensure_fx()
-	var line:= MeshInstance3D.new()
-	line.mesh = _tracer_mesh
-	line.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	scene.add_child(line)
-	line.look_at_from_position((from + to) * 0.5, to, Vector3.UP)
-	line.scale = Vector3(1.0, 1.0, length)
-	get_tree().create_timer(0.07).timeout.connect(line.queue_free)
-	EFEKT.muzzle(scene, from, (to - from).normalized(), 0.85, not PerformanceTuning.is_mobile())
 
 func _steer_around_obstacles(direction: Vector3) -> Vector3:
 
@@ -859,7 +1016,7 @@ func _has_line_of_sight() -> bool:
 
 func _cast_line_of_sight() -> bool:
 	var from:= global_position + Vector3.UP * 1.25
-	var to:= target.global_position + Vector3.UP * 1.0
+	var to:= target.global_position + Vector3.UP * (0.75 if target.get("crouched") == true else 1.0)
 	var query:= PhysicsRayQueryParameters3D.create(from, to)
 	query.exclude = [get_rid()]
 	var result:= get_world_3d().direct_space_state.intersect_ray(query)
@@ -904,18 +1061,39 @@ func take_damage(amount: float, personal:= false, from:= Vector3.INF) -> void:
 		var visual:= _visual()
 		if visual != null and visual.has_method("trigger_hit") and kind != "boss":
 			visual.trigger_hit()
+		if health > 0.0 and randf() < 0.4:
+			_voice("pain", -7.0)
 	var player:= get_tree().get_first_node_in_group("player")
 	if personal and is_instance_valid(player) and player.has_method("on_hit_confirmed"):
-		player.on_hit_confirmed(health <= 0.0)
+		player.on_hit_confirmed(health <= 0.0, _head_frame == Engine.get_physics_frames())
 	if health <= 0.0:
 		_die(personal)
 
 var _clang_frame:= -1
+var _head_frame:= -10
+var _voice_ms:= -9999
+
+func mark_head() -> void:
+	_head_frame = Engine.get_physics_frames()
+
+func _voice(sound: String, volume_db: float) -> void:
+	var now:= _now_ms()
+	if now - _voice_ms < 700:
+		return
+	_voice_ms = now
+	var visual:= _visual()
+	var high: bool = visual != null and str(visual.model).ends_with("_f")
+	Sfx.play_at(sound, global_position + Vector3.UP * 1.6, volume_db, 34.0, 1.3 if high else (0.86 if kind in ["boss", "brute"] else 1.0))
 
 func stun(duration: float) -> void:
 	stun_time = maxf(stun_time, duration * (0.4 if kind == "boss" else 1.0))
 
 func knockback(from_position: Vector3, force: float) -> void:
+	if force >= 4.0 and health > 0.0 and not dead and kind not in ["boss", "brute", "shield"]:
+		var shoved:= _visual()
+		if shoved != null and shoved.has_method("stagger"):
+			shoved.stagger()
+			stun(0.45)
 	# Sopa darbesi kalkanı indirir: kısa süre önü de açık kalır.
 	if kind == "shield" and force >= 4.0:
 		stun(1.1)
@@ -943,6 +1121,8 @@ func _die(personal: bool) -> void:
 	if dead:
 		return
 	dead = true
+	ducked = false
+	_burst_left = 0
 	_windup_time = 0.0
 	_laser_off()
 	_release_melee_slot(0.0)
@@ -957,18 +1137,53 @@ func _die(personal: bool) -> void:
 	var director:= get_tree().get_first_node_in_group("director")
 	if is_instance_valid(director):
 		if personal:
-			director.register_kill(points)
+			director.register_kill(points, _head_frame == Engine.get_physics_frames(), kind, display_name)
 		if kind == "boss" and director.has_method("on_boss_down"):
 			director.on_boss_down(display_name)
 	_drop_loot()
 
 	var visual:= _visual()
 	if visual != null and visual.has_method("die"):
+		visual.crouched = false
 		visual.die()
+	_voice_ms = -9999
+	if _head_frame != Engine.get_physics_frames() or randf() < 0.3:
+		_voice("death", -3.0)
+	_lie_down()
+
+static var _bodies: Array[Node] = []
+
+## Ölenler yerde kalır; en çok dokuz kişi, eskisi yavaşça silinir. Altında kan birikir.
+func _lie_down() -> void:
+	for i in range(_bodies.size() - 1, -1, -1):
+		if not is_instance_valid(_bodies[i]):
+			_bodies.remove_at(i)
+	_bodies.append(self)
+	if _bodies.size() > MAX_BODIES:
+		_bodies[0]._fade_out()
 	var tween:= create_tween()
-	tween.tween_interval(4.0)
-	if visual is Node3D:
-		tween.tween_property(visual, "position:y", -0.6, 1.2)
+	tween.tween_interval(0.75)
+	tween.tween_callback(func() -> void:
+		Sfx.play_at("fall", global_position, -5.0, 26.0)
+		var visual:= _visual()
+		var layer: Node = LAYER.of(get_tree().current_scene)
+		if layer != null and visual != null and visual.has_method("head_point"):
+			var chest: Vector3 = (visual.head_point() + global_position) * 0.5
+			layer.pool(Vector3(chest.x, global_position.y + 0.025, chest.z), randf_range(1.0, 1.35), 5.0))
+	tween.tween_interval(24.0)
+	tween.tween_callback(_fade_out)
+
+var _fading:= false
+
+func _fade_out() -> void:
+	if _fading:
+		return
+	_fading = true
+	_bodies.erase(self)
+	var visual:= _visual() as Node3D
+	var tween:= create_tween()
+	if visual != null:
+		tween.tween_property(visual, "position:y", -0.7, 1.4)
 	tween.tween_callback(queue_free)
 
 func _drop_loot() -> void:

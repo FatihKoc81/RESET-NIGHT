@@ -1,0 +1,131 @@
+extends Control
+## Ekran ortası: dağılımla açılan hedef işareti, isabet çarpısı, imha yazısı; sağ üstte imha satırları.
+
+const FONTS := preload("res://scripts/ui_fonts.gd")
+const WHITE := Color(0.96, 0.97, 0.98)
+const RED := Color("#ff3b2f")
+const AMBER := Color("#f5b84a")
+
+var _gap := 14.0
+var _hit := 0.0
+var _hit_kill := false
+var _hit_head := false
+var _rows := []
+var _shout := ""
+var _shout_sub := ""
+var _shout_left := 0.0
+var _streak := 0
+var _streak_left := 0.0
+var _player: Node3D
+var _on_enemy := false
+var _probe := 0.0
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+func hit(is_kill: bool, head: bool) -> void:
+	_hit = 0.42 if is_kill else 0.2
+	_hit_kill = is_kill
+	_hit_head = head
+
+func kill(who: String, head: bool, points: int) -> void:
+	_streak = _streak + 1 if _streak_left > 0.0 else 1
+	_streak_left = 3.2
+	_shout = "KAFADAN" if head else ["", "", "İKİLİ", "ÜÇLÜ", "DÖRTLÜ"][mini(_streak, 4)]
+	if _streak > 4:
+		_shout = "SERİ x%d" % _streak
+	_shout_sub = "%s  +%d" % [who, points]
+	_shout_left = 1.5
+	_rows.push_front([who, head, 4.5])
+	if _rows.size() > 4:
+		_rows.pop_back()
+
+func _process(delta: float) -> void:
+	if not is_instance_valid(_player):
+		_player = get_tree().get_first_node_in_group("player") as Node3D
+		return
+	_hit = maxf(0.0, _hit - delta)
+	_shout_left = maxf(0.0, _shout_left - delta)
+	_streak_left = maxf(0.0, _streak_left - delta)
+	for i in range(_rows.size() - 1, -1, -1):
+		_rows[i][2] -= delta
+		if float(_rows[i][2]) <= 0.0:
+			_rows.remove_at(i)
+	var camera := get_viewport().get_camera_3d()
+	if camera != null and _player.has_method("aim_spread"):
+		var open: float = _player.aim_spread()
+		var want := clampf(tan(open) / tan(deg_to_rad(camera.fov) * 0.5) * size.y * 0.5, 5.0, 60.0)
+		_gap = lerpf(_gap, want, 1.0 - exp(-22.0 * delta))
+		_probe -= delta
+		if _probe <= 0.0:
+			_probe = 0.08
+			_look(camera)
+	queue_redraw()
+
+## İşaret düşmanın üstündeyse kızarır (kendiliğinden ateş de buna bakar).
+func _look(camera: Camera3D) -> void:
+	var from := camera.global_position
+	var query := PhysicsRayQueryParameters3D.create(from, from - camera.global_basis.z * 60.0, 3)
+	query.exclude = [(_player as CollisionObject3D).get_rid()]
+	var found := camera.get_world_3d().direct_space_state.intersect_ray(query)
+	_on_enemy = not found.is_empty() and (found.collider as Node).is_in_group("enemies")
+
+func on_enemy() -> bool:
+	return _on_enemy
+
+func _draw() -> void:
+	if not is_instance_valid(_player) or bool(_player.get("dead")) or bool(_player.get("controls_locked")):
+		_draw_rows()
+		return
+	var c := size * 0.5
+	var tint := RED if _on_enemy else WHITE
+	var focused: bool = _player.focused
+	var arm := 7.0 if not focused else 5.0
+	for axis in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
+		var a: Vector2 = c + axis * _gap
+		var b: Vector2 = c + axis * (_gap + arm)
+		draw_line(a, b, Color(0, 0, 0, 0.55), 4.0)
+		draw_line(a, b, Color(tint, 0.95), 2.0)
+	draw_circle(c, 2.4, Color(0, 0, 0, 0.5))
+	draw_circle(c, 1.5, tint)
+	if focused:
+		draw_arc(c, _gap + 14.0, 0, TAU, 48, Color(0, 0, 0, 0.35), 3.0, true)
+		draw_arc(c, _gap + 14.0, 0, TAU, 48, Color(tint, 0.5), 1.2, true)
+	if _hit > 0.0:
+		var total := 0.42 if _hit_kill else 0.2
+		var k := _hit / total
+		var near := 7.0 + (1.0 - k) * 4.0
+		var far := near + (13.0 if _hit_kill else 9.0)
+		var col := RED if _hit_kill else (AMBER if _hit_head else WHITE)
+		for d in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
+			var n: Vector2 = (d as Vector2).normalized()
+			draw_line(c + n * near, c + n * far, Color(0, 0, 0, 0.6 * k), 5.0, true)
+			draw_line(c + n * near, c + n * far, Color(col, minf(1.0, k * 1.6)), 2.6, true)
+	if _shout_left > 0.0:
+		var alpha := clampf(_shout_left / 0.5, 0.0, 1.0)
+		var rise := (1.5 - _shout_left) * 10.0
+		var at := c + Vector2(0, size.y * 0.17 - rise)
+		if _shout != "":
+			_center(FONTS.title(), at, _shout, 26, Color(AMBER, alpha))
+		_center(FONTS.body(), at + Vector2(0, 24), _shout_sub, 19, Color(1, 1, 1, alpha))
+	_draw_rows()
+
+func _draw_rows() -> void:
+	var font := FONTS.body()
+	var y := 92.0
+	for row in _rows:
+		var alpha := clampf(float(row[2]) / 0.6, 0.0, 1.0)
+		var text := "SEN  %s  %s" % ["✕" if not bool(row[1]) else "KAFADAN", str(row[0]).to_upper()]
+		var wide := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
+		var x := size.x - wide - 46.0
+		draw_rect(Rect2(x - 12.0, y - 17.0, wide + 24.0, 25.0), Color(0.03, 0.035, 0.045, 0.62 * alpha))
+		draw_rect(Rect2(x - 12.0, y - 17.0, 3.0, 25.0), Color(RED, alpha))
+		draw_string(font, Vector2(x, y + 1.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color(1, 0.95, 0.9, alpha))
+		y += 30.0
+
+func _center(font: Font, at: Vector2, text: String, font_size: int, color: Color) -> void:
+	var wide := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	var p := at - Vector2(wide * 0.5, 0)
+	draw_string_outline(font, p, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 6, Color(0, 0, 0, 0.75 * color.a))
+	draw_string(font, p, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)

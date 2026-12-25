@@ -219,10 +219,10 @@ static func muzzle(scene: Node, from: Vector3, dir: Vector3, power := 1.0, light
 	scene.get_tree().create_timer(0.06).timeout.connect(lamp.queue_free)
 
 ## İsabet: ince kan bulutu ve damlalar.
-static func blood(scene: Node, at: Vector3, dir := Vector3.UP) -> void:
+static func blood(scene: Node, at: Vector3, dir := Vector3.UP, amount := 1.0) -> void:
 	if scene == null:
 		return
-	var mist := _burst(_puff("kan.png", 0.55, 2, false), 5, 0.42)
+	var mist := _burst(_puff("kan.png", 0.55 if amount <= 1.0 else 0.75, 2, false), roundi(5 * amount), 0.42)
 	mist.direction = dir
 	mist.spread = 46.0
 	mist.initial_velocity_min = 0.6

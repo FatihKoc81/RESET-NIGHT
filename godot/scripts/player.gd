@@ -10,6 +10,11 @@ const MOLOTOV_SCENE:= preload("res://scenes/weapons/Molotov.tscn")
 const FIRST_AID_HEAL:= 45.0
 const VANGUARD_VISUAL:= preload("res://scenes/characters/VanguardSurvivor.tscn")
 const HUMAN_MODEL_SCRIPT:= preload("res://scripts/human_model.gd")
+const ARSENAL:= preload("res://scripts/arsenal.gd")
+const ROLL_TIME:= 0.62
+const ROLL_COST:= 26.0
+const ROLL_SPEED:= 7.6
+const HEAT_MAX:= 0.045
 
 @export var move_speed:= 5.2
 @export var max_health:= 100.0
@@ -18,6 +23,21 @@ var stamina:= 100.0
 var bat_durability:= 100.0
 var shotgun_ammo:= 4
 var shotgun_reserve:= 24
+## 0: ana silah (otomatik), 1: ikinci silah (pompalı ya da tabanca)
+var weapon_slot:= 0
+var primary_id:= "tufek"
+var secondary_id:= "standard"
+var rifle_ammo:= 30
+var rifle_reserve:= 120
+var rifle_reload:= 0.0
+var heat:= 0.0
+var crouched:= false
+var roll_left:= 0.0
+var _roll_dir:= Vector3.ZERO
+var _swap_left:= 0.0
+var _climb:= 0.0
+var _reload_steps:= 0
+var _body_height:= 1.8
 var molotov_count:= 3
 var bat_timer:= 0.0
 var shotgun_timer:= 0.0
@@ -63,8 +83,11 @@ func _ready() -> void:
 	var camera_arm:= get_node_or_null("CameraPivot/SpringArm3D") as SpringArm3D
 	if is_instance_valid(camera_arm):
 		camera_arm.add_excluded_object(get_rid())
-		camera_arm.spring_length = 2.45
+		camera_arm.spring_length = 2.1
 		camera_arm.margin = 0.18
+	var body_shape:= get_node_or_null("CollisionShape3D") as CollisionShape3D
+	if body_shape != null:
+		body_shape.shape = body_shape.shape.duplicate()
 	_apply_saved_character()
 	var session_manager:= get_node_or_null("/root/NetworkManager")
 	if is_instance_valid(session_manager):
@@ -104,6 +127,7 @@ func _apply_profile_upgrades() -> void:
 	max_health += 20.0 * _upgrade("armor")
 	health = max_health
 	shotgun_reserve += 8 * _upgrade("ammo")
+	rifle_reserve += 30 * _upgrade("ammo")
 	molotov_count += _upgrade("molotov")
 	bat_damage_mult = 1.0 + 0.15 * _upgrade("bat")
 
@@ -126,14 +150,21 @@ func _apply_saved_character() -> void:
 		visual = Node3D.new()
 		visual.set_script(HUMAN_MODEL_SCRIPT)
 		visual.set("model", models.get(character, "survivor"))
-	var selected:= str(PlayerProfile.loadout.weapon)
-	visual.set("weapon", "pistol" if selected == "pistol" else "shotgun")
+	secondary_id = str(PlayerProfile.loadout.weapon)
+	primary_id = str(PlayerProfile.loadout.get("primary", "tufek"))
+	if not ARSENAL.is_primary(primary_id):
+		primary_id = "tufek"
+	rifle_ammo = int(ARSENAL.gun(primary_id).mag)
+	rifle_reserve = int(ARSENAL.gun(primary_id).reserve)
+	visual.set("weapon", str(ARSENAL.gun(primary_id).model))
 	visual.set("outfit", PlayerProfile.loadout.outfit)
 	visual.set("melee_prop", true)
 	var gun = get_node("WeaponPivot/Gun3D")
-	gun.configure(selected)
+	gun.configure(primary_id)
 	visual.name = "Visual"
 	add_child(visual)
+	if visual.has_method("sling"):
+		visual.sling([str(ARSENAL.gun(primary_id).model), str(ARSENAL.gun(secondary_id).model)])
 
 func _find_hud() -> void:
 	hud = get_tree().get_first_node_in_group("hud")
@@ -155,6 +186,85 @@ func toggle_focus() -> void:
 		return
 	focused = not focused
 	_notify("Hassas nişan" if focused else "Serbest nişan")
+
+func current_gun() -> Dictionary:
+	return ARSENAL.gun(primary_id if weapon_slot == 0 else secondary_id)
+
+func current_gun_id() -> String:
+	return primary_id if weapon_slot == 0 else secondary_id
+
+## Silah kartı: [şarjördeki, şarjör boyu, yedek, dolum oranı (eksi: dolmuyor)]
+func ammo_state(slot: int) -> Array:
+	if slot == 0:
+		var total:= float(ARSENAL.gun(primary_id).reload)
+		return [rifle_ammo, int(ARSENAL.gun(primary_id).mag), rifle_reserve, 1.0 - rifle_reload / total if rifle_reload > 0.0 else -1.0]
+	return [shotgun_ammo, MAG_SIZE, shotgun_reserve, 1.0 - reload_timer / SHELL_TIME if reload_timer > 0.0 else -1.0]
+
+func swap_weapon() -> void:
+	equip_slot(1 - weapon_slot)
+
+func equip_slot(slot: int) -> void:
+	if dead or controls_locked or slot == weapon_slot or roll_left > 0.0:
+		return
+	weapon_slot = slot
+	rifle_reload = 0.0
+	reload_timer = 0.0
+	heat = 0.0
+	_swap_left = 0.42
+	$WeaponPivot/Gun3D.configure(current_gun_id())
+	var visual:= _visual()
+	if visual != null and visual.has_method("set_weapon"):
+		visual.set_weapon(str(current_gun().model))
+	_sfx("draw", -5.0)
+
+## Eğilme: gövde ve kamera alçalır, siperin arkasında mermi üstten geçer.
+func toggle_crouch() -> void:
+	if dead or controls_locked or roll_left > 0.0:
+		return
+	set_crouch(not crouched)
+
+func set_crouch(on: bool) -> void:
+	if crouched == on:
+		return
+	crouched = on
+	_sfx("cloth", -12.0)
+
+func _update_posture(delta: float) -> void:
+	var goal:= 1.28 if crouched or roll_left > 0.0 else 1.8
+	if absf(goal - _body_height) < 0.001:
+		return
+	_body_height = move_toward(_body_height, goal, delta * 3.4)
+	var body:= get_node_or_null("CollisionShape3D") as CollisionShape3D
+	if body != null:
+		(body.shape as CapsuleShape3D).height = _body_height
+		body.position.y = _body_height * 0.5
+	_pivot_base.y = 1.55 - (1.8 - _body_height) * 0.82
+
+## Yuvarlanma: gidilen yöne atılır, kısa süre vurulmaz.
+func roll() -> void:
+	if dead or controls_locked or roll_left > 0.0 or not is_on_floor():
+		return
+	if stamina < ROLL_COST:
+		_notify("Nefes nefesesin, biraz bekle")
+		return
+	var planar:= Vector3(velocity.x, 0, velocity.z)
+	_roll_dir = planar.normalized() if planar.length() > 0.8 else - global_transform.basis.z
+	stamina -= ROLL_COST
+	roll_left = ROLL_TIME
+	invulnerable = maxf(invulnerable, ROLL_TIME * 0.7)
+	rifle_reload = 0.0
+	reload_timer = 0.0
+	var visual:= _visual()
+	if visual != null and visual.has_method("roll"):
+		var local:= global_transform.basis.inverse() * _roll_dir
+		visual.roll(atan2( - local.x, - local.z), ROLL_TIME)
+	_sfx("roll", -4.0)
+
+## Hedef işaretinin açıklığı (radyan): dağılım, yürüyüş ve seri atış açar.
+func aim_spread() -> float:
+	var gun:= current_gun()
+	var moving:= clampf(Vector2(velocity.x, velocity.z).length() / 8.0, 0.0, 1.0)
+	return (float(gun.spread) + heat + moving * 0.012) * (0.38 if focused else (0.75 if crouched else 1.0))
 
 func scan_area() -> void:
 	if dead or controls_locked or scan_wait > 0.0:
@@ -194,10 +304,10 @@ func _sfx(sound: String, volume_db:= 0.0) -> void:
 func shake(amount: float) -> void:
 	_shake = maxf(_shake, amount)
 
-func on_hit_confirmed(kill: bool) -> void:
+func on_hit_confirmed(kill: bool, head:= false) -> void:
 	var director:= get_tree().get_first_node_in_group("director")
 	if is_instance_valid(director) and director.has_method("hit_marker"):
-		director.hit_marker(kill)
+		director.hit_marker(kill, head)
 
 func _update_camera_fx(delta: float) -> void:
 	var pivot:= get_node_or_null("CameraPivot") as Node3D
@@ -205,10 +315,22 @@ func _update_camera_fx(delta: float) -> void:
 		return
 	_shake = maxf(0.0, _shake - delta * 2.8)
 	var s:= _shake * _shake
-	pivot.position = _pivot_base + Vector3(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0), 0.0) * s * 0.12
+	_sway += delta * (1.0 + Vector2(velocity.x, velocity.z).length() * 1.35)
+	var step:= clampf(Vector2(velocity.x, velocity.z).length() / 6.0, 0.0, 1.0) * (0.35 if focused else 1.0)
+	var breath:= Vector3(sin(_sway * 0.9) * 0.004, sin(_sway * 1.7) * 0.005, 0.0)
+	var walk:= Vector3(sin(_sway * 1.15) * 0.016, absf(sin(_sway * 1.15)) * -0.02, 0.0) * step
+	pivot.position = _pivot_base + breath + walk + Vector3(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0), 0.0) * s * 0.12
 	_recoil = maxf(0.0, _recoil - delta * 4.5)
+	if _climb > 0.0 and shotgun_timer <= 0.0 and _since_shot > 0.14:
+		# Seri bitince namlu yavaşça eski yerine iner.
+		var back:= minf(_climb, delta * 0.09)
+		_climb -= back
+		pivot.rotation.x -= back
 	if is_instance_valid(camera):
 		camera.rotation.x = deg_to_rad(3.2) * _recoil * _recoil
+
+var _sway:= 0.0
+var _since_shot:= 9.0
 
 func _process(delta: float) -> void:
 	_smooth_camera_arm(delta)
@@ -219,6 +341,7 @@ func _smooth_camera_arm(delta: float) -> void:
 	var arm:= get_node_or_null("CameraPivot/SpringArm3D") as SpringArm3D
 	if arm == null or not is_instance_valid(camera):
 		return
+	arm.spring_length = lerpf(arm.spring_length, 1.45 if focused else (2.3 if roll_left > 0.0 else 2.1), 1.0 - exp(-9.0 * delta))
 	var hit:= arm.get_hit_length()
 	if _camera_distance < 0.0 or hit < _camera_distance:
 		_camera_distance = hit
@@ -228,6 +351,7 @@ func _smooth_camera_arm(delta: float) -> void:
 
 func _physics_process(delta: float) -> void:
 	_update_camera_fx(delta)
+	_update_posture(delta)
 	if dead:
 		velocity.x = 0.0
 		velocity.z = 0.0
@@ -248,12 +372,20 @@ func _physics_process(delta: float) -> void:
 	shotgun_timer = maxf(0.0, shotgun_timer - delta)
 	invulnerable = maxf(0.0, invulnerable - delta)
 	_load_shell(delta)
+	_load_magazine(delta)
+	_since_shot += delta
+	_swap_left = maxf(0.0, _swap_left - delta)
+	heat = maxf(0.0, heat - delta * (0.03 if _since_shot < 0.18 else 0.11))
 	scan_wait = maxf(0.0, scan_wait - delta)
 	scan_time = maxf(0.0, scan_time - delta)
 	if Input.is_action_just_pressed("focus_aim"):
 		toggle_focus()
 	if Input.is_action_just_pressed("scan_area"):
 		scan_area()
+	if InputMap.has_action("crouch") and Input.is_action_just_pressed("crouch"):
+		toggle_crouch()
+	if InputMap.has_action("swap_weapon") and Input.is_action_just_pressed("swap_weapon"):
+		swap_weapon()
 	var input:= Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var mobile_input:= get_node_or_null("/root/MobileInputManager")
 	var touch_magnitude:= 0.0
@@ -266,15 +398,22 @@ func _physics_process(delta: float) -> void:
 	var gamepad_sprint: bool = is_instance_valid(mobile_input) and mobile_input.has_method("is_sprint_requested") and mobile_input.is_sprint_requested()
 	var wants_sprint: bool = Input.is_key_pressed(KEY_SHIFT) or (OS.has_feature("mobile") and touch_magnitude >= 0.88) or gamepad_sprint
 	var sprinting: bool = not focused and wants_sprint and input.length() > 0.08 and stamina > 1.0
+	if sprinting and crouched:
+		set_crouch(false)
 	if sprinting:
 		stamina = maxf(0.0, stamina - 30.0 * delta)
 	else:
 		stamina = minf(100.0, stamina + 19.0 * delta)
-	var current_speed:= move_speed * (0.58 if focused else (1.55 if sprinting else 1.0))
+	var current_speed:= move_speed * (0.58 if focused else (1.55 if sprinting else 1.0)) * (0.62 if crouched and not focused else 1.0)
 	if is_instance_valid(camera):
-		camera.fov = lerpf(camera.fov, 48.0 if focused else (68.0 if sprinting else 58.0), 1.0 - exp(-9.0 * delta))
+		camera.fov = lerpf(camera.fov, 44.0 if focused else (67.0 if sprinting else 60.0), 1.0 - exp(-9.0 * delta))
 	var direction:= (global_transform.basis * Vector3(input.x, 0, input.y)).normalized()
-	if input.length() > 0.08:
+	if roll_left > 0.0:
+		roll_left = maxf(0.0, roll_left - delta)
+		var push:= ROLL_SPEED * clampf(roll_left / ROLL_TIME * 2.2, 0.35, 1.0)
+		velocity.x = _roll_dir.x * push
+		velocity.z = _roll_dir.z * push
+	elif input.length() > 0.08:
 		var planar:= Vector2(velocity.x, velocity.z).move_toward(Vector2(direction.x, direction.z) * current_speed, move_speed * MOVE_ACCEL_FACTOR * delta)
 		velocity.x = planar.x
 		velocity.z = planar.y
@@ -292,15 +431,20 @@ func _physics_process(delta: float) -> void:
 	_footsteps(delta, sprinting)
 	var visual:= _visual()
 	if visual != null and visual.has_method("locomotion"):
-		visual.locomotion(Vector2(velocity.x, velocity.z).length(), shotgun_timer > 0.45)
+		visual.crouched = crouched
+		visual.aiming = focused
+		visual.aim_pitch = $CameraPivot.rotation.x
+		visual.locomotion(Vector2(velocity.x, velocity.z).length(), false)
 	if Input.is_action_just_pressed("attack"):
 		use_bat()
 	if Input.is_action_just_pressed("throw_molotov"):
 		throw_molotov()
 	if Input.is_action_just_pressed("fire_shotgun"):
-		fire_shotgun()
+		fire(true)
+	elif Input.is_action_pressed("fire_shotgun"):
+		fire(false)
 	if Input.is_action_just_pressed("reload"):
-		reload_shotgun()
+		reload()
 	if Input.is_action_just_pressed("toggle_flashlight"):
 		toggle_flashlight()
 	if Input.is_action_just_pressed("interact"):
@@ -324,10 +468,14 @@ func _footsteps(delta: float, sprinting: bool) -> void:
 		if sfx != null and sfx.has_method("step"):
 			sfx.step(-11.0 if sprinting else -14.0)
 
+## Bir birim: ikinci silaha bir fişek, ana silaha beş mermi.
+const ROUNDS_PER_SHELL:= 5
+
 func add_ammo(amount: int) -> void:
 	shotgun_reserve += amount
+	rifle_reserve += amount * ROUNDS_PER_SHELL
 	_sfx("pickup", -8.0)
-	_notify("+%d pompalı kartuşu" % amount)
+	_notify("+%d mermi, +%d %s" % [amount * ROUNDS_PER_SHELL, amount, "tabanca mermisi" if secondary_id == "pistol" else "kartuş"])
 
 func add_first_aid(amount: int) -> void:
 	var overflow: int = $InventoryManager.add_item("first_aid", amount)
@@ -364,7 +512,7 @@ func interact() -> void:
 	var nearest: Node3D
 	var nearest_distance:= 2.8
 	for container in get_tree().get_nodes_in_group("loot_containers"):
-		if not is_instance_valid(container):
+		if not is_instance_valid(container) or bool(container.searched):
 			continue
 		var offset: Vector3 = global_position - container.global_position
 		var distance:= Vector2(offset.x, offset.z).length()
@@ -383,7 +531,7 @@ func interact() -> void:
 			nearest.begin_search()
 			_notify("Sandık aranıyor... 2 saniye")
 	else:
-		_notify("Yakında aranabilir sandık yok")
+		roll()
 
 func use_first_aid() -> void:
 	if dead:
@@ -417,9 +565,10 @@ func toggle_flashlight() -> void:
 	_notify("Fener açık — düşman görüşü arttı" if flashlight_on else "Fener kapalı — gizlilik aktif")
 
 func use_bat() -> void:
-	if dead or controls_locked or bat_timer > 0.0:
+	if dead or controls_locked or bat_timer > 0.0 or roll_left > 0.0:
 		return
 	bat_timer = BAT_COOLDOWN
+	rifle_reload = 0.0
 	var visual:= get_node_or_null("Visual")
 	if is_instance_valid(visual) and visual.has_method("trigger_swing"):
 		visual.trigger_swing()
@@ -459,10 +608,104 @@ func throw_molotov() -> void:
 	get_tree().current_scene.add_child(bottle)
 	bottle.global_position = global_position + Vector3(0, 1.1, 0) - global_transform.basis.z * 0.8
 	bottle.launch( - global_transform.basis.z, 16.0)
+	var thrower:= _visual()
+	if thrower != null and thrower.has_method("throw_item"):
+		thrower.throw_item()
 	_sfx("swing", -6.0)
 
+## Ateş düğmesi. "pressed": bu karede basıldı; tek atışlı silah basılı tutunca sürmez.
+func fire(pressed:= true) -> void:
+	if weapon_slot == 0:
+		fire_rifle(pressed)
+	elif pressed:
+		fire_shotgun()
+
+func reload() -> void:
+	if weapon_slot == 0:
+		reload_rifle()
+	else:
+		reload_shotgun()
+
+func fire_rifle(pressed:= true) -> void:
+	if dead or controls_locked or rifle_reload > 0.0 or roll_left > 0.0 or _swap_left > 0.0:
+		return
+	if rifle_ammo <= 0:
+		if rifle_reserve > 0:
+			reload_rifle()
+		elif pressed:
+			_sfx("dry", -4.0)
+			if shotgun_ammo + shotgun_reserve > 0:
+				_notify("Mermi bitti, ikinci silaha geçildi")
+				equip_slot(1)
+			else:
+				_notify("Mermi bitti!")
+		return
+	var gun:= get_node_or_null("WeaponPivot/Gun3D")
+	if not is_instance_valid(gun):
+		return
+	gun.bloom = heat + clampf(Vector2(velocity.x, velocity.z).length() / 8.0, 0.0, 1.0) * 0.012
+	if crouched:
+		gun.bloom -= float(gun.spread) * 0.25
+	if not gun.fire(self, camera, focused):
+		return
+	var stats:= current_gun()
+	rifle_ammo -= 1
+	heat = minf(HEAT_MAX, heat + float(stats.bloom))
+	_after_shot(stats)
+	if rifle_ammo == 0:
+		reload_rifle()
+
+## Atışın ortak hissi: ses, tepme, namlunun yükselmesi, titreşim.
+func _after_shot(stats: Dictionary) -> void:
+	_since_shot = 0.0
+	var visual:= _visual()
+	if visual != null and visual.has_method("trigger_shoot"):
+		visual.trigger_shoot(true)
+	_sfx(str(stats.sound), 0.0)
+	var kick:= float(stats.kick) * (0.55 if focused else 1.0) * (0.75 if crouched else 1.0)
+	shake(clampf(kick * 0.75, 0.16, 0.7))
+	_recoil = maxf(_recoil, minf(1.0, kick + 0.15))
+	var climb:= 0.0085 * kick
+	if _climb < 0.09:
+		_climb += climb * 0.8
+		$CameraPivot.rotation.x = minf($CameraPivot.rotation.x + climb, deg_to_rad(35))
+	rotation.y += randf_range(-0.0035, 0.0035) * kick
+	buzz(12 if bool(stats.auto) else 28)
+
+func buzz(ms: int) -> void:
+	if OS.has_feature("mobile") and MobileInputManager.vibration:
+		Input.vibrate_handheld(ms)
+
+func reload_rifle() -> void:
+	var gun:= ARSENAL.gun(primary_id)
+	if dead or rifle_reload > 0.0 or rifle_ammo >= int(gun.mag) or rifle_reserve <= 0 or roll_left > 0.0:
+		return
+	rifle_reload = float(gun.reload)
+	_reload_steps = 0
+	var visual:= _visual()
+	if visual != null and visual.has_method("trigger_reload"):
+		visual.trigger_reload(rifle_reload)
+
+func _load_magazine(delta: float) -> void:
+	if rifle_reload <= 0.0:
+		return
+	var gun:= ARSENAL.gun(primary_id)
+	var before:= 1.0 - rifle_reload / float(gun.reload)
+	rifle_reload = maxf(0.0, rifle_reload - delta)
+	var done:= 1.0 - rifle_reload / float(gun.reload)
+	for step in [[0.2, "mag_out"], [0.62, "mag_in"], [0.86, "bolt"]]:
+		if before < float(step[0]) and done >= float(step[0]):
+			_sfx(str(step[1]), -4.0)
+	if rifle_reload <= 0.0:
+		var load_count:= mini(int(gun.mag) - rifle_ammo, rifle_reserve)
+		rifle_ammo += load_count
+		rifle_reserve -= load_count
+
 func fire_shotgun() -> void:
-	if dead or controls_locked or shotgun_timer > 0.0 or (reload_timer > 0.0 and shotgun_ammo == 0):
+	if weapon_slot != 1:
+		equip_slot(1)
+		_swap_left = 0.0
+	if dead or controls_locked or roll_left > 0.0 or _swap_left > 0.0 or shotgun_timer > 0.0 or (reload_timer > 0.0 and shotgun_ammo == 0):
 		return
 	if shotgun_ammo <= 0:
 		if shotgun_reserve > 0:
@@ -477,18 +720,15 @@ func fire_shotgun() -> void:
 	reload_timer = 0.0
 	shotgun_timer = gun.interval
 	shotgun_ammo -= 1
-	var visual:= _visual()
-	if visual != null and visual.has_method("trigger_shoot"):
-		visual.trigger_shoot()
-	_sfx("pistol" if PlayerProfile.loadout.weapon == "pistol" else "shotgun", 0.0)
-	shake(0.38 if focused else 0.75)
-	_recoil = 1.0
+	_after_shot(ARSENAL.gun(secondary_id))
 	if shotgun_ammo == 0 and not was_reloading:
 		reload_shotgun()
 
 func reload_shotgun() -> void:
 	if dead or reload_timer > 0.0 or shotgun_ammo >= MAG_SIZE or shotgun_reserve <= 0:
 		return
+	if weapon_slot != 1:
+		equip_slot(1)
 	reload_timer = SHELL_TIME
 	var reload_visual:= _visual()
 	if reload_visual != null and reload_visual.has_method("trigger_reload"):
@@ -501,6 +741,8 @@ func take_damage(amount: float, source:= Vector3.INF) -> void:
 		return
 	health = maxf(0.0, health - amount)
 	invulnerable = 0.65
+	buzz(70)
+	_sfx("hurt", -6.0)
 	if not is_instance_valid(hud):
 		_find_hud()
 	if is_instance_valid(hud):
@@ -523,6 +765,8 @@ func take_damage(amount: float, source:= Vector3.INF) -> void:
 
 func _die() -> void:
 	dead = true
+	crouched = false
+	_sfx("death", -3.0)
 	_notify("ARINMA SENİ ALDI")
 	var visual:= _visual()
 	if visual != null and visual.has_method("die"):

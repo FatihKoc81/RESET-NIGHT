@@ -100,6 +100,8 @@ func save_game() -> bool:
             "flashlight_on": bool(player.flashlight_on),
             "shotgun_ammo": int(player.shotgun_ammo),
             "shotgun_reserve": int(player.shotgun_reserve),
+            "rifle_ammo": int(player.rifle_ammo),
+            "rifle_reserve": int(player.rifle_reserve),
             "bat_durability": float(player.bat_durability)
         },
         "survival_stats": {
@@ -173,6 +175,8 @@ func load_game() -> bool:
     player.flashlight.set_enabled(player.flashlight_on)
     player.shotgun_ammo = int(stats.get("shotgun_ammo", 2))
     player.shotgun_reserve = int(stats.get("shotgun_reserve", 20))
+    player.rifle_ammo = int(stats.get("rifle_ammo", player.rifle_ammo))
+    player.rifle_reserve = int(stats.get("rifle_reserve", player.rifle_reserve))
     player.bat_durability = clampf(float(stats.get("bat_durability", 100.0)), 0.0, 100.0)
     var bag: Node = player.get_node_or_null("InventoryManager")
     if is_instance_valid(bag):

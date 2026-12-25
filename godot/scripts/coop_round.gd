@@ -3,6 +3,7 @@ extends Node
 const Member := preload("res://scripts/teammate.gd")
 const EnemyScene := preload("res://scenes/enemies/Enemy.tscn")
 const Bottle := preload("res://scenes/weapons/Molotov.tscn")
+const ARSENAL := preload("res://scripts/arsenal.gd")
 const KINDS := ["walker","runner","brute","gunner","boss","shield","thrower","sniper"]
 const OFFSETS := [Vector3.ZERO,Vector3(-1.7,0,0),Vector3(1.7,0,0),Vector3(0,0,2)]
 const PERIOD := 1.0/15.0
@@ -137,10 +138,10 @@ func use(kind: int) -> void:
 	if not NetworkManager.live or director.finished or player.controls_locked or player.dead:
 		return
 	if NetworkManager.is_host:
-		NetworkManager.cue.rpc("swing" if kind == 1 else "shot",1,player.position)
+		NetworkManager.cue.rpc("swing" if kind == 1 else "shot",1,Vector3(ARSENAL.GUNS.keys().find(player.current_gun_id()),0,0))
 	else:
 		var view: Vector2 = Vector2(player.rotation.y,player.get_node("CameraPivot").rotation.x)
-		NetworkManager.action.rpc_id(1,kind,view,str(PlayerProfile.loadout.weapon),player.focused)
+		NetworkManager.action.rpc_id(1,kind,view,player.current_gun_id(),player.focused)
 
 func perform(id: int, kind: int, angle: Vector2, weapon: String, focused: bool) -> void:
 	if not members.has(id) or director.intro_active or director.finished or not angle.is_finite():
@@ -152,13 +153,16 @@ func perform(id: int, kind: int, angle: Vector2, weapon: String, focused: bool) 
 	var aim := yaw * Basis(Vector3.RIGHT,clampf(angle.y,-.96,.62))
 	match kind:
 		0:
-			if weapon not in ["standard","pistol","breach"]:
+			if not ARSENAL.GUNS.has(weapon):
 				return
-			m.gun.configure(weapon)
+			if m.gun.id != weapon:
+				m.gun.configure(weapon)
+				m.visual.set_weapon(str(ARSENAL.GUNS[weapon].model))
 			if not m.gun.fire_from(m, m.position+Vector3.UP*1.42+yaw.x*.24,aim,focused):
 				return
 			m.visual.trigger_shoot()
-			NetworkManager.cue.rpc("shot",id,m.position)
+			Sfx.play_at(str(ARSENAL.GUNS[weapon].sound),m.position+Vector3.UP,-3.0,50.0)
+			NetworkManager.cue.rpc("shot",id,Vector3(ARSENAL.GUNS.keys().find(weapon),0,0))
 		1:
 			if m.bat_wait>0:
 				return
@@ -228,7 +232,7 @@ func _send_world() -> void:
 			next_foe += 1
 			foe.set_meta("net_id", next_foe)
 		hostile.append_array(PackedFloat32Array([foe.get_meta("net_id"),KINDS.find(foe.kind),foe.position.x,foe.position.y,
-			foe.position.z,foe.rotation.y,foe.health,foe.max_health,int(foe.hunting),2 if foe._aim_left>0 else int(foe.pending_hit>0 or foe._throw_left>0)]))
+			foe.position.z,foe.rotation.y,foe.health,foe.max_health,int(foe.hunting),2 if foe._aim_left>0 else (3 if foe.ducked else int(foe.pending_hit>0 or foe._throw_left>0))]))
 	NetworkManager.snapshot.rpc(_stats(),people,soldiers,hostile)
 
 func apply_stats(s: PackedFloat32Array) -> void:
@@ -319,6 +323,8 @@ func apply_state(s: PackedFloat32Array, people: PackedFloat32Array, soldiers: Pa
 		if hostile[i+9]==1 and not row[3]:
 			foe._visual().trigger_swing()
 		row[3] = hostile[i+9]==1
+		foe.ducked = hostile[i+9]==3
+		foe._visual().crouched = foe.ducked
 		if hostile[i+9]==2:
 			foe.laser_to(foe.global_position + Vector3.UP*1.2 - foe.global_basis.z*26.0,false)
 		else:
@@ -353,10 +359,19 @@ func receive_cue(event: String, number: int, pos: Vector3) -> void:
 			if members.has(number):
 				var m: CharacterBody3D = members[number]
 				if event=="shot":
+					# Atanın silahı da gelir: herkes elinde doğru silahı görür.
+					var gun: String = ARSENAL.GUNS.keys()[clampi(int(pos.x),0,ARSENAL.GUNS.size()-1)]
+					m.visual.set_weapon(str(ARSENAL.GUNS[gun].model))
 					m.visual.trigger_shoot()
-					m.gun._muzzle_flash()
+					Sfx.play_at(str(ARSENAL.GUNS[gun].sound),m.position+Vector3.UP,-3.0,50.0)
+					var layer: Node = preload("res://scripts/iz_katmani.gd").of(get_tree().current_scene)
+					if layer != null:
+						layer.streak(m.visual.muzzle_point(),m.visual.muzzle_point()-m.global_basis.z*26.0,Color(1.0,0.72,0.34),0.028)
 				else:
 					m.visual.trigger_swing()
+		"foe":
+			if enemies.has(number):
+				enemies[number][0].show_shot(pos)
 		"reward":
 			var bonus := PlayerProfile.reward_kill(number)
 			director.kill_credits += bonus.y

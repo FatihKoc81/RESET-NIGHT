@@ -32,13 +32,13 @@ func _ready() -> void:
 	add_child(shape)
 	visual = MODEL.new()
 	visual.model = ["survivor","swat","defender_f","raider_punk_f"][slot]
-	visual.weapon = "shotgun"
+	visual.weapon = "tufek"
 	visual.mask_style = -2
 	add_child(visual)
 	gun = GUN.instantiate()
 	gun.position = Vector3(.33,1.25,-.32)
 	add_child(gun)
-	gun.configure("standard")
+	gun.configure("tufek")
 	tag = Label3D.new()
 	tag.position.y = 2.19
 	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED

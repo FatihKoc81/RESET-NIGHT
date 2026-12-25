@@ -20,7 +20,7 @@ var last_hp := 0.0
 var kits := 0
 var immortal := false
 var built := 0
-var shots := 0
+var clock := 0.0
 var far_best := INF
 var far_time := 0.0
 var quiet := 0.0
@@ -63,7 +63,6 @@ func _run() -> void:
 		kits = 0
 		warps = 0
 		built = 0
-		shots = 0
 		focus = null
 		last_pos = p.global_position
 		var limit := 60 * 1100
@@ -84,7 +83,7 @@ func _run() -> void:
 			last_hp = p.health
 		for action in ["move_forward", "move_back", "move_left", "move_right"]:
 			Input.action_release(action)
-		print("SIM ", JSON.stringify({"ch": chapter, "turn": turn, "won": d.won, "sec": int(d.elapsed), "hurt": int(hurt), "low": int(low), "kits": kits, "kills": d.kills, "wave": d.wave, "stage": d.stage, "shells": p.shotgun_reserve + p.shotgun_ammo, "shots": shots, "warps": warps, "by": by_stage.map(func(v): return int(v)), "timeout": limit <= 0}))
+		print("SIM ", JSON.stringify({"ch": chapter, "turn": turn, "won": d.won, "sec": int(d.elapsed), "hurt": int(hurt), "low": int(low), "kits": kits, "kills": d.kills, "wave": d.wave, "stage": d.stage, "shells": p.shotgun_reserve + p.shotgun_ammo, "rounds": p.rifle_reserve + p.rifle_ammo, "warps": warps, "by": by_stage.map(func(v): return int(v)), "timeout": limit <= 0}))
 	paused = false
 	current_scene.queue_free()
 	for i in range(6):
@@ -137,6 +136,7 @@ func _think(delta: float) -> void:
 	if p.dead:
 		return
 	react -= delta
+	clock += delta
 	side_left -= delta
 	dodge -= delta
 	if side_left <= 0.0:
@@ -193,7 +193,7 @@ func _think(delta: float) -> void:
 		var want := atan2(-dir.x, -dir.z)
 		yaw = rotate_toward(yaw, want + randfn(0.0, 0.03), 5.5 * delta)
 		p.get_node("CameraPivot").rotation.x = lerp_angle(p.get_node("CameraPivot").rotation.x, 0.0, 0.2)
-		if p.shotgun_reserve + p.shotgun_ammo == 0:
+		if p.shotgun_reserve + p.shotgun_ammo + p.rifle_ammo + p.rifle_reserve == 0:
 			# Fişek bitti: sopayla üstüne git.
 			walk = dir if far > 2.2 else side * 0.6
 		elif far < 5.0:
@@ -205,15 +205,18 @@ func _think(delta: float) -> void:
 			p.rotation.y = yaw
 			p.use_bat()
 		elif aligned and far < 15.0:
-			if focus.kind == "shield" and focus._guards_against(p.global_position) and far > 3.0 and p.shotgun_reserve < 12:
+			if focus.kind == "shield" and focus._guards_against(p.global_position) and far > 3.0 and p.rifle_reserve < 60:
 				pass
 			else:
 				p.rotation.y = yaw
 				p.force_update_transform()
-				var had: int = p.shotgun_ammo
-				p.fire_shotgun()
-				if p.shotgun_ammo < had:
-					shots += 1
+				# İnsan gibi: yakında pompalı, uzakta kısa seriler.
+				if p.rifle_ammo + p.rifle_reserve == 0 or (far < 4.5 and p.weapon_slot == 1 and p.shotgun_ammo > 0):
+					p.fire_shotgun()
+				else:
+					p.equip_slot(0)
+					if fmod(clock, 0.95) < 0.5:
+						p.fire(true)
 		if far > 6.0 and far < 13.0 and int(bag.inventory["molotov"]) > 0 and aligned:
 			var crowd := 0
 			for e in get_nodes_in_group("enemies"):
@@ -224,7 +227,9 @@ func _think(delta: float) -> void:
 	else:
 		if walk != Vector3.ZERO:
 			yaw = rotate_toward(yaw, atan2(-walk.x, -walk.z), 5.0 * delta)
-		if p.shotgun_ammo < p.MAG_SIZE:
+		if p.weapon_slot == 0 and p.rifle_ammo < 14:
+			p.reload_rifle()
+		elif p.weapon_slot == 1 and p.shotgun_ammo < p.MAG_SIZE:
 			p.reload_shotgun()
 	# Ateşten çık, lazerden kaç.
 	for node in current_scene.get_children():

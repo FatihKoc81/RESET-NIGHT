@@ -11,6 +11,9 @@ const PITCH_MAX:= 35.0
 var move_vector: Vector2 = Vector2.ZERO
 var is_flashlight_on:= true
 var touch_sensitivity:= DEFAULT_SENSITIVITY
+var vibration:= true
+## Hedef işareti düşmanın üstündeyken tüfek kendiliğinden atar.
+var auto_fire:= false
 var _look_touch:= -1
 var _player: Node3D
 var _camera_pivot: Node3D
@@ -77,6 +80,8 @@ func _install_gamepad_mappings() -> void:
 	_bind_button("pause_game", JOY_BUTTON_START)
 	_bind_axis("fire_shotgun", JOY_AXIS_TRIGGER_RIGHT, 1.0)
 	_bind_axis("attack", JOY_AXIS_TRIGGER_LEFT, 1.0)
+	_bind_button("crouch", JOY_BUTTON_BACK)
+	_bind_button("swap_weapon", JOY_BUTTON_DPAD_LEFT)
 
 	_bind_button("ui_accept", JOY_BUTTON_A)
 	_bind_button("ui_cancel", JOY_BUTTON_B)
@@ -137,6 +142,10 @@ func _find_camera() -> void:
 	if is_instance_valid(_player):
 		_camera_pivot = _player.get_node_or_null("CameraPivot")
 
+## Ateş düğmesinde sürüklenen parmak da nişanı çevirir.
+func look_by(relative: Vector2) -> void:
+	_rotate_camera(relative)
+
 func _rotate_camera(relative: Vector2) -> void:
 	_find_camera()
 	if not _can_look():
@@ -166,10 +175,20 @@ func _can_look() -> bool:
 func set_touch_sensitivity(value: float) -> void:
 	touch_sensitivity = clampf(value, 0.001, 0.015)
 	var config:= ConfigFile.new()
+	config.load(SETTINGS_PATH)
 	config.set_value("touch", "sensitivity", touch_sensitivity)
+	config.save(SETTINGS_PATH)
+
+func set_option(key: String, on: bool) -> void:
+	set(key, on)
+	var config:= ConfigFile.new()
+	config.load(SETTINGS_PATH)
+	config.set_value("touch", key, on)
 	config.save(SETTINGS_PATH)
 
 func _load_settings() -> void:
 	var config:= ConfigFile.new()
 	if config.load(SETTINGS_PATH) == OK:
 		touch_sensitivity = clampf(float(config.get_value("touch", "sensitivity", DEFAULT_SENSITIVITY)), 0.001, 0.015)
+		vibration = bool(config.get_value("touch", "vibration", true))
+		auto_fire = bool(config.get_value("touch", "auto_fire", false))

@@ -702,7 +702,7 @@ func _show_settings() -> void :
 	if VERSION_NAME.ends_with("-test"):
 		_add_button("TEST   •   BÜTÜN YILLARI AÇ", _open_all_years, 54)
 	_add_page_title("EMEĞİ GEÇENLER")
-	_body.add_child(_label("Yazı tipleri: Anton ve Barlow Condensed (SIL Open Font License).\nMenü görselleri oyun sahibinin tasarımından.\nİnsanlar: Microsoft Rocketbox (MIT), DanlyVostok ve SpatialNeglect (CC BY 4.0). Hareketler: Mesh2Motion (CC0).\nAraçlar: Comrade1280 (CC BY 4.0). Çevre binaları: Daniel Zhabotinsky (CC BY 4.0).\nKaplama ve eşyalar: Poly Haven ve ambientCG (CC0). Modeller oyun için uyarlandı.\nCC BY 4.0: creativecommons.org/licenses/by/4.0", 15, "#c4b9b4"))
+	_body.add_child(_label("Yazı tipleri: Anton ve Barlow Condensed (SIL Open Font License).\nMenü görselleri oyun sahibinin tasarımından.\nİnsanlar: Microsoft Rocketbox (MIT), DanlyVostok ve SpatialNeglect (CC BY 4.0). Hareketler: Mesh2Motion (CC0).\nSilahlar: r4m, wburton, Stein Games, Vintar (CC BY 4.0) ve Microsoft Rocketbox (MIT). Sesler: Freesound ve Kenney (CC0).\nAraçlar: Comrade1280 (CC BY 4.0). Çevre binaları: Daniel Zhabotinsky (CC BY 4.0).\nKaplama ve eşyalar: Poly Haven ve ambientCG (CC0). Modeller oyun için uyarlandı.\nCC BY 4.0: creativecommons.org/licenses/by/4.0", 15, "#c4b9b4"))
 	_add_button("OYUNDAN ÇIK", _exit_game, 50)
 	_add_button("←  ANA MENÜ", _show_home, 64)
 	_back_action = _show_home

@@ -4,7 +4,7 @@ extends CharacterBody3D
 ## kısa seriler hâlinde ateş eder. Düşman nişancılar yakındaki müttefike de ateş eder; canı biten
 ## müttefik ölmez, yaralanıp yere çöker ve 15 sn sonra yarım canla yeniden kalkar.
 
-const EFEKT := preload("res://scripts/efekt.gd")
+const LAYER := preload("res://scripts/iz_katmani.gd")
 const HUMAN_RAIDER := preload("res://scenes/enemies/HumanRaider.tscn")
 ## Oyuncunun yanlarında (kamerayı kapatmasınlar diye arkasında değil).
 const SLOTS := [Vector3(2.8, 0, 0.6), Vector3(-2.8, 0, 0.6), Vector3(4.8, 0, 1.6), Vector3(-4.8, 0, 1.6)]
@@ -27,8 +27,6 @@ var _cooldown := 1.0
 var _burst := 0
 var _enemy: Node3D
 var _shot_flash := 0.0
-var _tracer_mesh: BoxMesh
-var _tracer_mat: StandardMaterial3D
 var health := MAX_HEALTH
 var downed := false
 var _down_left := 0.0
@@ -49,7 +47,7 @@ func _ready() -> void:
 	_visual.name = "Visual"
 	_visual.set("model", "swat" if side == "attack" else "random_defender")
 	_visual.set("mask_style", -2)
-	_visual.set("weapon", "shotgun")
+	_visual.set("weapon", ["tufek", "makineli"][slot % 2])
 	add_child(_visual)
 	var tag := Label3D.new()
 	_tag = tag
@@ -63,11 +61,6 @@ func _ready() -> void:
 	tag.position = Vector3(0, 2.15, 0)
 	tag.no_depth_test = false
 	add_child(tag)
-	_tracer_mesh = BoxMesh.new()
-	_tracer_mesh.size = Vector3(0.02, 0.02, 1.0)
-	_tracer_mat = StandardMaterial3D.new()
-	_tracer_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_tracer_mat.albedo_color = Color(1.0, 0.85, 0.5)
 	_cooldown = randf_range(0.6, 1.4)
 	_yaw = rotation.y
 
@@ -158,7 +151,7 @@ func _fire() -> void:
 	if _burst <= 0:
 		_burst = randi_range(2, 3)
 	_burst -= 1
-	_cooldown = 0.22 if _burst > 0 else randf_range(1.3, 2.1)
+	_cooldown = 0.13 if _burst > 0 else randf_range(1.2, 2.0)
 	if _visual != null and _visual.has_method("trigger_shoot"):
 		_visual.trigger_shoot()
 	var d := global_position.distance_to(_enemy.global_position)
@@ -169,23 +162,10 @@ func _fire() -> void:
 		_enemy.take_damage(DAMAGE, false, global_position)
 	else:
 		aim += Vector3(randf_range(-0.9, 0.9), randf_range(-0.3, 0.7), randf_range(-0.9, 0.9))
-	_tracer(muzzle, aim)
-	var sfx := get_node_or_null("/root/Sfx")
-	if sfx != null:
-		sfx.play_at("pistol", muzzle, -9.0, 40.0)
-
-func _tracer(from: Vector3, to: Vector3) -> void:
-	EFEKT.muzzle(get_tree().current_scene, from, (to - from).normalized(), 0.8, false)
-	var line := MeshInstance3D.new()
-	line.mesh = _tracer_mesh
-	line.material_override = _tracer_mat
-	line.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	get_tree().current_scene.add_child(line)
-	var length := from.distance_to(to)
-	line.global_position = (from + to) * 0.5
-	line.look_at_from_position(line.global_position, to, Vector3.UP)
-	line.scale = Vector3(1, 1, length)
-	get_tree().create_timer(0.06).timeout.connect(line.queue_free)
+	var layer: Node = LAYER.of(get_tree().current_scene)
+	if layer != null:
+		layer.streak(_visual.muzzle_point() if _visual != null else muzzle, aim, Color(1.0, 0.72, 0.34), 0.026)
+	Sfx.play_at("makineli" if slot % 2 == 1 else "tufek", muzzle, -10.0, 45.0)
 
 func take_damage(amount: float) -> void:
 	if downed:

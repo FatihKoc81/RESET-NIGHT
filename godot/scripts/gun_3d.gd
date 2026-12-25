@@ -1,8 +1,12 @@
 extends Node3D
-
+## Atış hesabı: her mermi ışınla aranır, kafadan vuruş ayrı sayılır; iz, delik, kan ve toz çizilir.
 
 signal fired
 const EFEKT := preload("res://scripts/efekt.gd")
+const ARSENAL := preload("res://scripts/arsenal.gd")
+const LAYER := preload("res://scripts/iz_katmani.gd")
+const HEAD_MULT := 2.0
+const HEAD_RADIUS := 0.17
 @export var damage_per_pellet:= 14.0
 @export var pellet_count:= 6
 @export var max_distance:= 32.0
@@ -11,18 +15,27 @@ const EFEKT := preload("res://scripts/efekt.gd")
 
 var _cooldown:= 0.0
 var interval:= 0.8
+var id := "standard"
+## Üst üste atışta açılan dağılım (oyuncu yönetir).
+var bloom := 0.0
 
-func configure(id: String) -> void:
+func configure(gun_id: String) -> void:
 	$Receiver.hide()
 	$Barrel.hide()
-	interval = 0.32 if id == "pistol" else 0.8
-	pellet_count = 1 if id == "pistol" else (8 if id == "breach" else 6)
-	damage_per_pellet = 46.0 if id == "pistol" else 14.0
-	spread = 0.008 if id == "pistol" else (0.043 if id == "breach" else 0.07)
+	id = gun_id
+	var g := ARSENAL.gun(gun_id)
+	interval = float(g.interval)
+	pellet_count = int(g.pellets)
+	damage_per_pellet = float(g.damage)
+	spread = float(g.spread)
+	max_distance = float(g.range)
+	aim_assist_dot = 0.985 if bool(g.auto) else 0.975
 
+func _physics_process(delta: float) -> void:
+	_cooldown = maxf(-0.02, _cooldown - delta)
 
-func _process(delta: float) -> void:
-	_cooldown = maxf(0.0, _cooldown - delta)
+func ready_to_fire() -> bool:
+	return _cooldown <= 0.0
 
 func fire(shooter: CharacterBody3D, camera: Camera3D, focused:= false) -> bool:
 	if NetworkManager.live:
@@ -30,44 +43,95 @@ func fire(shooter: CharacterBody3D, camera: Camera3D, focused:= false) -> bool:
 			return false
 		NetworkManager.team.use(0)
 		if not NetworkManager.is_host:
-			_cooldown = interval
-			_muzzle_flash()
+			_cooldown = maxf(0.02, interval + _cooldown)
+			_client_streak(shooter, camera, focused)
 			fired.emit()
 			return true
 	return fire_from(shooter,camera.global_position,camera.global_basis,focused)
 
+## Konuk oyuncuda isabeti ev sahibi hesaplar; iz yalnız görüntüdür.
+func _client_streak(shooter: CharacterBody3D, camera: Camera3D, focused: bool) -> void:
+	var from := camera.global_position
+	var to := from - camera.global_basis.z * max_distance
+	var query := PhysicsRayQueryParameters3D.create(from, to, 3)
+	query.exclude = [shooter.get_rid()]
+	var hit := shooter.get_world_3d().direct_space_state.intersect_ray(query)
+	_streak(shooter, to if hit.is_empty() else hit.position)
+
 func fire_from(shooter: CharacterBody3D, origin: Vector3, aim: Basis, focused: bool) -> bool:
 	if _cooldown > 0.0:
 		return false
-	_cooldown = interval
+	_cooldown = maxf(0.02, interval + _cooldown)
+	var scene := get_tree().current_scene
+	var layer: Node = LAYER.of(scene)
 	var forward := -aim.z
 	if not focused:
 		forward = _assist_direction(origin, forward)
-	var cone:= spread * (0.38 if focused else 1.0)
+	var cone:= (spread + bloom) * (0.38 if focused else 1.0)
 	var sounded:= false
 	var splashes := 0
+	var marks := 0
+	# Kameranın hemen önündeki cisim (duvar dibinde omuz üstü) mermiyi kesmesin.
+	var skip := maxf(0.0, (shooter.global_position + Vector3.UP * 1.3 - origin).dot(-aim.z) - 0.35)
 	for pellet in range(pellet_count):
 		var jitter:= Vector3(randf_range( - cone, cone), randf_range( - cone * 0.7, cone * 0.7), 0.0)
 		var direction:= (forward + aim * jitter).normalized()
-		var query:= PhysicsRayQueryParameters3D.create(origin, origin + direction * max_distance)
+		var start := origin + direction * skip
+		var query:= PhysicsRayQueryParameters3D.create(start, origin + direction * max_distance)
 		query.exclude = [shooter.get_rid()]
 		query.collision_mask = 3
 		var hit:= shooter.get_world_3d().direct_space_state.intersect_ray(query)
-		if not hit.is_empty() and hit.collider.is_in_group("enemies"):
+		if hit.is_empty():
+			if pellet < 2:
+				_streak(shooter, origin + direction * max_distance)
+			continue
+		var at: Vector3 = hit.position
+		if pellet < 3:
+			_streak(shooter, at)
+		var body: Object = hit.collider
+		if body.is_in_group("enemies"):
+			var head := _is_head(body, start, direction)
 			if not sounded:
-				Sfx.play_at("hit", hit.position, -4.0, 28.0)
+				Sfx.play_at("headshot" if head else "flesh", at, -2.0, 34.0)
 				sounded = true
 			if splashes < 2:
-				EFEKT.blood(get_tree().current_scene, hit.position, -direction * 0.4 + Vector3.UP * 0.3)
+				EFEKT.blood(scene, at, -direction * 0.5 + Vector3.UP * 0.25, 1.35 if head else 1.0)
 				splashes += 1
-			hit.collider.take_damage(damage_per_pellet, true, shooter.global_position)
-			if hit.collider.has_method("knockback"):
-				hit.collider.knockback(shooter.global_position, 2.5)
-		elif not hit.is_empty() and pellet % 3 == 0:
-			EFEKT.impact(get_tree().current_scene, hit.position, hit.normal)
-	_muzzle_flash()
+				if layer != null and randf() < 0.45:
+					layer.pool(Vector3(at.x, body.global_position.y + 0.02, at.z) + Vector3(direction.x, 0, direction.z) * randf_range(0.5, 1.3), randf_range(0.35, 0.7))
+			if head and body.has_method("mark_head"):
+				body.mark_head()
+			body.take_damage(damage_per_pellet * (HEAD_MULT if head else 1.0), true, shooter.global_position)
+			if body.has_method("knockback"):
+				body.knockback(shooter.global_position, 2.5 if pellet_count > 1 else 0.7)
+		else:
+			if marks < 3:
+				marks += 1
+				if layer != null and body is StaticBody3D:
+					layer.hole(at, hit.normal, 0.17 if pellet_count == 1 else 0.12)
+				if marks == 1 or pellet % 3 == 0:
+					EFEKT.impact(scene, at, hit.normal)
+				if marks == 1:
+					Sfx.play_at("ricochet" if randf() < 0.2 else "wall", at, -8.0, 26.0)
 	fired.emit()
 	return true
+
+func _streak(shooter: Node3D, to: Vector3) -> void:
+	var layer: Node = LAYER.of(get_tree().current_scene)
+	if layer == null:
+		return
+	var visual := shooter.get_node_or_null("Visual")
+	if visual == null and "visual" in shooter:
+		visual = shooter.visual
+	var from: Vector3 = visual.muzzle_point() if visual != null and visual.has_method("muzzle_point") else global_position
+	layer.streak(from, to, Color(1.0, 0.72, 0.34), 0.03 if pellet_count == 1 else 0.022)
+
+func _is_head(enemy: Object, from: Vector3, direction: Vector3) -> bool:
+	var visual: Node = enemy.get_node_or_null("Visual")
+	if visual == null or not visual.has_method("head_point"):
+		return false
+	var to: Vector3 = visual.head_point() - from
+	return (to - direction * to.dot(direction)).length() < HEAD_RADIUS * float(visual.scale.y)
 
 func _assist_direction(origin: Vector3, forward: Vector3) -> Vector3:
 	var best:= forward
@@ -75,14 +139,10 @@ func _assist_direction(origin: Vector3, forward: Vector3) -> Vector3:
 	for enemy in get_tree().get_nodes_in_group("enemies"):
 		if not is_instance_valid(enemy):
 			continue
-		var target_position: Vector3 = enemy.global_position + Vector3.UP * 1.2
+		var target_position: Vector3 = enemy.global_position + Vector3.UP * (0.8 if bool(enemy.get("ducked")) else 1.2)
 		var to_enemy:= (target_position - origin).normalized()
 		var alignment:= forward.dot(to_enemy)
 		if alignment > best_dot:
 			best_dot = alignment
 			best = forward.lerp(to_enemy, 0.7).normalized()
 	return best
-
-func _muzzle_flash() -> void:
-	var dir := -global_transform.basis.z
-	EFEKT.muzzle(get_tree().current_scene, global_transform * Vector3(0, 0.02, -0.8), dir)

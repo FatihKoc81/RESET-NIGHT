@@ -1,3 +1,11 @@
 SİLAHLAR - KAYNAK VE LİSANS
 shotgun, pistol: Microsoft Rocketbox Avatar Library, (c) 2020 Microsoft, MIT (metin: ../kisiler/LICENSE.txt)
 sopa, sise, kalkan: RESET NIGHT için üretildi. Ahşap/pas dokusu Poly Haven (CC0), kumaş dokusu ambientCG (CC0).
+
+Aşağıdaki dört silah Creative Commons Attribution 4.0 (CC BY 4.0, creativecommons.org/licenses/by/4.0) ile lisanslıdır;
+ticari kullanım serbesttir, yapımcıların adı oyunda EMEĞİ GEÇENLER ekranında da yazar. Oyun için sadeleştirildi,
+yeniden dokulandı, şarjörü ayrıldı; oyundaki adları geneldir, marka kullanılmaz.
+tufek: "HK 416 A7 (free download)", r4m, sketchfab.com/3d-models/hk-416-a7-free-download-a16768f0ffa24737a4fe324a411cfbd9
+kalas: "Ak47", wburton, sketchfab.com/3d-models/ak47-831519a097d84e079fd8bc4b15e5b57d
+makineli: "MP5 | PBR | High Poly", Stein Games, sketchfab.com/3d-models/mp5-pbr-high-poly-60ec470e41ff47368c792dd6caa74529
+durbunlu: "Dragunov SVD", Vintar, sketchfab.com/3d-models/dragunov-svd-e3520e52a0d547b6b7c7ff2726161702

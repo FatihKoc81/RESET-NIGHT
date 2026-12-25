@@ -24,6 +24,9 @@ func _run() -> void:
 	elif args[1] == "gez":
 		for c in args[2].split(","):
 			await _tour(int(c))
+	elif args[1] == "savas":
+		for c in args[2].split(","):
+			await _battle(int(c))
 	elif args[1] == "leke":
 		await _blot()
 	elif args[1] == "tani":
@@ -149,6 +152,103 @@ func _night(chapter: int, card: bool) -> void:
 		d._update_relay()
 		await create_timer(1.0).timeout
 		await shot("jenerator")
+
+## Çatışma kareleri: oyuncunun kendi kamerası ve yandan bakış.
+func _battle(chapter: int) -> void:
+	await _night(chapter, false)
+	var p: CharacterBody3D = get_first_node_in_group("player")
+	var foes := get_nodes_in_group("enemies")
+	var tag := "savas-%02d-" % chapter
+	p.toggle_focus()
+	await create_timer(0.6).timeout
+	for i in range(6):
+		p.fire(true)
+		await physics_frame
+		await physics_frame
+	p.fire(true)
+	await shot(tag + "nisan")
+	p.toggle_focus()
+	await create_timer(0.5).timeout
+	for foe in foes:
+		if is_instance_valid(foe) and not foe.dead:
+			foe._shot_look(p.global_position + Vector3(randf_range(-1.5, 1.5), 1.2, 0))
+	p.fire(true)
+	await physics_frame
+	await shot(tag + "ates")
+	for i in range(2):
+		if i < foes.size() and is_instance_valid(foes[i]):
+			foes[i].mark_head()
+			foes[i].take_damage(9999.0, true, p.global_position)
+	await create_timer(0.35).timeout
+	await shot(tag + "imha")
+	p.toggle_crouch()
+	await create_timer(0.7).timeout
+	p.fire(true)
+	await shot(tag + "egil")
+	p.equip_slot(1)
+	await create_timer(0.7).timeout
+	await shot(tag + "pompali")
+	p.fire(true)
+	await shot(tag + "pompali-ates")
+	p.toggle_crouch()
+	p.equip_slot(0)
+	await create_timer(0.6).timeout
+	# Yandan: hareketlerin duruşu.
+	for foe in foes:
+		if is_instance_valid(foe):
+			foe.queue_free()
+	var cam := Camera3D.new()
+	cam.fov = 40.0
+	current_scene.add_child(cam)
+	cam.make_current()
+	for layer in root.find_children("*", "CanvasLayer", true, false):
+		layer.offset = Vector2(9000, 0)
+	var place := func() -> void:
+		cam.global_position = p.global_position + Vector3(-3.1, 1.5, -2.2)
+		cam.look_at(p.global_position + Vector3(0, 0.95, 0))
+	place.call()
+	await shot(tag + "yan-bekle")
+	p.fire(true)
+	await create_timer(0.12).timeout
+	p.fire(true)
+	await shot(tag + "yan-ates")
+	p.rifle_ammo = 3
+	p.reload_rifle()
+	await create_timer(0.95).timeout
+	await shot(tag + "yan-sarjor")
+	await create_timer(1.6).timeout
+	Input.action_press("move_forward", 1.0)
+	await create_timer(0.7).timeout
+	place.call()
+	await shot(tag + "yan-kos")
+	p.fire(true)
+	await create_timer(0.1).timeout
+	place.call()
+	await shot(tag + "yan-kos-ates")
+	p.toggle_crouch()
+	await create_timer(0.6).timeout
+	place.call()
+	await shot(tag + "yan-egil-kos")
+	p.toggle_crouch()
+	p.stamina = 100.0
+	await create_timer(0.3).timeout
+	p.roll()
+	await create_timer(0.24).timeout
+	place.call()
+	await shot(tag + "yan-yuvarlan")
+	Input.action_release("move_forward")
+	await create_timer(0.8).timeout
+	p.toggle_crouch()
+	p.fire(true)
+	await create_timer(0.7).timeout
+	p.fire(true)
+	place.call()
+	await shot(tag + "yan-egil-ates")
+	p.toggle_crouch()
+	cam.global_position = p.global_position + Vector3(1.2, 1.7, 3.0)
+	cam.look_at(p.global_position + Vector3(0, 1.1, 0))
+	await create_timer(0.5).timeout
+	await shot(tag + "arka")
 
 ## Haritayı dolaşan boş kareler (arayüzsüz, insan boyundan).
 func _tour(chapter: int) -> void:

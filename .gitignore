@@ -4,3 +4,4 @@ godot/**/*.import
 !godot/assets/maskeler/*.import
 !godot/assets/silahlar/*.import
 !godot/assets/gercek/**/*.import
+!godot/assets/audio/gercek/*.import

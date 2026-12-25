@@ -17,14 +17,34 @@ var _cache_lock:= Mutex.new()
 var _synth_lock:= Mutex.new()
 var _bake_task:= -1
 const ALL_SOUNDS:= ["logo_hit", "heli", "explosion", "eas", "siren", "wind", "radio", "shotgun", "swing", "hit", "step1", "step2", "step3", "step4", "punch", "pistol", "reload", "objective", "pickup", "glass", "fire_burst", "horn", "heartbeat", "fire", "clang", "rain", "thunder"]
-const STEPS:= ["step1", "step2", "step3", "step4"]
+## Gerçek kayıtlar (assets/audio/gercek, hepsi CC0): ad -> [dosya, çeşit sayısı, ses farkı dB, perde oynaması].
+## Listede olmayan adlar aşağıda sentezlenir.
+const REAL:= {
+	"tufek": ["tufek", 4, -2.0, 0.035], "makineli": ["makineli", 3, -3.0, 0.035], "kalas": ["kalas", 4, -1.0, 0.035],
+	"shotgun": ["pompali", 3, 0.0, 0.03], "pistol": ["tabanca", 3, -1.0, 0.03], "sniper": ["durbunlu", 2, 1.0, 0.02],
+	"far_shot": ["uzak", 4, 2.0, 0.08], "mag_out": ["sarjor_cik", 2, 0.0, 0.04], "mag_in": ["sarjor_tak", 3, 0.0, 0.04],
+	"bolt": ["kurma", 3, 0.0, 0.03], "reload": ["fisek", 3, 2.0, 0.05], "dry": ["bos", 2, 0.0, 0.03], "draw": ["cek", 2, 0.0, 0.04],
+	"button": ["dugme", 2, -4.0, 0.02], "pickup": ["canta", 3, 0.0, 0.05], "bandage": ["sargi", 2, 0.0, 0.04],
+	"cloth": ["kumas", 3, 0.0, 0.08], "roll": ["kumas", 3, 3.0, 0.08], "flesh": ["isabet", 5, 0.0, 0.08], "headshot": ["kafa", 3, 0.0, 0.05],
+	"hit": ["darbe", 3, 0.0, 0.07], "punch": ["darbe", 3, -3.0, 0.1], "fall": ["dusme", 2, 0.0, 0.08], "glass": ["cam", 2, 0.0, 0.05],
+	"clang": ["metal", 4, 0.0, 0.08], "ricochet": ["metal", 4, -5.0, 0.16], "explosion": ["patlama", 2, 0.0, 0.05],
+	"far_explosion": ["uzak_patlama", 1, 0.0, 0.1], "fire_burst": ["tutusma", 2, 0.0, 0.05], "pain": ["inleme", 8, 0.0, 0.07],
+	"hurt": ["inleme", 8, 0.0, 0.04], "death": ["olum", 5, 0.0, 0.05], "swing": ["savurma", 4, 0.0, 0.08],
+	"hit_tick": ["dugme", 2, 0.0, 0.02], "kill_tick": ["kafa", 3, -2.0, 0.02],
+	"step": ["adim", 5, 0.0, 0.08], "wall": ["beton", 5, -3.0, 0.1], "tin": ["teneke", 3, 0.0, 0.1]
+}
+const REAL_LOOPS:= {"fire": "ates", "rain": "yagmur", "wind": "ruzgar"}
+const THUNDER:= ["gok_yakin1", "gok_yakin2", "gok_uzak1"]
+const REAL_DIR:= "res://assets/audio/gercek/"
+const VOICES:= 16
+const MAX_POINTS:= 18
 
 func _ready() -> void :
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_rng.seed = 7331
 	_noise.seed = 7331
 	_bake_task = WorkerThreadPool.add_task(_bake_all, false, "Sfx sentez")
-	for i in range(8):
+	for i in range(VOICES):
 		var p:= AudioStreamPlayer.new()
 		p.bus = "Master"
 		add_child(p)
@@ -37,7 +57,11 @@ func _exit_tree() -> void :
 
 func _bake_all() -> void :
 	for sound in ALL_SOUNDS:
-		_ensure(sound)
+		if not REAL.has(sound) and not REAL_LOOPS.has(sound) and sound != "thunder" and not sound.begins_with("step"):
+			_ensure(sound)
+	for sound in REAL:
+		for i in range(int(REAL[sound][1])):
+			_sample(str(REAL[sound][0]) + str(i + 1) + ".wav")
 
 func _ensure(sound: String) -> AudioStreamWAV:
 	_cache_lock.lock()
@@ -57,52 +81,112 @@ func _ensure(sound: String) -> AudioStreamWAV:
 	_synth_lock.unlock()
 	return ready
 
-const IMPACTS:= [preload("res://assets/audio/impact0.166.wav"), preload("res://assets/audio/impact2.203.wav")]
-var _impact_index:= 0
+var _samples:= {}
+var _last:= {}
+var _voice:= 0
 
-func stream(sound: String) -> AudioStreamWAV:
-	if sound in ["hit", "punch"]:
-		_impact_index = 1 - _impact_index
-		return IMPACTS[_impact_index]
+func _sample(file: String) -> AudioStream:
+	_cache_lock.lock()
+	var ready: AudioStream = _samples.get(file)
+	_cache_lock.unlock()
+	if ready != null:
+		return ready
+	ready = load(REAL_DIR + file) as AudioStream
+	_cache_lock.lock()
+	_samples[file] = ready
+	_cache_lock.unlock()
+	return ready
+
+func stream(sound: String) -> AudioStream:
+	if REAL.has(sound):
+		var info: Array = REAL[sound]
+		var count:= int(info[1])
+		# Aynı kayıt art arda iki kez çalmaz.
+		var pick:= _rng.randi() % count
+		if count > 1 and pick == int(_last.get(sound, -1)):
+			pick = (pick + 1) % count
+		_last[sound] = pick
+		return _sample(str(info[0]) + str(pick + 1) + ".wav")
+	if REAL_LOOPS.has(sound):
+		var looped:= _sample(str(REAL_LOOPS[sound]) + ".ogg")
+		if looped is AudioStreamOggVorbis:
+			(looped as AudioStreamOggVorbis).loop = true
+		return looped
+	if sound == "thunder":
+		return _sample(str(THUNDER[_rng.randi() % THUNDER.size()]) + ".wav")
 	return _ensure(sound)
+
+func _gain(sound: String) -> float:
+	return float(REAL[sound][2]) if REAL.has(sound) else 0.0
+
+func _jitter(sound: String, fallback: float) -> float:
+	return float(REAL[sound][3]) if REAL.has(sound) else fallback
 
 
 func play(sound: String, volume_db:= 0.0, pitch_jitter:= 0.06) -> void :
+	# Sıradaki boş ses; hepsi doluysa en eskisi kesilir.
 	var player: AudioStreamPlayer = null
-	for p in _pool:
+	for i in range(_pool.size()):
+		var p:= _pool[(_voice + i) % _pool.size()]
 		if not p.playing:
 			player = p
+			_voice = (_voice + i + 1) % _pool.size()
 			break
 	if player == null:
-		player = _pool[0]
+		player = _pool[_voice]
+		_voice = (_voice + 1) % _pool.size()
 	player.stream = stream(sound)
-	player.volume_db = volume_db
-	player.pitch_scale = 1.0 + _rng.randf_range( - pitch_jitter, pitch_jitter)
+	player.volume_db = volume_db + _gain(sound)
+	var wobble:= _jitter(sound, pitch_jitter)
+	player.pitch_scale = 1.0 + _rng.randf_range( - wobble, wobble)
 	player.play()
 
+var _points: Array[AudioStreamPlayer3D] = []
+var _point:= 0
 
-func play_at(sound: String, where: Vector3, volume_db:= 0.0, max_distance:= 45.0) -> void :
+## Uzayda bir noktadan ses. Çalarlar hazır havuzdan gelir; uzak silah sesi boğuk ve yankılıdır.
+func play_at(sound: String, where: Vector3, volume_db:= 0.0, max_distance:= 45.0, pitch:= 1.0) -> void :
 	var scene:= get_tree().current_scene
 	if scene == null:
 		return
-	var p:= AudioStreamPlayer3D.new()
+	var eye:= get_viewport().get_camera_3d()
+	if eye != null:
+		var far:= eye.global_position.distance_to(where)
+		if far > max_distance:
+			return
+		if far > 20.0 and sound in ["tufek", "makineli", "kalas", "pistol", "shotgun", "sniper"]:
+			sound = "far_shot"
+	var p: AudioStreamPlayer3D = null
+	for i in range(_points.size() - 1, -1, -1):
+		if not is_instance_valid(_points[i]):
+			_points.remove_at(i)
+	for other in _points:
+		if not other.playing:
+			p = other
+			break
+	if p == null and _points.size() < MAX_POINTS:
+		p = AudioStreamPlayer3D.new()
+		add_child(p)
+		_points.append(p)
+	if p == null:
+		_point = (_point + 1) % _points.size()
+		p = _points[_point]
 	p.stream = stream(sound)
-	p.volume_db = volume_db
+	p.volume_db = volume_db + _gain(sound)
 	p.max_distance = max_distance
-	p.unit_size = 6.0
-	p.pitch_scale = 1.0 + _rng.randf_range(-0.07, 0.07)
-	scene.add_child(p)
+	p.unit_size = 7.0
+	var wobble:= _jitter(sound, 0.07)
+	p.pitch_scale = pitch + _rng.randf_range( - wobble, wobble)
 	p.global_position = where
-	p.finished.connect(p.queue_free)
 	p.play()
 
 
 func step(volume_db:= -13.0) -> void :
-	play(STEPS[_rng.randi() % STEPS.size()], volume_db, 0.08)
+	play("step", volume_db, 0.08)
 
 
 func step_at(where: Vector3, volume_db:= -16.0) -> void :
-	play_at(STEPS[_rng.randi() % STEPS.size()], where, volume_db, 16.0)
+	play_at("step", where, volume_db, 16.0)
 
 
 func loop_at(sound: String, owner_node: Node3D, volume_db:= -10.0, max_distance:= 22.0) -> AudioStreamPlayer3D:
