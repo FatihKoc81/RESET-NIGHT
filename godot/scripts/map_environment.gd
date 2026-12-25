@@ -972,8 +972,7 @@ func _build_tasks() -> void:
 		body.set("model", "defender_f")
 		body.set("mask_style", -2)
 		_wounded.add_child(body)
-		body.rotation.x = -1.35
-		body.position = Vector3(0, 0.18, 0.6)
+		body.call("pose", "Sit")
 		var tag := Label3D.new()
 		tag.text = "ONBAŞI EFE • YARALI"
 		tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED

@@ -129,6 +129,7 @@ func _apply_saved_character() -> void:
 	var selected:= str(PlayerProfile.loadout.weapon)
 	visual.set("weapon", "pistol" if selected == "pistol" else "shotgun")
 	visual.set("outfit", PlayerProfile.loadout.outfit)
+	visual.set("melee_prop", true)
 	var gun = get_node("WeaponPivot/Gun3D")
 	gun.configure(selected)
 	visual.name = "Visual"
@@ -489,6 +490,9 @@ func reload_shotgun() -> void:
 	if dead or reload_timer > 0.0 or shotgun_ammo >= MAG_SIZE or shotgun_reserve <= 0:
 		return
 	reload_timer = SHELL_TIME
+	var reload_visual:= _visual()
+	if reload_visual != null and reload_visual.has_method("trigger_reload"):
+		reload_visual.trigger_reload()
 	_sfx("reload", -6.0)
 	_notify("Dolduruluyor…")
 

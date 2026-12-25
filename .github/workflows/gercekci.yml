@@ -1,0 +1,213 @@
+name: RESET NIGHT gerçekçi görünüm denemesi
+# Yalnız bu geliştirme dalında çalışır. Commit iletisindeki etiketler işleri seçer:
+# [denetim] [sim] [resim] [apk]. Çıktı claude/gercek-cikti dalına yazılır.
+on:
+  push:
+    branches: [claude/gercekci-gorunum]
+permissions:
+  contents: write
+concurrency:
+  group: gercekci
+  cancel-in-progress: true
+env:
+  GODOT_ZIP: https://github.com/godotengine/godot-builds/releases/download/4.6.3-stable/Godot_v4.6.3-stable_linux.x86_64.zip
+jobs:
+  hazirla:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Godot 4.6.3
+        run: |
+          set -euo pipefail
+          mkdir -p gd out
+          curl -fsSL --retry 3 "$GODOT_ZIP" -o g.zip
+          unzip -oq g.zip -d gd && mv gd/Godot_v4.6.3* gd/godot
+          gd/godot --version
+      - uses: actions/cache@v4
+        with: { path: godot/.godot, key: "godot-ice-${{ github.sha }}", restore-keys: godot-ice- }
+      - name: İçe aktar
+        run: |
+          set -uo pipefail
+          timeout 600 gd/godot --headless --path godot --import > out/import.log 2>&1 || true
+          timeout 300 gd/godot --headless --path godot --import > out/import2.log 2>&1 || true
+          grep -E "SCRIPT ERROR|Parse Error|ERROR:" -A3 out/import2.log | head -80 > out/import-hata.txt || true
+          cat out/import-hata.txt
+          # Her betik tek tek de derlensin: içe aktarma hepsini açmaz.
+          cat > /tmp/derle.gd <<'G'
+          extends SceneTree
+          func _initialize():
+          	var bad := 0
+          	for f in DirAccess.get_files_at("res://scripts"):
+          		if f.ends_with(".gd"):
+          			var s = load("res://scripts/" + f)
+          			if s == null or not s.can_instantiate():
+          				bad += 1
+          				print("BOZUK ", f)
+          	print("DERLEME ", "TEMIZ" if bad == 0 else "HATALI")
+          	quit(bad)
+          G
+          sed -i 's/^          //' /tmp/derle.gd; cp /tmp/derle.gd godot/_derle.gd
+          code=0; timeout 120 gd/godot --headless --path godot --script res://_derle.gd > out/derle.log 2>&1 || code=$?
+          rm -f godot/_derle.gd*; grep -E "BOZUK|DERLEME|ERROR|at:" out/derle.log | head -60
+          tar -cf proje.tar gd godot tools
+          echo "KOD=$code" >> $GITHUB_ENV
+      - uses: actions/upload-artifact@v4
+        if: env.KOD == '0'
+        with: { name: proje, path: proje.tar, retention-days: 1, compression-level: 1 }
+      - uses: actions/upload-artifact@v4
+        with: { name: out-import, path: out, retention-days: 1 }
+      - run: test "$KOD" = 0
+  denetim:
+    needs: hazirla
+    if: contains(github.event.head_commit.message, '[denetim]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        t: [years, harbor, scenes, ekip2, ekip3, ekip4]
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: proje }
+      - run: |
+          tar -xf proje.tar; mkdir -p out
+          export RN_TEST=1; t=${{ matrix.t }}; code=0
+          case $t in
+            ekip*) GODOT=$PWD/gd/godot bash tools/verify_liman.sh ${t#ekip} > out/denetim-$t.log 2>&1 || code=$?;;
+            *) mkdir -p prof; XDG_DATA_HOME=$PWD/prof timeout 300 gd/godot --headless --path godot --script res://scripts/validate_$t.gd > out/denetim-$t.log 2>&1 || code=$?;;
+          esac
+          echo "== $t cikis $code" > out/ozet-$t.txt
+          grep -E "ERROR|PASS|OK|TIMEOUT|^YIL" -A2 out/denetim-$t.log | head -90 >> out/ozet-$t.txt || true
+          cat out/ozet-$t.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'out-denetim-${{ matrix.t }}', path: out, retention-days: 1 }
+  sim:
+    needs: hazirla
+    if: contains(github.event.head_commit.message, '[sim]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        ch: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: proje }
+      - run: |
+          tar -xf proje.tar; mkdir -p out
+          run() { mkdir -p prof/$1; XDG_DATA_HOME=$PWD/prof/$1 timeout 500 gd/godot --headless --fixed-fps 60 --path godot --script res://scripts/validate_sim.gd -- ${{ matrix.ch }} $2 $3 $4 $5 > out/sim-${{ matrix.ch }}-$1.log 2>&1; }
+          run olumsuz 8 1 0 defense & run yalin 6 0 0 defense & run gelismis 6 0 1 defense & run taarruz 4 0 1 attack & wait
+          grep -h "^SIM" out/*.log || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'out-sim-${{ matrix.ch }}', path: out, retention-days: 1 }
+  resim:
+    needs: hazirla
+    if: contains(github.event.head_commit.message, '[resim]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        is: ['kart 1,2,3', 'kart 4,5,6,7', 'kart 8,9,10', 'oyun 1', 'oyun 3', 'oyun 4,5', 'oyun 6,7', 'oyun 9,10', 'ekran 0']
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: proje }
+      - run: |
+          tar -xf proje.tar; mkdir -p out prof
+          sudo apt-get update -qq; sudo apt-get install -y -qq xvfb libgl1-mesa-dri libegl1 libxcursor1 libxinerama1 libxrandr2 libxi6 > /dev/null
+          set -- ${{ matrix.is }}
+          res=1600x720; [ "$1" = kart ] && res=660x420
+          XDG_DATA_HOME=$PWD/prof timeout 420 xvfb-run -a -s "-screen 0 1700x900x24" gd/godot --path godot --audio-driver Dummy --rendering-driver opengl3 --resolution $res --windowed --script res://scripts/validate_shots.gd -- $PWD/out $1 $2 > "out/resim-$1-$2.log" 2>&1 || true
+          tail -5 out/resim-*.log; ls out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'out-resim-${{ strategy.job-index }}', path: out, retention-days: 1 }
+  apk:
+    needs: hazirla
+    if: contains(github.event.head_commit.message, '[apk]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: proje }
+      - uses: actions/cache@v4
+        id: kalip
+        with: { path: kalip, key: godot-463-android-kalip }
+      - if: steps.kalip.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p kalip
+          curl -fsSL --retry 3 https://github.com/godotengine/godot-builds/releases/download/4.6.3-stable/Godot_v4.6.3-stable_export_templates.tpz -o t.tpz
+          echo '3fbe2c0e2dec9d537ab9ec97bcf8da91dcf23357fc51f67092dd068d839290a8  t.tpz' | sha256sum -c -
+          unzip -oqj t.tpz 'templates/android_release.apk' 'templates/android_debug.apk' 'templates/version.txt' -d kalip
+      - name: İmzasız APK (telefon ve öykünücü)
+        run: |
+          set -euo pipefail
+          tar -xf proje.tar; mkdir -p out apk
+          T=$HOME/.local/share/godot/export_templates/4.6.3.stable; mkdir -p $T; cp kalip/* $T/
+          C=$HOME/.config/godot; mkdir -p $C
+          J=$(dirname $(dirname $(readlink -f $(command -v java))))
+          printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\n' "$ANDROID_HOME" "$J" > $C/editor_settings-4.6.tres
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          # Ayrı test uygulaması: elimizde 1.26.x anahtarı yok, onun üstüne kurulamaz.
+          sed -i 's/godot3d.merge.test/godot3d.yillar.test/; s/package\/name="RESET NIGHT"/package\/name="RESET NIGHT Test"/; s/package\/signed=true/package\/signed=false/' godot/export_presets.cfg
+          sed -i 's/architectures\/x86_64=true/architectures\/x86_64=false/' godot/export_presets.cfg
+          gd/godot --headless --path godot --export-release Android $PWD/apk/telefon-ham.apk > out/apk.log 2>&1 || { tail -60 out/apk.log; exit 1; }
+          sed -i 's/architectures\/x86_64=false/architectures\/x86_64=true/; s/architectures\/arm64-v8a=true/architectures\/arm64-v8a=false/' godot/export_presets.cfg
+          gd/godot --headless --path godot --export-release Android $PWD/apk/pc-ham.apk > out/apk-pc.log 2>&1 || { tail -60 out/apk-pc.log; exit 1; }
+          $BT/zipalign -f -P 16 4 apk/telefon-ham.apk out/RESET-NIGHT-imzasiz.apk
+          $BT/zipalign -f -P 16 4 apk/pc-ham.apk apk/pc.apk
+          keytool -genkeypair -keystore k.p12 -storetype PKCS12 -storepass gecici1 -alias a -dname CN=gecici -keyalg RSA -keysize 2048 -validity 30 2>/dev/null
+          $BT/apksigner sign --ks k.p12 --ks-pass pass:gecici1 apk/pc.apk
+          $BT/aapt2 dump badging out/RESET-NIGHT-imzasiz.apk | grep -E "^package|native-code|application-label:|sdkVersion|targetSdk" | tee out/apk-kimlik.txt
+          ls -la out apk | tee -a out/apk-kimlik.txt
+      - name: Sanal telefonda aç
+        continue-on-error: true
+        timeout-minutes: 14
+        run: |
+          set +e
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH" ANDROID_AVD_HOME=$RUNNER_TEMP/avd
+          mkdir -p $ANDROID_AVD_HOME; img='system-images;android-33;google_apis;x86_64'; tools=$ANDROID_HOME/cmdline-tools/latest/bin
+          yes | $tools/sdkmanager --install platform-tools emulator "$img" > sdk.log 2>&1
+          echo no | $tools/avdmanager create avd --force -n R -k "$img" --device pixel_4 --path $ANDROID_AVD_HOME/R.avd
+          [ -f $ANDROID_AVD_HOME/R.ini ] || printf 'avd.ini.encoding=UTF-8\npath=%s/R.avd\ntarget=android-33\n' "$ANDROID_AVD_HOME" > $ANDROID_AVD_HOME/R.ini
+          sudo chmod 666 /dev/kvm
+          emulator -avd R -no-window -no-audio -no-boot-anim -no-snapshot -gpu swangle_indirect -camera-back none -camera-front none -memory 3072 -cores 3 > emu.log 2>&1 &
+          for n in {1..100}; do [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 3; done
+          adb shell wm size 720x1600; adb shell wm density 300
+          id=com.fatihkoc.resetnight.godot3d.yillar.test
+          adb shell settings put secure immersive_mode_confirmations confirmed
+          adb install --no-streaming apk/pc.apk; adb logcat -c
+          adb shell am start -W -n "$(adb shell cmd package resolve-activity --brief $id | tr -d '\r' | tail -1)"
+          sleep 25; adb exec-out screencap -p > out/tel-1.png
+          for i in 1 2 3; do adb shell input tap 1500 60; sleep 3; done; sleep 12; adb exec-out screencap -p > out/tel-2.png
+          adb shell input tap 1320 150; sleep 6; adb exec-out screencap -p > out/tel-3-yillar.png
+          adb shell input tap 190 330; sleep 5; adb exec-out screencap -p > out/tel-4-brifing.png
+          adb shell input tap 800 485; sleep 25; adb exec-out screencap -p > out/tel-5.png
+          adb shell input tap 800 200; sleep 12; adb exec-out screencap -p > out/tel-6-oyun.png
+          adb logcat -d -s godot Godot AndroidRuntime libc DEBUG > out/tel-gunluk.txt
+          adb shell pidof $id && echo ACIK | tee out/tel-durum.txt
+          grep -E "SCRIPT ERROR|FATAL|Fatal|ERROR" out/tel-gunluk.txt | head -20 | tee -a out/tel-durum.txt
+          tail -20 sdk.log emu.log > out/tel-kurulum.txt
+          adb emu kill || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: out-apk, path: out, retention-days: 1 }
+  topla:
+    needs: [hazirla, denetim, sim, resim, apk]
+    if: always() && contains(github.event.head_commit.message, '[')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: 'out-*', path: cikti, merge-multiple: true }
+      - run: |
+          mkdir y && cp -r cikti y/ && cd y && echo "$GITHUB_SHA" > cikti/SURUM
+          # indir/ içindeki imzalı test APK'sı korunur; bağlantısı kopmasın.
+          git clone -q --depth 1 -b claude/gercek-cikti "https://github.com/$GITHUB_REPOSITORY" ../eski && cp -r ../eski/indir . || true
+          git init -q && git checkout -q -b c && git add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Deneme çıktısı $GITHUB_SHA"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" c:refs/heads/claude/gercek-cikti

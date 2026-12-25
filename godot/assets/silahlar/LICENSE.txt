@@ -1,0 +1,3 @@
+SİLAHLAR - KAYNAK VE LİSANS
+shotgun, pistol: Microsoft Rocketbox Avatar Library, (c) 2020 Microsoft, MIT (metin: ../kisiler/LICENSE.txt)
+sopa, sise, kalkan: RESET NIGHT için üretildi. Ahşap/pas dokusu Poly Haven (CC0), kumaş dokusu ambientCG (CC0).
