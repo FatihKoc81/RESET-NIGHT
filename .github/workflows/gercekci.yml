@@ -13,6 +13,7 @@ env:
   GODOT_ZIP: https://github.com/godotengine/godot-builds/releases/download/4.6.3-stable/Godot_v4.6.3-stable_linux.x86_64.zip
 jobs:
   hazirla:
+    if: ${{ !contains(github.event.head_commit.message, '[indir]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -278,7 +279,7 @@ jobs:
         with: { name: 'out-onizle-${{ matrix.p }}', path: out, retention-days: 1 }
   topla:
     needs: [onizle, tani, hazirla, denetim, sim, resim, apk, sinema2]
-    if: always() && contains(github.event.head_commit.message, '[')
+    if: always() && contains(github.event.head_commit.message, '[') && !contains(github.event.head_commit.message, '[indir]')
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4

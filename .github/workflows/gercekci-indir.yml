@@ -1,0 +1,27 @@
+name: RESET NIGHT test APK'sını indirmeye koy
+# claude/gercek-indir dalına parça parça gönderilmiş imzalı APK'yı birleştirir ve aynı dala
+# Git LFS ile tek dosya olarak koyar (GitHub düz dosyada 100 MB'tan büyüğünü almaz).
+# Yalnız commit iletisinde [indir] varsa çalışır. Anahtar burada kullanılmaz, APK imzalı gelir.
+on:
+  push:
+    branches: [claude/gercekci-gorunum]
+permissions:
+  contents: write
+jobs:
+  indir:
+    if: contains(github.event.head_commit.message, '[indir]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      DEPO: https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}
+    steps:
+      - run: |
+          set -euo pipefail
+          git clone -q --depth 1 -b claude/gercek-indir "$DEPO" p
+          test -f p/OZET
+          mkdir -p y/indir; AD=$(awk '{print $2}' p/OZET); cat p/parca-* > "y/$AD"
+          cd y; sha256sum -c ../p/OZET
+          git init -q; git checkout -q -b c; git lfs install --local; git lfs track 'indir/*.apk'
+          cp ../p/OKU.md .; git add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "$AD"
+          git remote add origin "$DEPO"; git lfs push origin c; git push -qf origin c:refs/heads/claude/gercek-indir

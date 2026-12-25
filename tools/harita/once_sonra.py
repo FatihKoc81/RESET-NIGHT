@@ -1,7 +1,7 @@
 """Aynı açıdan önce (1.27.0) ve sonra (1.28.0) resimleri."""
 from PIL import Image,ImageDraw,ImageFont
 import os
-E='/home/claude/cikti0/cikti/'; Y='/home/claude/c1b/cikti/'; H='/mnt/project-files/reset-night/gercekci-1.28.0/'; os.makedirs(H,exist_ok=True)
+E='/home/claude/cikti0/cikti/'; Y='/home/claude/c3/cikti/'; H='/mnt/project-files/reset-night/gercekci-1.28.0/'; os.makedirs(H,exist_ok=True)
 F='/home/claude/reset-night/godot/assets/fonts/Anton-Regular.ttf'
 def ikili(ad,a,b,w=1600):
     A,B=[Image.open(p).convert('RGB') for p in (a,b)]; h=round(w*A.size[1]/A.size[0]); W=Image.new('RGB',(w,h*2+8),(150,20,20)); d=ImageDraw.Draw(W); f=ImageFont.truetype(F,46)
