@@ -1,0 +1,133 @@
+name: Publish exact RESET NIGHT 1.29 Internet build with rollback
+on:
+  push:
+    branches: [ publish/verified-reset-57 ]
+    paths: [ '.github/workflows/publish-verified-reset-57.yml' ]
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: reset-night-internet-release
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: FatihKoc81/RESET-NIGHT
+    steps:
+      - name: Verify exact pinned artifact, publish immutable version and rollback, then update Internet feed
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag=godot-android-latest
+          rollback=godot-android-rollback-1.21.1-v48
+          immutable=android-internet-1.29.0-v57
+          asset=RESET-NIGHT-GODOT-Android.apk
+          candidate=5fcdc65ec185d4a2ac5a820a6cdaae54ebc17608
+          artifact=17855640106
+          zip_sha=cd24bca6eab2e8d24d69e21893aac29a567b77f78bb0a5d2c7f57f3c5a694d34
+          new_sha=d6b116488b20a7dcd071a9c5f6d0da155a61ccd9d3d0e15828250a752f5aa6f0
+          meta_sha=3a1004fc41c7aa0a9c06158f9126e888289dca3aef7cbcfac260edb892067d9f
+          new_size=300819082
+          release_id=441632222
+          old_id=941032040
+          old_meta_id=941036165
+          old_sha=76187314855b8c5546f0cb154fad059ce7615dc69ce7419a6558e92b94f5be6c
+          old_meta_sha=1195b34110ade79a8a2d99035e5d1af481ddfe380a8faae136e7bc240fc731c2
+          original_body='Godot 4.3 native 3D Android APK. Package: com.fatihkoc.resetnight.godot3d. Version 1.21.1 (48).'
+          new_body='Godot 4.6.3 native 3D Android Internet APK. Package: com.fatihkoc.resetnight.godot3d. Version 1.29.0-test (57). Same verified signer; Claude exact gameplay source.'
+          stable_url="https://github.com/$GH_REPO/releases/download/$tag"
+          signer=ed07f2a4d97f5479b03bf59721273798a79b8c51e17ac3db9063a9f5834d4051
+          assert_original() {
+            gh api "repos/$GH_REPO/releases/$release_id" | jq -e --arg tag "$tag" --arg body "$original_body" --arg asset "$asset" --arg sha "sha256:$old_sha" --arg meta "sha256:$old_meta_sha" --argjson id "$old_id" --argjson mid "$old_meta_id" '.tag_name==$tag and .body==$body and .draft==false and .prerelease==false and (.assets|length)==2 and any(.assets[]; .id==$id and .name==$asset and .digest==$sha and .size==104213354) and any(.assets[]; .id==$mid and .name=="update.json" and .digest==$meta)'
+            [[ "$(gh api repos/$GH_REPO/releases/latest --jq .tag_name)" == mobile-latest ]]
+          }
+          verify_public() {
+            local url=$1 expected=$2 filename=$3
+            for attempt in $(seq 1 12); do
+              if curl -fsSL --max-time 45 -H 'Cache-Control: no-cache' -H 'Pragma: no-cache' "$url" -o "$filename" && echo "$expected  $filename" | sha256sum -c -; then return 0; fi
+              sleep 10
+            done
+            return 1
+          }
+          assert_original
+          [[ "$(gh api repos/$GH_REPO/actions/artifacts/$artifact --jq '.workflow_run.head_sha')" == "$candidate" ]]
+          gh api "repos/$GH_REPO/actions/artifacts/$artifact/zip" > candidate.zip
+          echo "$zip_sha  candidate.zip" | sha256sum -c -
+          unzip -q candidate.zip -d candidate
+          echo "$new_sha  candidate/$asset" | sha256sum -c -
+          echo "$meta_sha  candidate/update.json" | sha256sum -c -
+          jq -e --arg sha "$new_sha" --arg asset "$asset" --argjson bytes "$new_size" '.packageName=="com.fatihkoc.resetnight.godot3d" and .versionCode==57 and .versionName=="1.29.0-test" and .asset==$asset and .sha256==$sha and .bytes==$bytes' candidate/update.json
+          sdk=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
+          "$sdk" verify --print-certs "candidate/$asset" | grep -F "$signer"
+          mkdir -p original
+          verify_public "$stable_url/$asset" "$old_sha" "original/$asset"
+          verify_public "$stable_url/update.json" "$old_meta_sha" original/update.json
+          "$sdk" verify --print-certs "original/$asset" | grep -F "$signer"
+          tag_sha=$(gh api "repos/$GH_REPO/commits/$tag" --jq .sha)
+          # Create/verify rollback and version-specific immutable prereleases before touching live channel.
+          for release in "$rollback" "$immutable"; do
+            if [[ "$release" == "$rollback" ]]; then
+              src=original; ash="$old_sha"; msha="$old_meta_sha"; target="$tag_sha"; title="RESET NIGHT 1.21.1 (48) Internet rollback"
+            else
+              src=candidate; ash="$new_sha"; msha="$meta_sha"; target="$candidate"; title="RESET NIGHT 1.29.0 Test (57) Internet APK"
+            fi
+            if ! gh release view "$release" >/dev/null 2>&1; then
+              gh release create "$release" --target "$target" --title "$title" --notes "Exact verified Android Internet APK and metadata, SHA256 $ash. Not a Play release." --draft --prerelease --latest=false
+              gh release upload "$release" "$src/$asset"
+              gh release upload "$release" "$src/update.json"
+              gh release edit "$release" --draft=false --prerelease --latest=false
+            fi
+            gh api "repos/$GH_REPO/releases/tags/$release" | jq -e --arg asset "$asset" --arg ash "sha256:$ash" --arg msha "sha256:$msha" '.draft==false and .prerelease==true and (.assets|length)==2 and any(.assets[]; .name==$asset and .digest==$ash) and any(.assets[]; .name=="update.json" and .digest==$msha)'
+            base="https://github.com/$GH_REPO/releases/download/$release"
+            verify_public "$base/$asset" "$ash" verify.apk
+            verify_public "$base/update.json" "$msha" verify.json
+            cmp "$src/$asset" verify.apk
+            cmp "$src/update.json" verify.json
+            "$sdk" verify --print-certs verify.apk | grep -F "$signer"
+          done
+          assert_original
+          changed=0
+          recover() {
+            code=$?
+            if [[ "$code" != 0 && "$changed" == 1 ]]; then
+              set +e
+              snapshot=$(gh api "repos/$GH_REPO/releases/$release_id")
+              unknown=$(jq -r --arg asset "$asset" --arg old "sha256:$old_sha" --arg new "sha256:$new_sha" --arg om "sha256:$old_meta_sha" --arg nm "sha256:$meta_sha" '[.assets[] | select((.name!=$asset or (.digest!=$old and .digest!=$new)) and (.name!="update.json" or (.digest!=$om and .digest!=$nm)))]|length' <<<"$snapshot")
+              if [[ "$unknown" == 0 ]]; then
+                nid=$(jq -r --arg asset "$asset" --arg sha "sha256:$new_sha" '.assets[] | select(.name==$asset and .digest==$sha) | .id' <<<"$snapshot")
+                nmid=$(jq -r --arg sha "sha256:$meta_sha" '.assets[] | select(.name=="update.json" and .digest==$sha) | .id' <<<"$snapshot")
+                [[ -z "$nmid" ]] || gh api -X DELETE "repos/$GH_REPO/releases/assets/$nmid"
+                [[ -z "$nid" ]] || gh api -X DELETE "repos/$GH_REPO/releases/assets/$nid"
+                if ! jq -e --arg asset "$asset" --arg sha "sha256:$old_sha" 'any(.assets[]; .name==$asset and .digest==$sha)' <<<"$snapshot"; then gh release upload "$tag" "original/$asset"; fi
+                if ! jq -e --arg sha "sha256:$old_meta_sha" 'any(.assets[]; .name=="update.json" and .digest==$sha)' <<<"$snapshot"; then gh release upload "$tag" original/update.json; fi
+                gh api -X PATCH "repos/$GH_REPO/releases/$release_id" -f body="$original_body" >/dev/null
+                verify_public "$stable_url/$asset" "$old_sha" restored.apk
+                verify_public "$stable_url/update.json" "$old_meta_sha" restored.json
+              else
+                echo "Concurrent asset mutation; refusing to overwrite unfamiliar assets. Rollback and immutable releases are safe."
+              fi
+            fi
+            exit "$code"
+          }
+          trap recover EXIT
+          gh api -X DELETE "repos/$GH_REPO/releases/assets/$old_id"
+          changed=1
+          gh api "repos/$GH_REPO/releases/$release_id" | jq -e --arg sha "sha256:$old_meta_sha" --argjson mid "$old_meta_id" '(.assets|length)==1 and .assets[0].id==$mid and .assets[0].name=="update.json" and .assets[0].digest==$sha'
+          gh release upload "$tag" "candidate/$asset"
+          newid=$(gh api "repos/$GH_REPO/releases/$release_id" | jq -er --arg asset "$asset" --arg sha "sha256:$new_sha" --argjson bytes "$new_size" '.assets[] | select(.name==$asset and .digest==$sha and .size==$bytes) | .id')
+          verify_public "$stable_url/$asset?asset=$newid" "$new_sha" cachebusted.apk
+          verify_public "$stable_url/$asset" "$new_sha" published.apk
+          gh api "repos/$GH_REPO/releases/$release_id" | jq -e --arg asset "$asset" --arg sha "sha256:$new_sha" --arg msha "sha256:$old_meta_sha" --argjson id "$newid" --argjson mid "$old_meta_id" '(.assets|length)==2 and any(.assets[]; .id==$id and .name==$asset and .digest==$sha) and any(.assets[]; .id==$mid and .name=="update.json" and .digest==$msha)'
+          gh api -X DELETE "repos/$GH_REPO/releases/assets/$old_meta_id"
+          gh release upload "$tag" candidate/update.json
+          verify_public "$stable_url/update.json" "$meta_sha" published.json
+          gh api -X PATCH "repos/$GH_REPO/releases/$release_id" -f body="$new_body" >/dev/null
+          [[ "$(gh api repos/$GH_REPO/releases/latest --jq .tag_name)" == mobile-latest ]]
+          gh api "repos/$GH_REPO/releases/$release_id" | jq -e --arg tag "$tag" --arg body "$new_body" --arg asset "$asset" --arg sha "sha256:$new_sha" --arg meta "sha256:$meta_sha" '.tag_name==$tag and .body==$body and .draft==false and .prerelease==false and (.assets|length)==2 and any(.assets[]; .name==$asset and .digest==$sha) and any(.assets[]; .name=="update.json" and .digest==$meta)'
+          changed=0
+          gh release view "$tag" --json url,isPrerelease,isDraft,assets
+          gh release view "$rollback" --json url,isPrerelease,isDraft,assets
+          gh release view "$immutable" --json url,isPrerelease,isDraft,assets
