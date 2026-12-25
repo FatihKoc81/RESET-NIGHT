@@ -300,48 +300,8 @@ func _burning_barrel(pos: Vector3) -> void:
 func _flame_emitter(width: float) -> Node3D:
 	return EFEKT.flame(width)
 
-func _smoke_emitter() -> CPUParticles3D:
-	var smoke := CPUParticles3D.new()
-	smoke.amount = 16
-	smoke.lifetime = 5.0
-	smoke.position = Vector3(0, 0.9, 0)
-	smoke.direction = Vector3.UP
-	smoke.spread = 9.0
-	smoke.initial_velocity_min = 1.3
-	smoke.initial_velocity_max = 2.0
-	smoke.gravity = Vector3(0.30, 0.12, 0.1)
-	smoke.angle_min = -180.0
-	smoke.angle_max = 180.0
-	smoke.angular_velocity_min = -14.0
-	smoke.angular_velocity_max = 14.0
-	smoke.anim_offset_max = 1.0
-	var grow := Curve.new()
-	grow.add_point(Vector2(0, 0.30))
-	grow.add_point(Vector2(1, 1.0))
-	smoke.scale_amount_curve = grow
-	smoke.scale_amount_min = 0.8
-	smoke.scale_amount_max = 1.25
-	var quad := QuadMesh.new()
-	quad.size = Vector2(3.6, 3.6)
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	mat.particles_anim_h_frames = 4
-	mat.particles_anim_v_frames = 4
-	mat.particles_anim_loop = false
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.vertex_color_use_as_albedo = true
-	mat.albedo_texture = load("res://assets/gercek/efekt/duman.png")
-	quad.material = mat
-	smoke.mesh = quad
-	var ramp := Gradient.new()
-	ramp.set_color(0, Color(0.9, 0.45, 0.2, 0.0))
-	ramp.add_point(0.10, Color(0.60, 0.37, 0.25, 0.30))
-	ramp.add_point(0.35, Color(0.28, 0.26, 0.26, 0.26))
-	ramp.set_color(ramp.get_point_count() - 1, Color(0.20, 0.20, 0.22, 0.0))
-	smoke.color_ramp = ramp
-	smoke.visibility_range_end = 90.0
-	return smoke
+func _smoke_emitter() -> Node3D:
+	return EFEKT.smoke()
 
 func _particle_quad(size: float, color: Color, additive: bool) -> QuadMesh:
 	var quad := QuadMesh.new()

@@ -201,21 +201,22 @@ jobs:
     needs: hazirla
     if: contains(github.event.head_commit.message, '[sinema]')
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 60
     strategy:
-      max-parallel: 20
-      matrix: { p: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21] }
+      # Her plan: [ilk kare, saniye, kare sayısı]
+      matrix: { p: ['0 0 90', '90 3.0 82', '172 5.7333334 100', '272 9.0666667 106', '378 12.6 81', '459 15.3 57', '516 17.2 144'] }
     steps:
       - uses: actions/download-artifact@v4
         with: { name: proje }
       - run: |
-          tar -xf proje.tar; mkdir -p kare prof; cp tools/intro3d/intro_cine.gd godot/_tmp_cine.gd
+          set -- ${{ matrix.p }}; tar -xf proje.tar; mkdir -p kare prof; cp tools/intro3d/intro_cine.gd godot/_tmp_cine.gd
+          sed -i 's/viewport_width=1280/viewport_width=2400/; s/viewport_height=720/viewport_height=1080/' godot/project.godot
           sudo apt-get update -qq; sudo apt-get install -y -qq xvfb ffmpeg libgl1-mesa-dri libegl1 libxcursor1 libxinerama1 libxrandr2 libxi6 > /dev/null
-          XDG_DATA_HOME=$PWD/prof RN_CINE=1 timeout 2000 xvfb-run -a -s "-screen 0 2500x1200x24" gd/godot --path godot --audio-driver Dummy --rendering-driver opengl3 --resolution 2400x1080 --windowed --write-movie $PWD/kare/f.png --fixed-fps 30 --script res://_tmp_cine.gd -- ${{ matrix.p }} 30 > kare.log 2>&1 || true
+          XDG_DATA_HOME=$PWD/prof RN_CINE=1 timeout 2000 xvfb-run -a -s "-screen 0 2500x1200x24" gd/godot --path godot --audio-driver Dummy --rendering-driver opengl3 --resolution 2400x1080 --windowed --write-movie $PWD/kare/f.png --fixed-fps 30 --script res://_tmp_cine.gd -- $2 $3 > kare.log 2>&1 || true
           tail -5 kare.log; ls kare | wc -l; rm -f kare/*.wav
-          mkdir k2; i=0; for f in $(ls kare/*.png | sort | tail -30); do ffmpeg -v error -y -i $f -vf scale=1280:576:flags=lanczos k2/$(printf %05d $(( ${{ matrix.p }} * 30 + i ))).png; i=$((i+1)); done
+          mkdir k2; i=0; for f in $(ls kare/*.png | sort | tail -$3); do ffmpeg -v error -y -i $f -vf scale=1280:576:flags=lanczos k2/$(printf %05d $(( $1 + i ))).png; i=$((i+1)); done
       - uses: actions/upload-artifact@v4
-        with: { name: 'kare-${{ matrix.p }}', path: k2, retention-days: 1 }
+        with: { name: 'kare-${{ strategy.job-index }}', path: k2, retention-days: 1 }
   sinema2:
     needs: sinema
     runs-on: ubuntu-24.04
@@ -255,14 +256,15 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
-      matrix: { p: [3, 5, 7, 8] }
+      matrix: { p: [3, 7, 13, 19] }
     steps:
       - uses: actions/download-artifact@v4
         with: { name: proje }
       - run: |
           tar -xf proje.tar; mkdir -p out kare prof; cp tools/intro3d/intro_cine.gd godot/_tmp_cine.gd
+          sed -i 's/viewport_width=1280/viewport_width=2400/; s/viewport_height=720/viewport_height=1080/' godot/project.godot
           sudo apt-get update -qq; sudo apt-get install -y -qq xvfb libgl1-mesa-dri libegl1 libxcursor1 libxinerama1 libxrandr2 libxi6 imagemagick > /dev/null
-          for s in $(seq ${{ matrix.p }} 6 21); do
+          for s in ${{ matrix.p }}; do
             rm -f kare/*; XDG_DATA_HOME=$PWD/prof timeout 120 xvfb-run -a -s "-screen 0 2500x1200x24" gd/godot --path godot --audio-driver Dummy --rendering-driver opengl3 --resolution 2400x1080 --windowed --write-movie $PWD/kare/f.png --fixed-fps 30 --script res://_tmp_cine.gd -- $s.5 2 > k.log 2>&1 || true
             f=$(ls kare/*.png | sort | tail -1); convert $f -resize 1200x -quality 88 out/cine-$(printf %02d $s).jpg
           done; tail -5 k.log; grep -h "SCRIPT ERROR" -A2 k.log | head

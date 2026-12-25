@@ -51,15 +51,16 @@ func _initialize() -> void:
 	root.size = Vector2i(2400, 1080)
 	map = (load(MAP) as PackedScene).instantiate() as Node3D
 	root.add_child(map)
-	# Kareler parça parça çekilir: parçacıklar her parçada aynı anda aynı yerde olsun.
-	var order := 0
+	# Her plan ayrı çekilir; ateş, duman, kıvılcım ve lambalar planın kendi saniyesinden devam eder.
 	for node in map.find_children("*", "CPUParticles3D", true, false):
-		var dust := node as CPUParticles3D
-		order += 1
-		dust.use_fixed_seed = true
-		dust.seed = 1000 + order
-		dust.preprocess = 6.0 + start
-		dust.restart(true)
+		(node as CPUParticles3D).preprocess = 4.0
+		(node as CPUParticles3D).restart()
+	for node in map.find_children("*", "MeshInstance3D", true, false):
+		var mat := (node as MeshInstance3D).material_override as ShaderMaterial
+		if mat != null and mat.get_shader_parameter("evre") != null:
+			mat.set_shader_parameter("kay", start + 6.0)
+	map._time = start
+	_unpack()
 	var director := map.get_node_or_null("GameDirector")
 	if director != null:
 		director.queue_free()
@@ -74,6 +75,21 @@ func _initialize() -> void:
 	_overlay()
 	root.msaa_3d = Viewport.MSAA_2X
 	root.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
+
+## Kareler ekran kartsız makinede çizilir; dokular baştan açılınca çekim beş kat hızlanır.
+func _unpack() -> void:
+	var cache := {}
+	for mat in map.gercek.materials:
+		for key in ["alb", "nor", "orm", "lm_a", "lm_b", "yon", "pano", "gurultu"]:
+			var tex := mat.get_shader_parameter(key) as Texture2D
+			if tex == null:
+				continue
+			if not cache.has(tex):
+				var img := tex.get_image()
+				if img.is_compressed():
+					img.decompress()
+				cache[tex] = ImageTexture.create_from_image(img)
+			mat.set_shader_parameter(key, cache[tex])
 
 func _sky() -> void:
 	var env_node := map.get_node("WorldEnvironment") as WorldEnvironment
@@ -125,7 +141,7 @@ func _cast() -> void:
 	# Yüzleri seçtiren soğuk sokak ışığı; duvarlara değmez.
 	fill = OmniLight3D.new()
 	fill.light_color = Color(0.78, 0.85, 1.0)
-	fill.light_energy = 2.2
+	fill.light_energy = 3.0
 	fill.omni_range = 13.0
 	fill.light_cull_mask &= ~2
 	map.add_child(fill)
