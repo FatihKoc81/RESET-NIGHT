@@ -158,8 +158,8 @@ jobs:
           gd/godot --headless --path godot --export-release Android $PWD/apk/telefon-ham.apk > out/apk.log 2>&1 || { tail -60 out/apk.log; exit 1; }
           sed -i 's/architectures\/x86_64=false/architectures\/x86_64=true/; s/architectures\/arm64-v8a=true/architectures\/arm64-v8a=false/' godot/export_presets.cfg
           gd/godot --headless --path godot --export-release Android $PWD/apk/pc-ham.apk > out/apk-pc.log 2>&1 || { tail -60 out/apk-pc.log; exit 1; }
-          $BT/zipalign -f -P 16 4 apk/telefon-ham.apk out/RESET-NIGHT-imzasiz.apk
-          $BT/zipalign -f -P 16 4 apk/pc-ham.apk apk/pc.apk
+          python3 tools/apk_sikistir.py apk/telefon-ham.apk apk/telefon-kucuk.apk; $BT/zipalign -f -P 16 4 apk/telefon-kucuk.apk out/RESET-NIGHT-imzasiz.apk
+          python3 tools/apk_sikistir.py apk/pc-ham.apk apk/pc-kucuk.apk; $BT/zipalign -f -P 16 4 apk/pc-kucuk.apk apk/pc.apk
           keytool -genkeypair -keystore k.p12 -storetype PKCS12 -storepass gecici1 -alias a -dname CN=gecici -keyalg RSA -keysize 2048 -validity 30 2>/dev/null
           $BT/apksigner sign --ks k.p12 --ks-pass pass:gecici1 apk/pc.apk
           $BT/aapt2 dump badging out/RESET-NIGHT-imzasiz.apk | grep -E "^package|native-code|application-label:|sdkVersion|targetSdk" | tee out/apk-kimlik.txt
@@ -186,11 +186,13 @@ jobs:
           adb install --no-streaming apk/pc.apk; adb logcat -c
           adb shell am start -W -n "$(adb shell cmd package resolve-activity --brief $id | tr -d '\r' | tail -1)"
           sleep 25; adb exec-out screencap -p > out/tel-1.png
-          for i in 1 2 3; do adb shell input tap 1500 60; sleep 3; done; sleep 12; adb exec-out screencap -p > out/tel-2.png
+          adb shell input tap 1500 40; sleep 22; adb exec-out screencap -p > out/tel-2.png
           adb shell input tap 1320 150; sleep 6; adb exec-out screencap -p > out/tel-3-yillar.png
           adb shell input tap 190 330; sleep 5; adb exec-out screencap -p > out/tel-4-brifing.png
           adb shell input tap 800 485; sleep 25; adb exec-out screencap -p > out/tel-5.png
           adb shell input tap 800 200; sleep 12; adb exec-out screencap -p > out/tel-6-oyun.png
+          adb shell input tap 800 200; sleep 20; adb exec-out screencap -p > out/tel-7-oyun.png
+          adb shell dumpsys meminfo $id | grep -E "TOTAL|Graphics|GL " > out/tel-bellek.txt
           adb logcat -d -s godot Godot AndroidRuntime libc DEBUG > out/tel-gunluk.txt
           adb shell pidof $id && echo ACIK | tee out/tel-durum.txt
           grep -E "SCRIPT ERROR|FATAL|Fatal|ERROR" out/tel-gunluk.txt | head -20 | tee -a out/tel-durum.txt
