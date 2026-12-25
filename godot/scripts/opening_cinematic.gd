@@ -100,6 +100,8 @@ func _finish() -> void:
 		return
 	_leaving = true
 	_skip.visible = false
+	# Video erirken basılanlar alttaki menüye geçmesin (ATLA'ya iki kez basınca MESAJLAR açılıyordu).
+	_back.mouse_filter = Control.MOUSE_FILTER_STOP
 	var heard := _anons.get_playback_position() >= ANONS_END or (_time >= ANONS_END and not _anons.playing)
 	Engine.set_meta("rn_anons_heard", heard)
 	if not heard:
