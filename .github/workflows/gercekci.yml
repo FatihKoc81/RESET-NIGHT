@@ -1,6 +1,6 @@
 name: RESET NIGHT gerçekçi görünüm denemesi
 # Yalnız bu geliştirme dalında çalışır. Commit iletisindeki etiketler işleri seçer:
-# [denetim] [sim] [resim] [apk] [sinema] [hiz]. Çıktı claude/gercek-cikti dalına yazılır.
+# [denetim] [sim] [resim] [apk] [sinema]. Çıktı claude/gercek-cikti dalına yazılır.
 on:
   push:
     branches: [claude/gercekci-gorunum]
@@ -229,27 +229,6 @@ jobs:
           ls -la out
       - uses: actions/upload-artifact@v4
         with: { name: out-sinema, path: out, retention-days: 1 }
-  hiz:
-    # Aynı makinede 1.27.0 ile yan yana ölçüm.
-    needs: hazirla
-    if: contains(github.event.head_commit.message, '[hiz]')
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    steps:
-      - uses: actions/download-artifact@v4
-        with: { name: proje }
-      - uses: actions/checkout@v4
-        with: { ref: claude/yil-bolumleri, path: eski }
-      - run: |
-          tar -xf proje.tar; mkdir -p out prof prof2
-          sudo apt-get update -qq; sudo apt-get install -y -qq xvfb libgl1-mesa-dri libegl1 libxcursor1 libxinerama1 libxrandr2 libxi6 > /dev/null
-          cp godot/scripts/validate_speed.gd eski/godot/scripts/
-          timeout 600 gd/godot --headless --path eski/godot --import > /dev/null 2>&1 || true
-          olc() { XDG_DATA_HOME=$PWD/$3 timeout 500 xvfb-run -a -s "-screen 0 1700x900x24" gd/godot --path $2 --audio-driver Dummy --rendering-driver opengl3 --resolution 1152x518 --windowed --script res://scripts/validate_speed.gd -- $1 1,2,4 2>&1 | grep -E "^HIZ|ERROR" | tee -a out/hiz.txt; }
-          nproc; for t in 1 2; do olc eski eski/godot prof2; olc yeni godot prof; done
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: out-hiz, path: out, retention-days: 1 }
   tani:
     needs: hazirla
     if: contains(github.event.head_commit.message, '[tani]')
@@ -269,8 +248,27 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: 'out-tani-${{ matrix.q }}', path: out, retention-days: 1 }
+  onizle:
+    needs: hazirla
+    if: contains(github.event.head_commit.message, '[onizle]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      matrix: { p: [0, 1, 2, 3] }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: proje }
+      - run: |
+          tar -xf proje.tar; mkdir -p out kare prof; cp tools/intro3d/intro_cine.gd godot/_tmp_cine.gd
+          sudo apt-get update -qq; sudo apt-get install -y -qq xvfb libgl1-mesa-dri libegl1 libxcursor1 libxinerama1 libxrandr2 libxi6 imagemagick > /dev/null
+          for s in $(seq ${{ matrix.p }} 4 21); do
+            rm -f kare/*; XDG_DATA_HOME=$PWD/prof timeout 120 xvfb-run -a -s "-screen 0 1700x900x24" gd/godot --path godot --audio-driver Dummy --rendering-driver opengl3 --resolution 960x432 --windowed --write-movie $PWD/kare/f.png --fixed-fps 30 --script res://_tmp_cine.gd -- $s.5 2 > k.log 2>&1 || true
+            f=$(ls kare/*.png | sort | tail -1); convert $f -quality 88 out/cine-$(printf %02d $s).jpg
+          done; tail -5 k.log; grep -h "SCRIPT ERROR" -A2 k.log | head
+      - uses: actions/upload-artifact@v4
+        with: { name: 'out-onizle-${{ matrix.p }}', path: out, retention-days: 1 }
   topla:
-    needs: [tani, hazirla, denetim, sim, resim, apk, sinema2, hiz]
+    needs: [onizle, tani, hazirla, denetim, sim, resim, apk, sinema2]
     if: always() && contains(github.event.head_commit.message, '[')
     runs-on: ubuntu-24.04
     steps:

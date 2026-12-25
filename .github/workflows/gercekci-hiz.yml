@@ -1,0 +1,35 @@
+name: RESET NIGHT hız karşılaştırması
+# Commit iletisinde [hiz] varsa: aynı makinede 1.27.0 ile yan yana ölçüm. Sonuç claude/gercek-hiz dalında.
+on:
+  push:
+    branches: [claude/gercekci-gorunum]
+permissions:
+  contents: write
+concurrency:
+  group: gercekci-hiz
+  cancel-in-progress: true
+jobs:
+  hiz:
+    if: contains(github.event.head_commit.message, '[hiz]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: yeni }
+      - uses: actions/checkout@v4
+        with: { ref: claude/yil-bolumleri, path: eski }
+      - run: |
+          set -uo pipefail
+          curl -fsSL --retry 3 https://github.com/godotengine/godot-builds/releases/download/4.6.3-stable/Godot_v4.6.3-stable_linux.x86_64.zip -o g.zip
+          unzip -oq g.zip -d gd && mv gd/Godot_v4.6.3* gd/godot
+          sudo apt-get update -qq; sudo apt-get install -y -qq xvfb libgl1-mesa-dri libegl1 libxcursor1 libxinerama1 libxrandr2 libxi6 > /dev/null
+          cp yeni/godot/scripts/validate_speed.gd eski/godot/scripts/; mkdir -p out
+          for t in yeni eski; do timeout 600 gd/godot --headless --path $t/godot --import > /dev/null 2>&1 || true; done
+          olc() { mkdir -p prof/$1; XDG_DATA_HOME=$PWD/prof/$1 timeout 420 xvfb-run -a -s "-screen 0 1700x900x24" gd/godot --path $1/godot --audio-driver Dummy --rendering-driver opengl3 --resolution 1152x518 --windowed --script res://scripts/validate_speed.gd -- $1 $2 2>&1 | grep -E "^HIZ|ERROR" | tee -a out/hiz.txt; }
+          lscpu | grep "Model name" | tee out/hiz.txt
+          for b in 1 2; do for t in 1 2; do olc eski $b; olc yeni $b; done; done
+      - if: always()
+        run: |
+          cd out && echo "$GITHUB_SHA" > SURUM && git init -q && git checkout -q -b c && git add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Hız $GITHUB_SHA"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" c:refs/heads/claude/gercek-hiz

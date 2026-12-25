@@ -47,10 +47,10 @@ func _night(tag: String, chapter: int) -> void:
 	var views := [0.0, PI * 0.5, PI, -PI * 0.5]
 	for k in range(views.size()):
 		p.rotation.y = views[k]
-		await frames(12)
+		await frames(6)
 		var times: Array[float] = []
 		var last := Time.get_ticks_usec()
-		for i in range(40):
+		for i in range(16):
 			await RenderingServer.frame_post_draw
 			var now := Time.get_ticks_usec()
 			times.append((now - last) / 1000.0)

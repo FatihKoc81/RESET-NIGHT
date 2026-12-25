@@ -201,7 +201,7 @@ func _shot(t: float) -> void:
 	if t < 3.0:
 		# Yanan arabanın arkasından caddeye ve karakol kapısına alçalan vinç çekimi.
 		var u := sm(t / 3.0)
-		pos = Vector3(36, 15, 37).lerp(Vector3(28, 6.5, 31), u)
+		pos = Vector3(35, 13, 34).lerp(Vector3(28, 6.0, 30), u)
 		look = Vector3(4, 2, 10).lerp(Vector3(6, 2.5, 14), u)
 		fov = 46.0
 		shake = 0.0
