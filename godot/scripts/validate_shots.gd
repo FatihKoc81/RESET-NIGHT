@@ -68,7 +68,7 @@ func _night(chapter: int, card: bool) -> void:
 			3: [["shield", "shield", "walker"], Vector3(0, .05, -12.5), 0.0, Vector3(-.6, 1.1, 5.0), Vector3(.1, 1.45, 0)],
 			4: [["thrower", "runner", "thrower"], Vector3(-13, .05, -17), .5, Vector3(.5, .8, 4.8), Vector3(0, 2.0, 0)],
 			5: [["boss", "shield", "walker", "thrower", "runner", "brute", "walker"], Vector3(0, .05, 9), PI, Vector3(1.4, 2.2, 6.6), Vector3(.5, 1.3, 0)],
-			6: [["sniper", "gunner", "sniper"], Vector3(8, .05, -18), -.3, Vector3(-.5, .9, 5.0), Vector3(.1, 1.9, 0)],
+			6: [["sniper", "gunner", "sniper"], Vector3(4, .05, -18), -.25, Vector3(-.5, .9, 5.0), Vector3(.1, 1.9, 0)],
 			7: [["runner", "runner", "boss", "runner", "walker"], Vector3(0, .05, 14), PI, Vector3(1.0, 1.0, 5.6), Vector3(.4, 1.5, 0)],
 			8: [["shield", "walker", "brute"], Vector3(-4, .05, 7.5), .35, Vector3(.4, .9, 4.8), Vector3(0, 1.6, 0)],
 			9: [["boss", "boss", "shield"], Vector3(2, .05, -9.5), .1, Vector3(-.3, .9, 5.0), Vector3(.2, 1.8, 0)],

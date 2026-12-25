@@ -32,7 +32,7 @@ const BUILT := [
 		"name": "FIRTINA", "tag": "SAĞANAK",
 		"news": "Üç pano ve gök gürültüsü. Molotofçular seni siperden çıkarır.",
 		"weather": "storm",
-		"waves": [8, 9, 10], "gunners": [2, 2, 3], "throwers": [1, 1, 1], "rush": [9],
+		"waves": [7, 9, 10], "gunners": [2, 2, 3], "throwers": [0, 1, 1], "rush": [8],
 		"boss": "YILDIRIM",
 	},
 	{
@@ -45,35 +45,35 @@ const BUILT := [
 	{
 		"name": "KIZIL LAZER", "tag": "NİŞANCILAR",
 		"news": "Keskin nişancılar rıhtımda. Kızıl ışık seni bulunca hemen sipere geç.",
-		"waves": [9, 10, 12], "gunners": [2, 2, 3], "throwers": [1, 1, 1], "snipers": [1, 1, 1], "rush": [11], "slots": 3,
+		"waves": [9, 10, 12], "gunners": [2, 2, 3], "throwers": [1, 1, 1], "snipers": [1, 1, 2], "rush": [12], "slots": 3,
 		"boss": "TETİK", "boss_gun": true,
 	},
 	{
 		"name": "SİS", "tag": "GÖRÜŞ YOK",
 		"news": "Sisin içinden koşarak geliyorlar. Dalga arası kısaldı.",
-		"weather": "fog", "runners": 0.3, "tasks": {2: "wounded"}, "slots": 3,
-		"waves": [9, 11, 12, 13], "gunners": [2, 3, 3, 4], "shields": [1, 2, 3, 3], "throwers": [1, 1, 2, 2], "rush": [13],
+		"weather": "fog", "runners": 0.35, "tasks": {2: "wounded"}, "slots": 3,
+		"waves": [10, 12, 13, 14], "gunners": [2, 3, 4, 4], "shields": [1, 2, 3, 3], "throwers": [1, 1, 2, 2], "rush": [13],
 		"boss": "HAYALET",
 	},
 	{
 		"name": "SON MERMİ", "tag": "KITLIK",
 		"news": "Sandıklar yarı boş. Fişeğini say, sopanı kullan.",
-		"weather": "rain", "shells": [3, 4], "drops": 0.8, "resupply": 0.6, "slots": 3,
-		"waves": [10, 12, 13], "gunners": [2, 3, 3], "shields": [1, 2, 3], "throwers": [1, 1, 2], "snipers": [1, 1, 1], "rush": [9, 7],
+		"weather": "rain", "shells": [3, 4], "drops": 0.8, "resupply": 0.7, "slots": 3,
+		"waves": [10, 11, 13], "gunners": [2, 3, 3], "shields": [1, 2, 3], "throwers": [1, 1, 1], "snipers": [1, 1, 1], "rush": [9, 7],
 		"boss": "AÇ KURT",
 	},
 	{
 		"name": "İKİ LİDER", "tag": "ÇİFTE TEHDİT",
 		"news": "Elektrik yine yok ve son dalgada iki lider birden geliyor.",
 		"blackout": true, "tasks": {1: "generator", 3: "wounded"}, "bosses": 2, "slots": 3,
-		"waves": [10, 11, 13, 14], "gunners": [2, 3, 3, 4], "shields": [2, 2, 3, 3], "throwers": [1, 2, 2, 2], "snipers": [1, 1, 1, 1], "rush": [9, 8],
+		"waves": [11, 12, 13, 14], "gunners": [3, 3, 4, 4], "shields": [2, 2, 3, 3], "throwers": [1, 2, 2, 2], "snipers": [1, 1, 1, 1], "rush": [9, 8],
 		"boss": "KASAP", "boss2": "KARA MASKE",
 	},
 	{
 		"name": "EN KARA GECE", "tag": "HEPSİ BİRDEN",
 		"news": "Fırtına, karanlık, nişancılar ve iki lider. Feribot iki saldırı sonra kalkıyor.",
 		"weather": "storm", "blackout": true, "bosses": 2, "slots": 4,
-		"waves": [11, 13, 14], "gunners": [3, 3, 4], "shields": [2, 3, 3], "throwers": [2, 2, 2], "snipers": [1, 1, 2], "rush": [9, 8],
+		"waves": [11, 12, 14], "gunners": [3, 3, 4], "shields": [2, 3, 3], "throwers": [2, 2, 2], "snipers": [1, 1, 2], "rush": [9, 8],
 		"boss": "TETİK", "boss2": "BALYOZ", "boss_gun": true,
 	},
 ]
@@ -121,12 +121,14 @@ static func plan(chapter: int) -> Dictionary:
 	var raw := _raw(chapter)
 	var step := mini(chapter, HARDEST) - 1
 	var late := maxi(0, mini(chapter, HARDEST) - BUILT.size())
+	# Onuncu geceden sonra düşmanın gücü daha yavaş artar: sonlar çok zor ama kazanılabilir.
+	var hard := minf(step, 9.0) + maxf(0.0, step - 9.0) * 0.5
 	var source := raw.duplicate(true)
 	if late > 0:
 		var waves := []
 		var size := 3 if is_harbor(chapter) else 4
 		for i in range(size):
-			waves.append((12 if size == 4 else 11) + i + late / 2)
+			waves.append((13 if size == 4 else 12) + i + late / 3)
 		source["waves"] = waves
 		source["gunners"] = _ramp(size, 3 + late / 6, 1)
 		source["shields"] = _ramp(size, 2 + late / 5, 1)
@@ -157,16 +159,16 @@ static func plan(chapter: int) -> Dictionary:
 		"boss": str(source["boss"]),
 		"boss2": str(source.get("boss2", source["boss"])),
 		"boss_gun": bool(source.get("boss_gun", false)),
-		"boss_hp": float(source.get("boss_hp", 1.0 + 0.05 * step)),
+		"boss_hp": float(source.get("boss_hp", 1.0 + 0.05 * hard)),
 		"slots": int(source.get("slots", 2)),
 		"runners": float(source.get("runners", 0.0)),
 		# Düşmanın kendisi: her yıl biraz daha dayanıklı, sert, hızlı ve isabetli.
-		"health": 1.0 + 0.025 * step,
-		"damage": 1.0 + 0.035 * step,
-		"speed": minf(1.18, 1.0 + 0.012 * step),
-		"aim": float(source.get("aim", minf(0.16, 0.012 * step))),
-		"reaction": maxf(0.68, 1.0 - 0.022 * step),
-		"windup": float(source.get("windup", maxf(0.22, 0.36 - 0.011 * step))),
+		"health": 1.0 + 0.025 * hard,
+		"damage": 1.0 + 0.035 * hard,
+		"speed": minf(1.18, 1.0 + 0.012 * hard),
+		"aim": float(source.get("aim", minf(0.16, 0.012 * hard))),
+		"reaction": maxf(0.68, 1.0 - 0.022 * hard),
+		"windup": float(source.get("windup", maxf(0.22, 0.36 - 0.011 * hard))),
 		# Gecenin ritmi ve malzeme.
 		"breather": maxf(7.0, 16.0 - 0.7 * step),
 		"hold": 25.0 + minf(20.0, 1.6 * maxi(0, step - 1)),
@@ -202,7 +204,7 @@ static func load_of(chapter: int) -> float:
 	bodies += 9.0 * p.boss_hp * p.bosses
 	# Rıhtım açık alandır: benzetimde aynı kalabalık orada daha çok can yakıyor.
 	if p.harbor:
-		bodies *= 1.35
+		bodies *= 1.25
 	return bodies * p.health * p.damage * (1.0 + p.aim) * (0.9 + 0.05 * p.slots) / p.reaction
 
 # ------------------------------------------------------------------ ilerleme

@@ -90,14 +90,14 @@ jobs:
       fail-fast: false
       max-parallel: 20
       matrix:
-        ch: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 16, 18, 20]
+        ch: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
     steps:
       - uses: actions/download-artifact@v4
         with: { name: proje }
       - run: |
           tar -xf proje.tar; mkdir -p out
           run() { mkdir -p prof/$1; XDG_DATA_HOME=$PWD/prof/$1 timeout 500 gd/godot --headless --fixed-fps 60 --path godot --script res://scripts/validate_sim.gd -- ${{ matrix.ch }} $2 $3 $4 $5 > out/sim-${{ matrix.ch }}-$1.log 2>&1; }
-          run olumsuz 4 1 0 defense & run yalin 6 0 0 defense & run gelismis 6 0 1 defense & run taarruz 4 0 1 attack & wait
+          run olumsuz 8 1 0 defense & run yalin 6 0 0 defense & run gelismis 6 0 1 defense & run taarruz 4 0 1 attack & wait
           grep -h "^SIM" out/*.log || true
       - uses: actions/upload-artifact@v4
         if: always()
@@ -166,7 +166,7 @@ jobs:
         continue-on-error: true
         timeout-minutes: 14
         run: |
-          set -uo pipefail
+          set +e
           export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH" ANDROID_AVD_HOME=$RUNNER_TEMP/avd
           mkdir -p $ANDROID_AVD_HOME; img='system-images;android-33;google_apis;x86_64'; tools=$ANDROID_HOME/cmdline-tools/latest/bin
           yes | $tools/sdkmanager --install platform-tools emulator "$img" > sdk.log 2>&1
@@ -188,6 +188,7 @@ jobs:
           adb logcat -d -s godot Godot AndroidRuntime libc DEBUG > out/tel-gunluk.txt
           adb shell pidof $id && echo ACIK | tee out/tel-durum.txt
           grep -E "SCRIPT ERROR|FATAL|Fatal|ERROR" out/tel-gunluk.txt | head -20 | tee -a out/tel-durum.txt
+          tail -20 sdk.log emu.log > out/tel-kurulum.txt
           adb emu kill || true
       - uses: actions/upload-artifact@v4
         if: always()
