@@ -36,4 +36,6 @@ Oynanış, görevler, yıllar, çarpışma kutuları ve açılış anonsu 1.27.0
 - **Menüler** (`arayuz.gd`, `menu_parca.gd`, `main_menu_3d.gd`, `vitrin.gd`, `sonuc_ekrani.gd`, `canta_penceresi.gd`, `field_store.gd`): bütün düğme ve pencereler aynı plakalardan. `arayuz.gd` varsayılan temayı da değiştirir; elle biçim verilmemiş düğme bile düz görünmez.
 - **Gecenin havası** (`parilti.gd`): lamba parıltısı, ışık hüzmesi, ampul dizileri, yerdeki pus.
 - **Kendi çizimlerimiz** (`assets/arayuz`): plakalar `tools/harita/plaka.py`, simgeler `ikon.py` ve `menu_ikon.py`, küçük haritalar `mini.py`, oyun içi düğmeler `dugme_yap.py`. Dışarıdan görsel yoktur.
+- **Taret**: ayağın üstünde gerçek makineli tüfek (`assets/silahlar/agir.glb`).
+- **Yayın**: imzalı APK parça parça `claude/gercek-parca` dalına gider, `[surum]` etiketli commit `gercekci-surum.yml` ile Sürümler sayfasına koyar. Her yeni sürüm için sahibin onayı gerekir.
 - **Çekim** (`tools/film/film.gd`): tanıtım filmini oyunun kendisi, deneme botu oynarken çeker.
