@@ -405,8 +405,11 @@ func _validate_gamepad_play(failures: Array[String], player: Node3D, hud: Node, 
 	var ammo:= int(player.shotgun_ammo)
 	var rounds:= int(player.rifle_ammo)
 	player.equip_slot(0)
+	# Silah değiştirme 0,42 sn sürer; ateş ondan sonra başlar.
+	for i in range(40):
+		await physics_frame
 	_pad_axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
-	for i in range(14):
+	for i in range(24):
 		await physics_frame
 	_pad_axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
 	await physics_frame

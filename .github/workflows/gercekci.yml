@@ -67,7 +67,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        t: [years, harbor, scenes, ekip2, ekip3, ekip4]
+        t: [years, harbor, scenes, ekran, ekip2, ekip3, ekip4]
     steps:
       - uses: actions/download-artifact@v4
         with: { name: proje }
@@ -79,7 +79,7 @@ jobs:
             *) mkdir -p prof; XDG_DATA_HOME=$PWD/prof timeout 300 gd/godot --headless --path godot --script res://scripts/validate_$t.gd > out/denetim-$t.log 2>&1 || code=$?;;
           esac
           echo "== $t cikis $code" > out/ozet-$t.txt
-          grep -E "ERROR|PASS|OK|TIMEOUT|^YIL" -A2 out/denetim-$t.log | head -90 >> out/ozet-$t.txt || true
+          grep -E "ERROR|PASS|OK|TIMEOUT|^YIL|^TAŞMA|FAIL" -A2 out/denetim-$t.log | head -140 >> out/ozet-$t.txt || true
           cat out/ozet-$t.txt
           test $code = 0
       - uses: actions/upload-artifact@v4

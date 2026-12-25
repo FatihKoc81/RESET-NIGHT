@@ -391,6 +391,52 @@ func _portraits() -> void:
 		view.queue_free()
 
 ## part 1: 3B modelli sayfalar, 2: öbür sayfalar, 3: yıllar ve brifing, 4: oyun içi pencereler, 0: hepsi.
+## Düğmelerin bütün halleri yan yana: boş, basılı, seçili, kapalı.
+func _button_states() -> void:
+	var skin := load("res://scripts/arayuz.gd")
+	var sheet := Control.new()
+	sheet.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var back := ColorRect.new()
+	back.color = Color(0.05, 0.05, 0.06, 0.96)
+	back.set_anchors_preset(Control.PRESET_FULL_RECT)
+	sheet.add_child(back)
+	sheet.z_index = 100
+	current_scene.add_child(sheet)
+	var names := ["HAZIR", "BASILI", "SEÇİLİ", "KAPALI"]
+	var held: Button
+	for row in range(3):
+		for col in range(4):
+			var b := Button.new()
+			b.text = names[col]
+			skin.style(b, ["kizil", "celik", "altin"][row], 26)
+			skin.set_icon(b, "nisan", 28)
+			b.position = Vector2(110 + col * 350, 90 + row * 130)
+			b.size = Vector2(310, 84)
+			sheet.add_child(b)
+			if col == 1:
+				b.toggle_mode = true
+				b.button_pressed = true
+			elif col == 2:
+				b.add_theme_stylebox_override("normal", b.get_theme_stylebox("hover"))
+				held = b
+			elif col == 3:
+				b.disabled = true
+	for i in range(4):
+		var pick: Button = load("res://scripts/menu_parca.gd").Secim.new(Vector2(310, 120), i == 2, func() -> void: pass)
+		pick.position = Vector2(110 + i * 350, 500)
+		pick.disabled = i == 3
+		var note: Label = skin.text(names[i], 24)
+		note.position = Vector2(24, 40)
+		pick.add_child(note)
+		if i == 1:
+			pick.toggle_mode = true
+			pick.button_pressed = true
+		sheet.add_child(pick)
+	held.grab_focus()
+	await create_timer(.4).timeout
+	await shot("dugme-halleri")
+	sheet.queue_free()
+
 func _screens(part: int) -> void:
 	var records := ConfigFile.new()
 	records.set_value("years", "open", 1)
@@ -436,6 +482,7 @@ func _screens(part: int) -> void:
 		current_scene._show_credits()
 		await create_timer(.5).timeout
 		await shot("menu-emek")
+		await _button_states()
 		current_scene._say("Ad kaydedildi.")
 	if part in [0, 3]:
 		# Basılı düğme.
@@ -451,6 +498,12 @@ func _screens(part: int) -> void:
 				root.push_input(press, true)
 		await create_timer(.2).timeout
 		await shot("brifing-basili")
+		# Önce parmak düğmeden çekilir, sonra bırakılır; yoksa bölüm başlar.
+		var slide := InputEventMouseMotion.new()
+		slide.position = Vector2(5, 5)
+		slide.button_mask = MOUSE_BUTTON_MASK_LEFT
+		root.push_input(slide, true)
+		await frames(2)
 		var release := InputEventMouseButton.new()
 		release.button_index = MOUSE_BUTTON_LEFT
 		release.position = Vector2(5, 5)
