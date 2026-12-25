@@ -5,7 +5,7 @@ extends Node3D
 ## Mobil için: tek yönlü ay ışığı + az sayıda yerel ışık, gölgeler kapalı.
 
 const HUMAN_MODEL := preload("res://scripts/human_model.gd")
-const TRUCK := "res://assets/vehicles/patrol.glb"
+const TRUCK := "res://assets/gercek/araclar/devriye.glb"
 
 var _camera: Camera3D
 var _t := 0.0

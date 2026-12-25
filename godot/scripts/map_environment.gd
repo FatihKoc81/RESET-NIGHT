@@ -15,7 +15,7 @@ const ALLY_SCRIPT := preload("res://scripts/ally.gd")
 const EXTRACT_POS := Vector3(-12.0, 0.0, -7.5)
 const GROUND_Y := -0.05
 const LAMP_SCALE := 5.6
-const CAR_MODELS := ["sedan", "patrol", "sedan", "patrol"]
+const CAR_MODELS := ["sedan", "station", "sedan_bordo", "hatchback", "minivan"]
 
 var concrete: StandardMaterial3D
 var brick: StandardMaterial3D
@@ -332,7 +332,8 @@ func _build_street_props() -> void:
 	_bus_stop(Vector3(-16, 0, 1.0))
 
 func _car(pos: Vector3, angle: float, color_index: int, burning: bool) -> void:
-	var root := _vehicle(_props(), CAR_MODELS[color_index % CAR_MODELS.size()], pos, angle, burning)
+	var kind: String = ("yanik_minivan" if color_index % 2 == 1 else "yanik") if burning else CAR_MODELS[color_index % CAR_MODELS.size()]
+	var root := _vehicle(_props(), kind, pos, angle, burning)
 	if burning:
 		var fire := Node3D.new()
 		fire.position = Vector3(1.3, 1.0, 0)
@@ -347,35 +348,29 @@ func _car(pos: Vector3, angle: float, color_index: int, burning: bool) -> void:
 		fire.add_child(light)
 		_fire_lights.append(light)
 		_fire_sound(fire, -9.0)
-## Kenney Car Kit (CC0) aracı; uzunluğu yerel X ekseninde (eski kutu arabalarla aynı yön),
-## gerçek boyuta (~4.4 m) ölçeklenir. Yanmış araçlar kömür rengine boyanır.
-func _vehicle(parent: Node3D, model: String, pos: Vector3, angle: float, burning: bool) -> StaticBody3D:
+## Gerçek araba modelleri (assets/gercek/araclar, kaynaklar LICENSE.txt'de): uzunluk yerel X
+## ekseninde, ön +X, gerçek ölçüde. Yanmış araçların kendi modeli vardır (camsız, paslı, yere çökmüş).
+func _vehicle(parent: Node3D, model: String, pos: Vector3, angle: float, _burning: bool) -> StaticBody3D:
 	var root := StaticBody3D.new()
 	root.name = "Vehicle_%d" % parent.get_child_count()
 	root.position = pos
 	root.rotation.y = angle
 	parent.add_child(root)
-	var car := (load("res://assets/vehicles/%s.glb" % model) as PackedScene).instantiate() as Node3D
+	model = {"police": "polis", "patrol": "devriye"}.get(model, model)
+	var car := (load("res://assets/gercek/araclar/%s.glb" % model) as PackedScene).instantiate() as Node3D
 	root.add_child(car)
 	var box := AABB()
 	for node in car.find_children("*", "MeshInstance3D", true, false):
 		var mesh := node as MeshInstance3D
 		box = box.merge(mesh.get_aabb())
 		mesh.visibility_range_end = 90.0
-		if burning:
-			for i in range(mesh.mesh.get_surface_count()):
-				var m := mesh.mesh.surface_get_material(i).duplicate() as StandardMaterial3D
-				m.emission_enabled = false
-				m.albedo_color = m.albedo_color.darkened(0.66)
-				m.roughness = 0.89
-				mesh.set_surface_override_material(i, m)
-	car.position.y = -box.position.y - 0.028
+	car.position.y = -0.028
 	var size := box.size
 	var shape := CollisionShape3D.new()
 	var bs := BoxShape3D.new()
-	bs.size = Vector3(size.x * 0.96, size.y * 0.8, size.z * 0.92)
+	bs.size = Vector3(size.x * 0.96, size.y * 0.8, size.z * 0.86)
 	shape.shape = bs
-	shape.position = Vector3(0, size.y * 0.45, 0)
+	shape.position = Vector3(box.get_center().x, size.y * 0.45, 0)
 	root.add_child(shape)
 	_contact_shadow(root, Vector2(size.x * 1.12, size.z * 1.3))
 	return root
@@ -652,7 +647,7 @@ func _build_checkpoint() -> void:
 	# Polis aracı ve ambulans.
 	var car := _vehicle(root, "police", Vector3(-3.4, 0, -2.6), deg_to_rad(25.0), false)
 	_vehicle(root, "patrol", Vector3(-1.0, 0, 6.8), deg_to_rad(-80.0), false)
-	for item in [[Vector3(-0.14, 1.74, -0.4), Color(0.2, 0.35, 1.0)], [Vector3(-0.14, 1.74, 0.4), Color(1.0, 0.1, 0.1)]]:
+	for item in [[Vector3(-0.15, 1.74, 0.4), Color(0.2, 0.35, 1.0)], [Vector3(-0.15, 1.74, -0.4), Color(1.0, 0.1, 0.1)]]:
 		var light := OmniLight3D.new()
 		light.position = item[0]
 		light.light_color = item[1]
@@ -1125,7 +1120,7 @@ func _build_karakol() -> void:
 	_head_lights(truck)
 	_vehicle(props, "patrol", Vector3(-9.5, 0, 2.5), deg_to_rad(15.0), false)
 	var police := _vehicle(props, "police", Vector3(-11.0, 0, 19.0), deg_to_rad(10.0), false)
-	for item in [[Vector3(-0.14, 1.74, -0.4), Color(0.2, 0.35, 1.0)], [Vector3(-0.14, 1.74, 0.4), Color(1.0, 0.1, 0.1)]]:
+	for item in [[Vector3(-0.15, 1.74, 0.4), Color(0.2, 0.35, 1.0)], [Vector3(-0.15, 1.74, -0.4), Color(1.0, 0.1, 0.1)]]:
 		var light := OmniLight3D.new()
 		light.position = item[0]
 		light.light_color = item[1]

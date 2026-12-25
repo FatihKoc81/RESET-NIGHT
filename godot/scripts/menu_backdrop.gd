@@ -128,7 +128,7 @@ func _police_lights(pos: Vector3) -> void:
 	_blue.omni_range = 14.0
 	bar.add_child(_blue)
 	_blue.position = Vector3(0.6, 0.4, 0.4)
-	var car := (load("res://assets/vehicles/sedan.glb") as PackedScene).instantiate() as Node3D
+	var car := (load("res://assets/gercek/araclar/sedan.glb") as PackedScene).instantiate() as Node3D
 	car.position = pos
 	add_child(car)
 

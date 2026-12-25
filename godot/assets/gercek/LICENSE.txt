@@ -1,0 +1,6 @@
+Arabalar (araclar/): "Generic passenger car pack" by Comrade1280, CC BY 4.0
+https://sketchfab.com/3d-models/generic-passenger-car-pack-20f9af9b8a404d5cb022ac6fe87f21f5
+https://creativecommons.org/licenses/by/4.0/
+Değişiklikler: yeniden boyandı (polis, devriye, taksi, kir, yanık), tepe lambası, plaka ve yazılar eklendi,
+dokular tek dosyada toplandı. Plakalar ve yazılar kurgudur.
+Yanık arabaların pas dokusu: Poly Haven "rusty_metal_04", CC0.
