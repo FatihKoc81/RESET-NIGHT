@@ -162,6 +162,9 @@ void fragment() {
 	// yakın ateş ve lamba kişiyi düz altın rengine boyamasın
 	isik = mix(vec3(dot(isik, vec3(0.30, 0.55, 0.15))), isik, 0.74);
 	isik *= 0.90 / (1.0 + 0.42 * max(isik.r, max(isik.g, isik.b)));
+	// projektörün dibinde kumaş beyaza patlamasın: 1,25'e yumuşak dayanır
+	float ist = max(isik.r, max(isik.g, isik.b)) * 0.8; ist *= ist;
+	isik /= sqrt(sqrt(1.0 + ist * ist));
 	vec3 ng = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	float nv = max(dot(normalize(mix(nw, ng, 0.65)), v), 0.0);
 	vec3 r = reflect(-v, nw);
@@ -174,13 +177,15 @@ void fragment() {
 	float yansi = mix(0.35, 1.0, m.r);
 #endif
 	vec3 cevre = max(h0.rgb + bx * r.x + by * r.y + bz * r.z, h0.rgb * 0.12);
+	cevre /= 1.0 + 0.2 * max(cevre.r, max(cevre.g, cevre.b));
 	cevre = mix(cevre, pano_al(r, 1.0 + kaba * 5.0), par * par);
 	vec3 h = normalize(yon + v);
 	float us = mix(8.0, 300.0, par * par);
-	vec3 parla = I * pow(max(dot(nw, h), 0.0), us) * (us + 8.0) * 0.04 * (0.25 + 0.75 * mt) * max(dot(nw, yon), 0.0) * m.r;
+	vec3 parla = min(I, vec3(2.0)) * pow(max(dot(nw, h), 0.0), us) * (us + 8.0) * 0.04 * (0.25 + 0.75 * mt) * max(dot(nw, yon), 0.0) * m.r;
 	// kenar ışığı: arkadaki parlak hava ve lambalar silueti çizer
 	float k = pow(1.0 - max(dot(ng, v), 0.0), 3.2);
 	vec3 arka = max(h0.rgb - (bx * v.x + by * v.y + bz * v.z), vec3(0.0));
+	arka /= 1.0 + 0.3 * max(arka.r, max(arka.g, arka.b));
 	vec3 son = c * isik * (1.0 - mt) + (cevre * fr + parla * f0 * 14.0) * yansi + arka * k * 0.16 * kenar_guc * m.r;
 #ifdef ISIMA
 	son += dogrusal(texture(isl, uv).rgb * isima) * isima_guc;

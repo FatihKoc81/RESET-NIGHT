@@ -173,7 +173,7 @@ jobs:
           split -b 45M -d out/RESET-NIGHT-imzasiz.apk out/imzasiz.parca- && rm out/RESET-NIGHT-imzasiz.apk
       - name: Sanal telefonda aç
         continue-on-error: true
-        timeout-minutes: 14
+        timeout-minutes: 20
         run: |
           set +e
           export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH" ANDROID_AVD_HOME=$RUNNER_TEMP/avd
@@ -197,13 +197,25 @@ jobs:
             adb shell am force-stop $id; sleep 6
           done
           sleep 12; adb exec-out screencap -p > out/tel-1.png
-          # Öykünücü ekran kartsız çok yavaş: açılış kendi bitsin, menü otursun.
-          sleep 55; adb exec-out screencap -p > out/tel-2.png
-          adb shell input tap 1320 150; sleep 12; adb exec-out screencap -p > out/tel-3-yillar.png
-          adb shell input tap 190 330; sleep 10; adb exec-out screencap -p > out/tel-4-brifing.png
-          adb shell input tap 1435 658; sleep 45; adb exec-out screencap -p > out/tel-5.png
-          adb shell input tap 800 200; sleep 25; adb exec-out screencap -p > out/tel-6-oyun.png
-          adb shell input tap 800 200; sleep 25; adb exec-out screencap -p > out/tel-7-oyun.png
+          # Öykünücü ekran kartsız çok yavaş: her dokunuştan sonra ekranın gerçekten değişmesi beklenir.
+          cat > dokun.py <<'P'
+          import subprocess as s,sys,time
+          def kare():
+              r=s.run(['adb','exec-out','screencap'],capture_output=True).stdout[16:]; return [r[i] for i in range(0,len(r),997) if i%4!=3]
+          x,y,ad,son=sys.argv[1:5]; a=kare()
+          for i in range(18):
+              if i%7==0: s.run(['adb','shell','input','tap',x,y])
+              time.sleep(5); b=kare(); d=sum(abs(p-q)>18 for p,q in zip(a,b))/max(1,len(a))
+              if d>.3: break
+          time.sleep(float(son)); open('out/'+ad,'wb').write(s.run(['adb','exec-out','screencap','-p'],capture_output=True).stdout)
+          print(ad,'değişim %.2f, %d. bakış'%(d,i+1),file=open('out/tel-deneme.txt','a'))
+          P
+          sleep 60; adb exec-out screencap -p > out/tel-2.png
+          python3 dokun.py 1320 150 tel-3-yillar.png 6; python3 dokun.py 190 330 tel-4-brifing.png 6; python3 dokun.py 1435 658 tel-5.png 45
+          adb shell input tap 800 200; sleep 20; adb exec-out screencap -p > out/tel-6-oyun.png
+          # Yürü, sonra ateş tuşunu basılı tut.
+          adb shell input swipe 224 533 224 440 4000 & sleep 3; adb exec-out screencap -p > out/tel-7-oyun.png; sleep 4
+          adb shell input swipe 1449 565 1449 565 6000 & sleep 4; adb exec-out screencap -p > out/tel-8-oyun.png; sleep 4
           adb shell dumpsys meminfo $id | grep -E "TOTAL|Graphics|GL " > out/tel-bellek.txt
           adb logcat -d -s godot Godot AndroidRuntime libc DEBUG > out/tel-gunluk.txt
           adb shell pidof $id && echo ACIK | tee out/tel-durum.txt

@@ -50,8 +50,9 @@ Neden geride görünüyordu: rakiplerde uzak binalar puslu ve açık, öndeki ki
 - **Renk tablosu** (`renk_tablosu.gd`, `lut_yaz.py`): 48 dilimlik 3B tablo.
 - **Sahne süsü** (`sus.py`, `leke.py`, `esya2.py`, `kap.py`): ağaç, yaprak, çöp, yağ izi, neon, sprey yazı, yangın merdiveni, pencere içi odalar, yeni park etmiş araçlar. Yeni engeller `*_engel.json` dosyasındadır, çarpışmayı `map_environment.gd` kurar.
 - **İnsanlar** (`kisi.py`, `human_model.gd`, `beden.gd`): kaş çatma ve bağırma, göz kırpma, konuşma biçimleri (`ofke`, `kirp`, `konus`); köşe başına kapanma (`ao.cpp`, `COLOR_0`): ağız içi, yaka ve kumaş katları koyu; vurulan yere göre sarsılma; bacağından vurulan sendeler.
-- **Ekran** (`telsiz_karti.gd`, `kur_tusu.gd`): telsiz yazısı görev satırının altında, kurma tuşları silah kartlarının yanında.
+- **Ekran** (`telsiz_karti.gd`, `kur_tusu.gd`): telsiz yazısı küçük haritanın altında, kurma tuşları silah kartlarının yanında.
 - **Havada kül** (`isik_hacmi.gd` `kul`): kameranın çevresinde dolaşan 110 küçük leke, tek çizim; yağmurlu gecelerde yoktur.
 - **Hızlı şarjör**: yakında düşman varken şarjör değişimi hızlanır.
-- **Hız ölçümü**: `[hiz]` dokuları açık hâlde de ölçer (`eski-acik`, `yeni-acik`). Yazılımsal çizimde sıkıştırılmış doku çözme payı gölgelendirme farkını gizler; karşılaştırmada açık olanlara bakılır.
+- **Hız ölçümü**: `[hiz]` dokuları açık hâlde de ölçer (`eski-acik`, `yeni-acik`). Yazılımsal çizimde sıkıştırılmış doku çözme payı gölgelendirme farkını gizler; karşılaştırmada açık olanlara bakılır. 1.29.0'a göre: olağan dokuyla Karakol %1, Liman %3; açık dokuyla Karakol %40, Liman %21 daha ağır. Yük kişi ve araç gölgelendiricisinden gelir. Gerçek telefonda ölçülmedi; zorlanan telefonda `frame_guard` 3B çözünürlüğü kendi düşürür.
+- **Sanal telefon**: ekran boyu değiştirildikten hemen sonra açılan uygulamayı Android bir kez yeniden yaratır ve motor kapanır; deneme bu yüzden bekler ve üç kez dener (`tel-deneme.txt`).
 - Harita dokuları değişince önce `tools/harita/temizle.py` çalışır: aynı dokunun ikinci kopyasını siler, elle ayarlı `.import` dosyalarını korur.
