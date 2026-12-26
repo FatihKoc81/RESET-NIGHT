@@ -55,4 +55,5 @@ Neden geride görünüyordu: rakiplerde uzak binalar puslu ve açık, öndeki ki
 - **Hızlı şarjör**: yakında düşman varken şarjör değişimi hızlanır.
 - **Hız ölçümü**: `[hiz]` dokuları açık hâlde de ölçer (`eski-acik`, `yeni-acik`). Yazılımsal çizimde sıkıştırılmış doku çözme payı gölgelendirme farkını gizler; karşılaştırmada açık olanlara bakılır. 1.29.0'a göre: olağan dokuyla Karakol %1, Liman %3; açık dokuyla Karakol %40, Liman %21 daha ağır. Yük kişi ve araç gölgelendiricisinden gelir. Gerçek telefonda ölçülmedi; zorlanan telefonda `frame_guard` 3B çözünürlüğü kendi düşürür.
 - **Sanal telefon**: ekran boyu değiştirildikten hemen sonra açılan uygulamayı Android bir kez yeniden yaratır ve motor kapanır; deneme bu yüzden bekler ve üç kez dener (`tel-deneme.txt`).
+- **Yayın**: a6c2774 kodundan imzalı `RESET-NIGHT-1.30.0.apk`, SHA-256 `e1de6286f4a0bbaae1d557049e6de7826b607b8d6401cc0909cc3fc4d4fd7eb6`, etiket `yillar-test-1.30.0`.
 - Harita dokuları değişince önce `tools/harita/temizle.py` çalışır: aynı dokunun ikinci kopyasını siler, elle ayarlı `.import` dosyalarını korur.
