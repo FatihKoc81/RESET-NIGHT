@@ -1,5 +1,5 @@
 extends Control
-## Telsiz iletisi: görev satırının altında, solda durur; karakterin ve düşmanın üstünü örtmez.
+## Telsiz iletisi: küçük haritanın altında, solda durur; karakterin ve düşmanın üstünü örtmez.
 ## text "KONUŞAN:  söz" biçimindedir (eski altyazı etiketiyle aynı kullanım).
 
 const FONTS := preload("res://scripts/ui_fonts.gd")

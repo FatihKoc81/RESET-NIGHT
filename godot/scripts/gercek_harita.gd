@@ -146,6 +146,8 @@ void fragment() {
 	ay = 0.0;
 #endif
 	isik += ek_isik * (0.35 + 0.65 * max(nw.y, 0.0));
+	// lambanın dibindeki duvar düz beyaza ya da düz sarıya kaçmasın
+	isik /= 1.0 + 0.30 * max(max(isik.r, max(isik.g, isik.b)) - 0.9, 0.0);
 	vec3 parla = vec3(0.0);
 #ifdef CAM
 	float cam = m.b;
@@ -169,7 +171,8 @@ void fragment() {
 		if (rs.x > 0.84) { icr = vec3(0.66) * (0.35 + 0.65 * step(0.42, fract(wp.y * 11.0))); }
 		pen = b * guc * icr * (0.35 + 0.75 * rs.y);
 	}
-	parla = pen * cam;
+	// parlak vitrin düz beyaza kaçmasın, içerisi seçilsin
+	parla = pen * cam / (1.0 + 0.55 * max(pen.r, max(pen.g, pen.b)));
 	isik *= 1.0 - cam * 0.9;
 #endif
 #ifdef YAZI

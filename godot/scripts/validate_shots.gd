@@ -246,6 +246,7 @@ func _bakis(chapter: int) -> void:
 	sira[3].trigger_hit()
 	await create_timer(0.22).timeout
 	await shot(etiket + "yuz")
+	await _portraits()
 
 ## Çatışma kareleri: oyuncunun kendi kamerası ve yandan bakış.
 func _battle(chapter: int) -> void:

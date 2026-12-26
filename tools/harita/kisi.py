@@ -151,11 +151,26 @@ def sekil_bul(k,P):
             i=t.get(tuple(p))
             if i is not None: o[:,j]=S[:,i]
     return o
+def kapanma(yz,isin=384,uzak=.42):
+    """köşe başına kapanma: ağız içi, yaka, koltuk altı, bacak arası, katlar koyulaşır (kapalı ağızda diş siyaha yakın olur)"""
+    import subprocess,tempfile,os
+    P=np.concatenate([m['P'] for m,_ in yz]).astype(np.float32); N=np.concatenate([m['N'] for m,_ in yz]).astype(np.float32); I=[];b=0
+    for m,_ in yz: I.append(m['I'].reshape(-1,3)+b); b+=len(m['P'])
+    I=np.concatenate(I).astype(np.int32); d=tempfile.mkdtemp(); open(d+'/g','wb').write(np.array([len(P),len(I)],np.int32).tobytes()+P.tobytes()+N.tobytes()+I.tobytes())
+    subprocess.run(['/home/claude/at/ao',d+'/g',d+'/c',str(isin),str(uzak)],check=True); a=np.fromfile(d+'/c',np.float32).astype(float)
+    # aynı yerdeki köşeler (doku dikişi) aynı değeri alsın, sonra komşularla yumuşat
+    _,k=np.unique(P.round(4),axis=0,return_inverse=True); k=k.reshape(-1); n=np.bincount(k); o=lambda x:(np.bincount(k,x)/n)[k]
+    a=o(a); e=np.concatenate([I[:,[0,1]],I[:,[1,2]],I[:,[2,0]]]); e=np.r_[e,e[:,::-1]]
+    a=a*.6+.4*np.bincount(e[:,0],a[e[:,1]],len(a))/np.maximum(np.bincount(e[:,0],minlength=len(a)),1); a=o(a)
+    a=np.clip((a-.06)/.80,.03,1)**1.15; r=[];b=0
+    for m,_ in yz: r.append(a[b:b+len(m['P'])]**(1/2.2)); b+=len(m['P'])
+    return r
 def yaz(k,yuzeyler,yol,dis=None):
     """yuzeyler: [(mesh dict, malzeme dict)]"""
     w=glt.W(); w.dis=dis; at,ix=iskelet(w,k); B=np.array([np.linalg.inv(np.block([[k.D[b].T@RT[b],k.eklem[b][:,None]],[np.zeros((1,3)),np.ones((1,1))]])).T for b in KEMIK],np.float32)
     w.j['skins']=[dict(joints=[ix[b] for b in KEMIK],inverseBindMatrices=w.acc(B.reshape(-1,16),'MAT4'),skeleton=ix['root'])]; pr=[]; hd=[]
-    for m,ml in yuzeyler:
+    golge=kapanma(yuzeyler)
+    for (m,ml),gl in zip(yuzeyler,golge):
         J,V=dort(m['W']); mt=dict(name=ml['ad'],pbrMetallicRoughness=dict(roughnessFactor=1.0,metallicFactor=1.0)); 
         if 'alb' in ml: mt['pbrMetallicRoughness']['baseColorTexture']=dict(index=w.image(ml['alb'],ml.get('q',90),png=bool(ml.get('kesik'))))
         if 'renk' in ml: mt['pbrMetallicRoughness']['baseColorFactor']=ml['renk']
@@ -165,7 +180,7 @@ def yaz(k,yuzeyler,yol,dis=None):
         if ml.get('saydam'): mt['alphaMode']='BLEND'
         if ml.get('kesik'): mt['alphaMode']='MASK'; mt['alphaCutoff']=.4
         if ml.get('cift'): mt['doubleSided']=True
-        w.j['materials'].append(mt); pr.append(w.prim(m['P'],m['N'],m['U'],m['I'],len(w.j['materials'])-1,J=J,Wt=V)); hd.append(sekil_bul(k,m['P']))
+        w.j['materials'].append(mt); pr.append(w.prim(m['P'],m['N'],m['U'],m['I'],len(w.j['materials'])-1,C=np.c_[gl,gl,gl,np.ones(len(gl))],J=J,Wt=V)); hd.append(sekil_bul(k,m['P']))
     ms=dict(name='Govde',primitives=pr)
     if getattr(k,'sekil',None):
         for p,h in zip(pr,hd): p['targets']=[dict(POSITION=w.acc(h[i].astype(np.float32),'VEC3',34962,True)) for i in range(3)]

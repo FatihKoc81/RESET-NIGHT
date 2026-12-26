@@ -42,6 +42,41 @@ vec4 pus_al(vec3 goz, vec3 p) {
 }
 """
 
+## Havada savrulan kül ve kıvılcım: kameranın çevresinde dolaşan küçük lekeler, tek çizim. Rengini bulunduğu yerin ışığından alır.
+const KUL := """
+shader_type spatial;
+render_mode unshaded, skip_vertex_transform, cull_disabled, blend_mix, depth_draw_never, shadows_disabled, fog_disabled;
+%s
+varying vec4 leke;
+void vertex() {
+	vec4 r = INSTANCE_CUSTOM;
+	bool kor = r.w > 0.86;
+	vec3 kutu = vec3(15.0, 6.5, 15.0);
+	float t = TIME;
+	vec3 yol = vec3(r.x, r.y, r.z) * kutu + vec3(0.42 + 0.3 * r.w, kor ? 0.34 : -0.16 - 0.14 * r.x, 0.16 - 0.3 * r.z) * t;
+	yol += vec3(sin(t * (0.7 + r.y) + r.x * 40.0), 0.4 * sin(t * 1.1 + r.z * 30.0), cos(t * (0.6 + r.x) + r.y * 50.0)) * 0.28;
+	vec3 goz = CAMERA_POSITION_WORLD;
+	vec3 ileri = -INV_VIEW_MATRIX[2].xyz;
+	vec3 orta = goz + ileri * 5.0;
+	vec3 wp = mod(yol - orta + kutu * 0.5, kutu) - kutu * 0.5 + orta;
+	vec3 vp = (VIEW_MATRIX * vec4(wp, 1.0)).xyz;
+	float a = t * (1.2 + 2.6 * r.y) + r.x * 6.28;
+	float boy = (kor ? 0.011 : 0.014 + 0.016 * r.z);
+	vec2 q = vec2(VERTEX.x * (0.35 + 0.65 * abs(sin(a * 0.7))), VERTEX.y) * boy;
+	vp.xy += vec2(q.x * cos(a) - q.y * sin(a), q.x * sin(a) + q.y * cos(a));
+	VERTEX = vp;
+	vec3 isik = min(textureLod(hacim_p, hac_uv(wp), 0.0).rgb * 1.5 + pus_taban * 5.0, vec3(0.7));
+	leke.rgb = kor ? vec3(2.6, 0.75, 0.14) * (0.65 + 0.35 * sin(t * 9.0 + r.x * 60.0)) : isik;
+	float uz = -vp.z;
+	leke.a = smoothstep(0.7, 1.6, uz) * (1.0 - smoothstep(8.0, 12.0, uz)) * step(0.05, wp.y) * (kor ? 0.9 : 0.62);
+}
+void fragment() {
+	float d = length(UV - 0.5) * 2.0;
+	ALBEDO = max(1.055 * pow(max(leke.rgb, vec3(0.0)), vec3(0.416666667)) - 0.055, vec3(0.0));
+	ALPHA = leke.a * (1.0 - smoothstep(0.55, 1.0, d));
+}
+"""
+
 const KISI := """
 shader_type spatial;
 render_mode ambient_light_disabled, %s;
@@ -110,7 +145,8 @@ void fragment() {
 	vec3 isik = (gok + I * max(dot(nw, yon), 0.0)) * mix(1.0, m.r, 0.85);
 	isik += ek_isik * (0.35 + 0.65 * max(nw.y, 0.0));
 	// yakın ateş ve lamba kişiyi düz altın rengine boyamasın
-	isik *= 0.86 / (1.0 + 0.42 * max(isik.r, max(isik.g, isik.b)));
+	isik = mix(vec3(dot(isik, vec3(0.30, 0.55, 0.15))), isik, 0.74);
+	isik *= 0.90 / (1.0 + 0.42 * max(isik.r, max(isik.g, isik.b)));
 	vec3 ng = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	float nv = max(dot(normalize(mix(nw, ng, 0.65)), v), 0.0);
 	vec3 r = reflect(-v, nw);
@@ -308,6 +344,32 @@ func kubbe() -> void:
 	mi.layers = 1 << 1
 	add_child(mi)
 
+func kul(adet := 110) -> void:
+	var golge := Shader.new()
+	golge.code = KUL % GLSL
+	var mat := ShaderMaterial.new()
+	mat.shader = golge
+	bagla(mat)
+	var kare := QuadMesh.new()
+	kare.size = Vector2(2, 2)
+	var cok := MultiMesh.new()
+	cok.transform_format = MultiMesh.TRANSFORM_3D
+	cok.use_custom_data = true
+	cok.mesh = kare
+	cok.instance_count = adet
+	var zar := RandomNumberGenerator.new()
+	zar.seed = 2020
+	for i in range(adet):
+		cok.set_instance_transform(i, Transform3D.IDENTITY)
+		cok.set_instance_custom_data(i, Color(zar.randf(), zar.randf(), zar.randf(), zar.randf()))
+	cok.custom_aabb = AABB(Vector3(-400, -20, -400), Vector3(800, 120, 800))
+	var dugum := MultiMeshInstance3D.new()
+	dugum.name = "Kul"
+	dugum.multimesh = cok
+	dugum.material_override = mat
+	dugum.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(dugum)
+
 # ------------------------------------------------------------------ kişi, araç ve eşyalar
 
 func _yeni_dugum(node: Node) -> void:
@@ -325,6 +387,9 @@ func giydir_hepsi(kok: Node) -> void:
 
 func giydir(mi: MeshInstance3D) -> void:
 	if mi.material_override != null or mi.mesh == null or mi.has_meta("canli_isik"):
+		return
+	# Menüdeki vitrin kendi dünyasında, kendi lambalarıyla aydınlanır.
+	if mi.get_viewport() != get_viewport():
 		return
 	for s in range(mi.mesh.get_surface_count()):
 		var src := mi.get_active_material(s) as BaseMaterial3D

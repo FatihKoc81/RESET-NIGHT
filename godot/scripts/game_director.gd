@@ -960,9 +960,6 @@ func _update_objective() -> void:
 	if is_instance_valid(_objective_title):
 		_objective_title.text = title
 	_objective_label.text = text
-	# Telsiz kartı görev satırlarının altından başlar.
-	if is_instance_valid(_subtitle):
-		_subtitle.position.y = _objective_label.offset_top + 14.0 + 27.0 * float(maxi(1, _objective_label.get_line_count()))
 
 func _place_beacons() -> void:
 	for container in get_tree().get_nodes_in_group("loot_containers"):
@@ -1180,9 +1177,9 @@ func _build_ui() -> void:
 		bar.visible = false
 		root.add_child(bar)
 		_letterbox.append(bar)
-	# Telsiz iletileri solda, görev satırının altında: karakterin üstünü örtmez.
+	# Telsiz iletileri solda, küçük haritanın altında: karakteri, görev satırını ve elebaşı çubuğunu örtmez.
 	_subtitle = preload("res://scripts/telsiz_karti.gd").new()
-	_subtitle.position = Vector2(208, 92)
+	_subtitle.position = Vector2(14, 206)
 	_subtitle.modulate.a = 0.0
 	root.add_child(_subtitle)
 	_boss_root = _bar_control(root, 420.0, 104.0)

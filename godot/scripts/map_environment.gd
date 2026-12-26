@@ -87,6 +87,8 @@ func _isik_ortami() -> void:
 	if not is_instance_valid(gercek) or gercek.hacim == null:
 		return
 	gercek.hacim.hava(str(plan.weather))
+	if not str(plan.weather) in ["rain", "storm"]:
+		gercek.hacim.kul()
 	($Moonlight as DirectionalLight3D).visible = false
 	env.ambient_light_color = Color(0.46, 0.50, 0.62)
 	env.fog_light_color = Color(0.20, 0.21, 0.26)
