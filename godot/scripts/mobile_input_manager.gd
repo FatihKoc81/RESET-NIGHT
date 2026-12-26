@@ -28,6 +28,9 @@ func _ready() -> void:
 	_refresh_gamepad()
 
 func _process(delta: float) -> void:
+	if LocalGamepad.active:
+		_pending_look = Vector2.ZERO
+		return
 	_apply_pending_look(delta)
 	if _active_gamepad < 0:
 		return
@@ -44,7 +47,7 @@ func _process(delta: float) -> void:
 			_camera_pivot.rotation.x = clampf(_camera_pivot.rotation.x - look.y * turn_speed * 0.72 * delta, deg_to_rad(PITCH_MIN), deg_to_rad(PITCH_MAX))
 
 func _input(event: InputEvent) -> void:
-	if not OS.has_feature("mobile"):
+	if LocalGamepad.active or not OS.has_feature("mobile"):
 		return
 	var screen_size:= get_viewport().get_visible_rect().size
 	if event is InputEventScreenTouch:

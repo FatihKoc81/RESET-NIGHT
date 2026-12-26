@@ -44,6 +44,7 @@ scaling_3d/scale.mobile=0.72
 environment/defaults/default_clear_color=Color(0.019608, 0.023529, 0.031373, 1)
 
 [autoload]
+LocalGamepad="*res://scripts/local_gamepad.gd"
 SaveManager="*res://scripts/save_manager.gd"
 MobileInputManager="*res://scripts/mobile_input_manager.gd"
 NetworkManager="*res://scripts/network_manager.gd"

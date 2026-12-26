@@ -20,9 +20,8 @@ const CHARACTERS := [
 	{"id": "scout", "name": "İZCİ", "model": "raider_punk_f", "slot": Rect2(157, 133, 92, 63), "story": "Sokakları ezbere bilir, çeteden kaçıp geldi."},
 ]
 const CARS := [["polis", "POLİS ARACI"], ["devriye", "DEVRİYE KAMYONETİ"], ["polis_suv", "MÜDAHALE ARACI"], ["sedan", "SEDAN"], ["taksi", "TAKSİ"], ["station", "STATION"], ["minivan", "MİNİBÜS"], ["hatchback", "HATCHBACK"]]
-const VERSION_NAME := "1.30.0-test"
+const VERSION_NAME := "1.31.0-test"
 const PORT := 2456
-const TEST_RELEASES := "https://github.com/FatihKoc81/RESET-NIGHT/releases"
 
 var _body: VBoxContainer
 var _header: HBoxContainer
@@ -51,6 +50,8 @@ var _market_tab := "silah"
 var _car := 0
 
 func _ready() -> void:
+	if OS.has_feature("android") and Engine.has_singleton("ResetUpdater"):
+		Engine.get_singleton("ResetUpdater").enableLandscapeRotation()
 	DisplayServer.screen_set_orientation(DisplayServer.SCREEN_LANDSCAPE)
 	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -302,6 +303,8 @@ func _section(parent: Control, caption: String) -> void:
 	parent.add_child(PARCA.Baslik.new(caption))
 
 func _show_home() -> void:
+	if LocalGamepad.joining:
+		LocalGamepad.stop()
 	_chapter = YEARS.open_until()
 	if NetworkManager.game_mode == "coop":
 		NetworkManager.close_session(false)
@@ -325,6 +328,8 @@ func _on_home_action(id: String) -> void:
 			_show_briefing("solo", _show_home)
 		"coop":
 			_show_coop()
+		"gamepadPlus":
+			_show_gamepad_plus()
 		"profile":
 			_show_profile()
 		"credits", "diamonds", "market":
@@ -496,7 +501,47 @@ func _switch_side_brief(side: String, mode: String, back: Callable) -> void:
 	_set_side(side)
 	_show_briefing(mode, back)
 
+var _gamepad_status: Label
+var _gamepad_continue: Button
+
+func _show_gamepad_plus() -> void:
+	LocalGamepad.begin_join()
+	_page("Gamepad Plus", "Aynı cihazda yan yana oynayın.", _show_home)
+	var card := UI.make_card("", 26, 18)
+	card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_body.add_child(card)
+	var box := UI.column(18)
+	card.add_child(box)
+	box.add_child(UI.text("İki ayrı oyun kolunu bağlayın", 30, UI.INK, true, HORIZONTAL_ALIGNMENT_CENTER))
+	box.add_child(UI.text("Her oyuncu kendi kolundaki A tuşuna bassın.
+USB veya Bluetooth ile bağlanan iki ayrı kol gerekir.", 24, UI.SOFT, false, HORIZONTAL_ALIGNMENT_CENTER))
+	_gamepad_status = UI.text("", 26, UI.GOLD, true, HORIZONTAL_ALIGNMENT_CENTER)
+	_gamepad_status.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	box.add_child(_gamepad_status)
+	_gamepad_continue = _button(box, "DEVAM ET", _gamepad_briefing, "kizil", Vector2(0, 70), "oynat")
+	_focus = _gamepad_continue
+	if not LocalGamepad.seats_changed.is_connected(_refresh_gamepad_plus):
+		LocalGamepad.seats_changed.connect(_refresh_gamepad_plus)
+	_refresh_gamepad_plus()
+
+func _refresh_gamepad_plus() -> void:
+	if not is_instance_valid(_gamepad_status) or not is_instance_valid(_gamepad_continue):
+		return
+	_gamepad_status.text = "OYUNCU 1  •  %s
+OYUNCU 2  •  %s" % [LocalGamepad.seat_name(1), LocalGamepad.seat_name(2)]
+	_gamepad_continue.disabled = LocalGamepad.ready_count() != 2
+
+func _gamepad_briefing() -> void:
+	if LocalGamepad.ready_count() == 2:
+		_show_briefing("local_gamepad", _show_gamepad_plus)
+
 func _start_map(mode: String) -> void:
+	if mode == "local_gamepad" and not LocalGamepad.activate():
+		_say("İki ayrı oyun kolunu bağla ve A tuşuna bas.")
+		_show_gamepad_plus()
+		return
+	if mode != "local_gamepad" and LocalGamepad.joining:
+		LocalGamepad.stop()
 	DisplayServer.screen_set_orientation(DisplayServer.SCREEN_LANDSCAPE)
 	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 	NetworkManager.close_session(false)
@@ -988,7 +1033,7 @@ func _show_settings() -> void:
 	right.add_child(tools)
 	_section(tools, "OYUN")
 	_button(tools, "KAYITLI OYUNA DEVAM ET", _continue_game, "celik", Vector2(0, 58), "oynat")
-	_button(tools, "TEST SÜRÜMLERİ", func() -> void: OS.shell_open(TEST_RELEASES), "celik", Vector2(0, 58), "ileri")
+	_button(tools, "GÜNCELLEMELERİ DENETLE", _check_for_updates, "celik", Vector2(0, 58), "ileri")
 	# Yalnız test sürümünde: sahip ileri yılları kazanmadan da deneyebilsin.
 	if VERSION_NAME.ends_with("-test"):
 		_button(tools, "BÜTÜN YILLARI AÇ  (TEST)", _open_all_years, "celik", Vector2(0, 58), "kilit")
@@ -1259,3 +1304,12 @@ func _show_rewards() -> void:
 	UI.style(button, "altin", 28)
 	button.disabled = not ready
 	_focus = button
+
+func _check_for_updates() -> void:
+	if not OS.has_feature("android"):
+		_say("Güncellemeler Android sürümü içindir.")
+		return
+	if not Engine.has_singleton("ResetUpdater"):
+		_say("Güncelleme bileşeni bulunamadı. Resmî APK sürümünü kullanın.")
+		return
+	Engine.get_singleton("ResetUpdater").check()

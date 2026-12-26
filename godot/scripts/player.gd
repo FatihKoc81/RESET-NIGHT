@@ -58,6 +58,7 @@ var dead:= false
 var bat_damage_mult:= 1.0
 
 var controls_locked:= false
+var local_slot: int = 0
 var _shake:= 0.0
 
 var _recoil:= 0.0
@@ -73,11 +74,13 @@ var _camera_distance:= -1.0
 @onready var flashlight: SpotLight3D = $CameraPivot/Flashlight
 
 func _ready() -> void:
+	if LocalGamepad.active and local_slot == 0:
+		local_slot = 1
 	add_to_group("player")
 
 	collision_mask = 3
 
-	if is_instance_valid(camera):
+	if is_instance_valid(camera) and local_slot != 2:
 		camera.make_current()
 
 	var camera_arm:= get_node_or_null("CameraPivot/SpringArm3D") as SpringArm3D
@@ -136,6 +139,8 @@ func _apply_saved_character() -> void:
 	var config:= ConfigFile.new()
 	config.load("user://settings.cfg")
 	var character:= str(config.get_value("player", "character", "leader"))
+	if local_slot == 2:
+		character = "sentinel" if character != "sentinel" else "vanguard"
 
 	var models:= {"vanguard": "swat", "sentinel": "defender_f", "scout": "raider_punk_f"}
 	models["leader"] = "survivor"
@@ -167,11 +172,16 @@ func _apply_saved_character() -> void:
 		visual.sling([str(ARSENAL.gun(primary_id).model), str(ARSENAL.gun(secondary_id).model)])
 
 func _find_hud() -> void:
+	if local_slot > 0 and LocalGamepad.active:
+		hud = null
+		return
 	hud = get_tree().get_first_node_in_group("hud")
 	if hud:
 		hud.set_health(health, max_health)
 
 func _unhandled_input(event: InputEvent) -> void:
+	if local_slot > 0 and LocalGamepad.active:
+		return
 	if dead or controls_locked:
 		return
 	if event is InputEventMouseMotion and not OS.has_feature("mobile"):
@@ -349,6 +359,19 @@ func _smooth_camera_arm(delta: float) -> void:
 		_camera_distance = lerpf(_camera_distance, hit, 1.0 - exp( - CAMERA_RETURN_SPEED * delta))
 	camera.position = Vector3(0.0, 0.0, _camera_distance)
 
+func _local_frozen() -> bool:
+	var director := get_tree().get_first_node_in_group("director")
+	return LocalGamepad.ready_count() < 2 or (is_instance_valid(director) and (bool(director.get("intro_active")) or bool(director.get("finished"))))
+
+func _pad_local() -> bool:
+	return local_slot > 0 and LocalGamepad.active
+
+func _pressed(action: String) -> bool:
+	return LocalGamepad.take(local_slot, action) if _pad_local() else Input.is_action_just_pressed(action)
+
+func _held_action(action: String) -> bool:
+	return LocalGamepad.held(local_slot, action) if _pad_local() else Input.is_action_pressed(action)
+
 func _physics_process(delta: float) -> void:
 	_update_camera_fx(delta)
 	_update_posture(delta)
@@ -359,7 +382,7 @@ func _physics_process(delta: float) -> void:
 			velocity.y -= 20.0 * delta
 		move_and_slide()
 		return
-	if controls_locked:
+	if controls_locked or (_pad_local() and _local_frozen()):
 		velocity.x = 0.0
 		velocity.z = 0.0
 		velocity.y = 0.0 if is_on_floor() else velocity.y - 20.0 * delta
@@ -378,25 +401,30 @@ func _physics_process(delta: float) -> void:
 	heat = maxf(0.0, heat - delta * (0.03 if _since_shot < 0.18 else 0.11))
 	scan_wait = maxf(0.0, scan_wait - delta)
 	scan_time = maxf(0.0, scan_time - delta)
-	if Input.is_action_just_pressed("focus_aim"):
+	if _pad_local():
+		var look := LocalGamepad.look(local_slot)
+		var rate := 2.8 * (0.5 if focused else 1.0)
+		rotation.y -= look.x * rate * delta
+		$CameraPivot.rotation.x = clampf($CameraPivot.rotation.x - look.y * rate * 0.72 * delta, deg_to_rad(-55), deg_to_rad(35))
+	if _pressed("focus_aim"):
 		toggle_focus()
-	if Input.is_action_just_pressed("scan_area"):
+	if _pressed("scan_area"):
 		scan_area()
-	if InputMap.has_action("crouch") and Input.is_action_just_pressed("crouch"):
+	if InputMap.has_action("crouch") and _pressed("crouch"):
 		toggle_crouch()
-	if InputMap.has_action("swap_weapon") and Input.is_action_just_pressed("swap_weapon"):
+	if InputMap.has_action("swap_weapon") and _pressed("swap_weapon"):
 		swap_weapon()
-	var input:= Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	var input:= LocalGamepad.move(local_slot) if _pad_local() else Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var mobile_input:= get_node_or_null("/root/MobileInputManager")
 	var touch_magnitude:= 0.0
-	if OS.has_feature("mobile") and is_instance_valid(mobile_input):
+	if not _pad_local() and OS.has_feature("mobile") and is_instance_valid(mobile_input):
 		touch_magnitude = mobile_input.move_vector.length()
 		if touch_magnitude > 0.01:
 			input = mobile_input.move_vector
 
 
 	var gamepad_sprint: bool = is_instance_valid(mobile_input) and mobile_input.has_method("is_sprint_requested") and mobile_input.is_sprint_requested()
-	var wants_sprint: bool = Input.is_key_pressed(KEY_SHIFT) or (OS.has_feature("mobile") and touch_magnitude >= 0.88) or gamepad_sprint
+	var wants_sprint: bool = (LocalGamepad.held(local_slot, "sprint") or input.length() >= 0.88) if _pad_local() else Input.is_key_pressed(KEY_SHIFT) or (OS.has_feature("mobile") and touch_magnitude >= 0.88) or gamepad_sprint
 	var sprinting: bool = not focused and wants_sprint and input.length() > 0.08 and stamina > 1.0
 	if sprinting and crouched:
 		set_crouch(false)
@@ -417,7 +445,7 @@ func _physics_process(delta: float) -> void:
 		var planar:= Vector2(velocity.x, velocity.z).move_toward(Vector2(direction.x, direction.z) * current_speed, move_speed * MOVE_ACCEL_FACTOR * delta)
 		velocity.x = planar.x
 		velocity.z = planar.y
-		var gamepad_active: bool = is_instance_valid(mobile_input) and mobile_input.has_gamepad()
+		var gamepad_active: bool = _pad_local() or (is_instance_valid(mobile_input) and mobile_input.has_gamepad())
 		if not OS.has_feature("mobile") and not gamepad_active and not focused:
 			rotation.y = lerp_angle(rotation.y, atan2( - direction.x, - direction.z), delta * 8.0)
 	else:
@@ -435,21 +463,21 @@ func _physics_process(delta: float) -> void:
 		visual.aiming = focused
 		visual.aim_pitch = $CameraPivot.rotation.x
 		visual.locomotion(Vector2(velocity.x, velocity.z).length(), false)
-	if Input.is_action_just_pressed("attack"):
+	if _pressed("attack"):
 		use_bat()
-	if Input.is_action_just_pressed("throw_molotov"):
+	if _pressed("throw_molotov"):
 		throw_molotov()
-	if Input.is_action_just_pressed("fire_shotgun"):
+	if _pressed("fire_shotgun"):
 		fire(true)
-	elif Input.is_action_pressed("fire_shotgun"):
+	elif _held_action("fire_shotgun"):
 		fire(false)
-	if Input.is_action_just_pressed("reload"):
+	if _pressed("reload"):
 		reload()
-	if Input.is_action_just_pressed("toggle_flashlight"):
+	if _pressed("toggle_flashlight"):
 		toggle_flashlight()
-	if Input.is_action_just_pressed("interact"):
+	if _pressed("interact"):
 		interact()
-	if Input.is_action_just_pressed("use_first_aid"):
+	if _pressed("use_first_aid"):
 		use_first_aid()
 
 
@@ -499,7 +527,7 @@ func _auto_search() -> void:
 			continue
 		var offset: Vector3 = global_position - container.global_position
 		if Vector2(offset.x, offset.z).length() <= AUTO_SEARCH_DISTANCE:
-			container.begin_search()
+			container.begin_search(self)
 			_notify("Sandık açılıyor... yanında bekle")
 			return
 
@@ -528,7 +556,7 @@ func interact() -> void:
 		elif nearest.searching:
 			_notify("Sandık aranıyor...")
 		else:
-			nearest.begin_search()
+			nearest.begin_search(self)
 			_notify("Sandık aranıyor... 2 saniye")
 	else:
 		roll()
@@ -804,6 +832,9 @@ func _nearest_enemy(max_range: float, frontal: bool = false) -> Node:
 	return nearest
 
 func _notify(message: String) -> void:
+	if _pad_local():
+		LocalGamepad.notice(local_slot, message)
+		return
 	if not is_instance_valid(hud):
 		_find_hud()
 	if is_instance_valid(hud):

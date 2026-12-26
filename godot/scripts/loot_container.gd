@@ -49,15 +49,17 @@ func _process(delta: float) -> void:
         var offset := _seeker.global_position - global_position
         if Vector2(offset.x, offset.z).length() > CANCEL_DISTANCE:
             cancel_search()
-            if player == _seeker and player.has_method("_notify"):
-                player._notify("Sandıktan uzaklaştın, arama yarıda kaldı")
+            if is_instance_valid(_seeker) and _seeker.has_method("_notify"):
+                _seeker._notify("Sandıktan uzaklaştın, arama yarıda kaldı")
             return
     search_progress += delta
     if search_progress >= search_time:
         searching = false
         searched = true
         _open_lid()
-        if is_instance_valid(player):
+        if LocalGamepad.active and is_instance_valid(_seeker):
+            _distribute_loot(_seeker)
+        elif is_instance_valid(player):
             _distribute_loot(player)
 
 ## Kapak açılır, sandık söner: açıldığı uzaktan da anlaşılır.

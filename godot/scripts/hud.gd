@@ -316,7 +316,7 @@ func has_gamepad() -> bool:
 
 
 func _update_touch_visibility() -> void:
-	touch_mode = not has_gamepad()
+	touch_mode = not has_gamepad() and not LocalGamepad.active
 	var cinematic:= _in_cinematic()
 	for button in _touch_buttons:
 		if is_instance_valid(button) and button != _search:
@@ -327,12 +327,12 @@ func _update_touch_visibility() -> void:
 
 	var overlay:= get_node_or_null("StatusOverlay") as CanvasItem
 	if overlay != null:
-		overlay.visible = not cinematic
+		overlay.visible = not cinematic and not LocalGamepad.active
 	if is_instance_valid(broadcast_label):
-		broadcast_label.visible = not cinematic
+		broadcast_label.visible = not cinematic and not LocalGamepad.active
 	if is_instance_valid(_mini):
-		_mini.visible = not cinematic
-		_cards.visible = not cinematic
+		_mini.visible = not cinematic and not LocalGamepad.active
+		_cards.visible = not cinematic and not LocalGamepad.active
 
 func _in_cinematic() -> bool:
 	var director:= get_tree().get_first_node_in_group("director")
@@ -367,6 +367,28 @@ func _process(delta: float) -> void:
 		_update_touch_visibility()
 	if (cinematic or cinematic_changed) and not (is_instance_valid(pause_panel) and pause_panel.visible):
 		return
+	if LocalGamepad.active:
+		var paused_by := LocalGamepad.take_any("pause_game")
+		if paused_by > 0:
+			if _inventory_paused:
+				_toggle_inventory()
+			else:
+				toggle_pause()
+		elif menu_open and LocalGamepad.take_any("reload") > 0:
+			if is_instance_valid(pause_panel) and pause_panel.visible:
+				toggle_pause()
+			elif _inventory_paused:
+				_toggle_inventory()
+		var bag_slot := LocalGamepad.take_any("toggle_inventory")
+		if bag_slot > 0 and not (is_instance_valid(pause_panel) and pause_panel.visible):
+			if not _inventory_paused and is_instance_valid(LocalGamepad.actor(bag_slot)):
+				player = LocalGamepad.actor(bag_slot)
+			_toggle_inventory()
+		if is_instance_valid(inventory_panel) and inventory_panel.visible:
+			_refresh_inventory()
+		elif is_instance_valid(LocalGamepad.actor(1)):
+			player = LocalGamepad.actor(1)
+		return
 	if Input.is_action_just_pressed("pause_game"):
 		if _inventory_paused:
 			_toggle_inventory()
@@ -385,6 +407,8 @@ func _process(delta: float) -> void:
 
 func _update_actions() -> void:
 	search_target = null
+	if LocalGamepad.active:
+		return
 	if not is_instance_valid(player) or not is_instance_valid(_bat):
 		return
 	var bag:= player.get_node_or_null("InventoryManager")
@@ -526,6 +550,10 @@ func toggle_pause() -> void:
 		_release_focus()
 
 func _menu_lock(locked: bool) -> void:
+	if LocalGamepad.active:
+		LocalGamepad.clear_inputs()
+		get_tree().paused = locked
+		return
 	if NetworkManager.in_match:
 		player.controls_locked = locked
 		MobileInputManager.move_vector = Vector2.ZERO
@@ -533,7 +561,10 @@ func _menu_lock(locked: bool) -> void:
 		get_tree().paused = locked
 
 func _return_to_menu() -> void:
-	if NetworkManager.in_match:
+	if LocalGamepad.active:
+		LocalGamepad.stop()
+		NetworkManager.close_session(false)
+	elif NetworkManager.in_match:
 		NetworkManager.close_session(false)
 	else:
 		SaveManager.save_game()

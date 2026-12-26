@@ -929,11 +929,16 @@ func _place_player() -> void:
 	_spawn_allies(side, pos, facing)
 	if NetworkManager.in_match:
 		NetworkManager.prepare_round(pos, facing)
+	elif LocalGamepad.active:
+		var round_node: Node = load("res://scripts/local_gamepad_round.gd").new()
+		round_node.name = "LocalGamepadRound"
+		get_tree().current_scene.add_child(round_node)
+		round_node.setup(pos, facing)
 
 ## Oyuncunun tarafından müttefik timi: SAVUNMA 2 nöbetçi, TAARRUZ 3 kişilik hücum timi.
 func _spawn_allies(side: String, pos: Vector3, facing: float) -> void:
 	var names := ["NÖBETÇİ ALİ", "ÇAVUŞ ZEYNEP"] if side == "defense" else ["REİS", "KARTAL", "DEMİRCİ"]
-	var count := maxi(0,4 - NetworkManager.roster.size()) if NetworkManager.in_match else names.size()
+	var count := maxi(0,4 - NetworkManager.roster.size()) if NetworkManager.in_match else (mini(2,names.size()) if LocalGamepad.active else names.size())
 	for i in range(mini(count,names.size())):
 		var ally := CharacterBody3D.new()
 		ally.set_script(ALLY_SCRIPT)

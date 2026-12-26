@@ -23,7 +23,7 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-    if NetworkManager.in_match or get_tree().paused or not get_tree().get_first_node_in_group("player"):
+    if LocalGamepad.active or NetworkManager.in_match or get_tree().paused or not get_tree().get_first_node_in_group("player"):
         return
     elapsed_time_seconds += delta
     _autosave_timer += delta
@@ -36,20 +36,23 @@ func _process(delta: float) -> void:
 
 ## Oyun içi olaylar bunu çağırır; asıl yazma _process içinde, en sık SAVE_GAP saniyede bir.
 func request_save() -> void:
-    _dirty = true
+    if not LocalGamepad.active:
+        _dirty = true
 
 func _notification(what: int) -> void:
     if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST:
         save_game()
 
 func register_enemy_kill() -> void:
+    if LocalGamepad.active:
+        return
     enemies_eliminated += 1
     total_score += 100
     request_save()
 
 func save_game() -> bool:
     var director := get_tree().get_first_node_in_group("director")
-    if _busy or NetworkManager.in_match or resume_pending or not director or director.finished or director.intro_active:
+    if _busy or LocalGamepad.active or NetworkManager.in_match or resume_pending or not director or director.finished or director.intro_active:
         return false
     var player := get_tree().get_first_node_in_group("player")
     if not is_instance_valid(player):

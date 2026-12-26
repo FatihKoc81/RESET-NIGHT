@@ -587,6 +587,9 @@ func on_player_hit(amount: float) -> void:
 	_flash_alpha = clampf(0.25 + amount / 40.0, 0.25, 0.6)
 
 func player_died() -> void:
+	if LocalGamepad.active:
+		# Local round watches both real avatars; one downed player is not a team loss.
+		return
 	if NetworkManager.in_match:
 		var player := get_tree().get_first_node_in_group("player")
 		player._notify("Yaralandın. Ekip ayakta kalırsa 9 saniye sonra dönersin.")
@@ -804,6 +807,8 @@ func _sync_tasks() -> void:
 		var player := get_tree().get_first_node_in_group("player")
 		if player != null and int(plan.resupply) > 0:
 			player.add_ammo(int(plan.resupply) * (cleared - _fed))
+			if LocalGamepad.active and is_instance_valid(LocalGamepad.actor(2)):
+				LocalGamepad.actor(2).add_ammo(int(plan.resupply) * (cleared - _fed))
 		_fed = cleared
 	if task_mask == _mask_seen:
 		return
@@ -1144,6 +1149,8 @@ func _next_year() -> void:
 	_restart()
 
 func _to_menu() -> void:
+	if LocalGamepad.active:
+		LocalGamepad.stop()
 	NetworkManager.close_session(false)
 	_release_save_lock()
 	get_tree().paused = false

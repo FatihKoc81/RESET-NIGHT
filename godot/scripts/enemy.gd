@@ -203,7 +203,10 @@ func _choose_target() -> void:
 		return
 	target = first
 	var dist := INF if first.dead else position.distance_squared_to(first.position)
-	for m in get_tree().get_nodes_in_group("teammates"):
+	var candidates := get_tree().get_nodes_in_group("teammates")
+	if LocalGamepad.active:
+		candidates.append_array(get_tree().get_nodes_in_group("player"))
+	for m in candidates:
 		if not m.dead and not m.is_queued_for_deletion() and position.distance_squared_to(m.position)<dist:
 			target = m
 			dist = position.distance_squared_to(m.position)
@@ -212,7 +215,7 @@ func _choose_target() -> void:
 func _physics_process(delta: float) -> void:
 	if _burst_left > 0 and not dead:
 		_burst_tick(delta)
-	if NetworkManager.in_match and NetworkManager.is_host and not dead:
+	if ((NetworkManager.in_match and NetworkManager.is_host) or LocalGamepad.active) and not dead:
 		_retarget -= delta
 		if _retarget<=0 and pending_hit<=0:
 			_retarget = .32
