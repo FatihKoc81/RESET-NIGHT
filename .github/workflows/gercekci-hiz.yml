@@ -27,7 +27,7 @@ jobs:
           for t in yeni eski eski; do timeout 600 gd/godot --headless --path $t/godot --import > /dev/null 2>&1 || true; done
           olc() { local d=${1%%-*}; mkdir -p prof/$d; XDG_DATA_HOME=$PWD/prof/$d timeout 420 xvfb-run -a -s "-screen 0 1700x900x24" gd/godot --path $d/godot --audio-driver Dummy --rendering-driver opengl3 --resolution 1152x518 --windowed --script res://scripts/validate_speed.gd -- $1 $2 2>&1 | grep -E "^HIZ|ERROR" | tee -a out/hiz.txt; }
           lscpu | grep "Model name" | tee out/hiz.txt
-          for b in 1 2; do for t in eski yeni yeni-acik yeni-acik-duz; do olc $t $b; done; done
+          for b in 1 2; do for t in eski yeni eski-acik yeni-acik; do olc $t $b; done; done
       - if: contains(github.event.head_commit.message, '[onceki]')
         run: |
           # 1.29.0'ın aynı sabit bakışlardan resmi: önce/sonra karşılaştırması için
