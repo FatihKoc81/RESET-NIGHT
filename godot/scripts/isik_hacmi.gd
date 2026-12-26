@@ -123,7 +123,9 @@ void fragment() {
 	vec2 uv = UV * olcek;
 	vec4 a = texture(alb, uv) * renk;
 #ifdef KISI_GOLGE
-	a *= max(COLOR, vec4(0.50));   // ağız içinde dişler hafifçe seçilsin
+	// en kapalı köşe (0,16) ağzın içidir: siyah delik değil, koyu kırmızı dursun
+	float ic = 1.0 - smoothstep(0.17, 0.27, COLOR.g);
+	a.rgb *= mix(max(COLOR.rgb, vec3(0.50)), vec3(0.86, 0.66, 0.63), ic);
 #else
 #ifdef KOSE_RENGI
 	a *= COLOR;
@@ -131,7 +133,7 @@ void fragment() {
 #endif
 	vec3 m = texture(orm, uv).rgb;
 #ifdef KISI_GOLGE
-	m.r *= max(COLOR.g * COLOR.g, 0.05);   // ağız içi, yaka, koltuk altı parlamaz
+	m.r *= max(COLOR.g * COLOR.g, mix(0.05, 0.42, ic));   // yaka, koltuk altı parlamaz
 #endif
 	vec3 n = NORMAL;
 #ifdef KABARTMA
@@ -172,7 +174,7 @@ void fragment() {
 	vec3 fr = f0 + (max(vec3(1.0 - kaba), f0) - f0) * pow(1.0 - nv, 5.0);
 	float par = 1.0 - kaba;
 #ifdef KISI_GOLGE
-	float yansi = m.r;
+	float yansi = m.r * (1.0 - 0.75 * ic);
 #else
 	float yansi = mix(0.35, 1.0, m.r);
 #endif
