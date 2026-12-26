@@ -1,0 +1,73 @@
+name: RESET NIGHT Test62 exact signed Android TV launch recheck
+on:
+  push:
+    branches: [candidate/reset-logo-1313]
+    paths: ['.github/workflows/tv-logo-1313-recheck.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  android-tv:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - name: Require previous exact successful signed build and phone in-place upgrade
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo=FatihKoc81/RESET-NIGHT
+          test "$(gh api repos/$repo/actions/runs/51981480994 --jq .head_sha)" = 3d00086b5e4958e8578e2a2144776fad3e16692a
+          for job in build upgrade; do
+            test "$(gh api repos/$repo/actions/runs/51981480994/jobs --jq ".jobs[]|select(.name==\"$job\")|.conclusion")" = success
+          done
+          gh api repos/$repo/actions/runs/51981480994/artifacts --jq '.artifacts[] | select(.id==17924364463 and .name=="RESET-NIGHT-1.31.3-Test-APK" and .expired==false and .digest=="sha256:ddebf19d8ec8a1f8710afba4405605ba02679fb0d8bf198d01c9b680fcd6ccde") | .id' | grep -Fx 17924364463
+      - uses: actions/download-artifact@v4
+        with:
+          name: RESET-NIGHT-1.31.3-Test-APK
+          run-id: '51981480994'
+          github-token: ${{ github.token }}
+          path: output
+      - name: Verify exact immutable signed APK
+        run: |
+          set -euo pipefail
+          echo '8a8c6ec040fda5ac74a21488ede40efe8e52ce9db0dcee0508f097b19a78237e  output/RESET-NIGHT-Test.apk' | sha256sum -c -
+          test "$(stat -c%s output/RESET-NIGHT-Test.apk)" = 323622290
+          jq -e '.versionCode==62 and .versionName=="1.31.3-test"' output/update.json
+      - name: Enable KVM for official Android TV image
+        run: sudo chmod a+rw /dev/kvm
+      - name: Actual Android TV native launch from LEANBACK_LAUNCHER
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          arch: x86_64
+          target: android-tv
+          disk-size: 4096M
+          ram-size: 3072M
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          disable-animations: true
+          script: |
+            set -e
+            adb shell pm list features | grep -E 'android.software.leanback|android.hardware.type.television'
+            adb install output/RESET-NIGHT-Test.apk
+            adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LEANBACK_LAUNCHER -p com.fatihkoc.resetnight.godot3d.internet | tee tv-launcher.txt
+            grep -F com.fatihkoc.resetnight.godot3d.internet tv-launcher.txt
+            adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LEANBACK_LAUNCHER -p com.fatihkoc.resetnight.godot3d.internet | tee tv-start.txt
+            grep -F "Status: ok" tv-start.txt
+            sleep 30
+            adb shell pidof com.fatihkoc.resetnight.godot3d.internet
+            adb shell wm size
+            adb shell input keyevent KEYCODE_DPAD_UP
+            adb shell input keyevent KEYCODE_DPAD_DOWN
+            adb shell pidof com.fatihkoc.resetnight.godot3d.internet
+            adb shell screencap -p /sdcard/reset-logo-tv62.png
+            adb pull /sdcard/reset-logo-tv62.png reset-logo-tv62.png
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: RESET-NIGHT-TV-62-native
+          path: |
+            tv-launcher.txt
+            tv-start.txt
+            reset-logo-tv62.png
+          if-no-files-found: ignore
