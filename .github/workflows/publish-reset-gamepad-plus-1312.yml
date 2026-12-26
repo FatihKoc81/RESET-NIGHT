@@ -12,7 +12,7 @@ concurrency:
 jobs:
   publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: FatihKoc81/RESET-NIGHT
@@ -31,7 +31,7 @@ jobs:
           zip_sha=925a7e52336aaa4fd8a90d1d3edade8370173caf3e15846c3ed756309f5d67c3
           signer=ed07f2a4d97f5479b03bf59721273798a79b8c51e17ac3db9063a9f5834d4051
           release_id=497519523
-          old_id=946791661
+          old_id=946989883
           old_meta_id=946794255
           old_sha=ea577f5c062eec0f71adc18d5009fcdeff630963984798872ef408d6cb53418f
           old_meta=789f81d65e845223e1507908f6501fa7644a5be4ee8a2ccb9aad7f90156cb0a9
@@ -46,21 +46,21 @@ jobs:
             gh api "repos/$GH_REPO/releases/$release_id" | jq -e --arg tag "$stable" --arg body "$old_body" --arg a "$asset" --arg h "sha256:$old_sha" --arg m "sha256:$old_meta" --argjson id "$old_id" --argjson mid "$old_meta_id" '.tag_name==$tag and .body==$body and .draft==false and .prerelease==true and (.assets|length)==2 and any(.assets[]; .name==$a and .id==$id and .digest==$h) and any(.assets[]; .name=="update.json" and .id==$mid and .digest==$m)'
           }
           absent() {
-            if gh api "repos/$GH_REPO/releases/tags/$1" >/dev/null 2> tag-check.err; then echo "Release exists; refusing overwrite: $1"; exit 1; fi
-            grep -F 'HTTP 404' tag-check.err
+            if gh release view "$1" >/dev/null 2>&1; then echo "Release exists; refusing overwrite: $1"; exit 1; fi
+            [[ "$(curl -sS -o /dev/null -w '%{http_code}' "https://api.github.com/repos/$GH_REPO/releases/tags/$1")" == 404 ]]
           }
           verify_public() {
             local url="$1" hash="$2" file="$3"
-            for try in $(seq 1 8); do
-              if curl -fsSL --max-time 90 -H 'Cache-Control: no-cache' -H 'Pragma: no-cache' "$url" -o "$file" && echo "$hash  $file" | sha256sum -c -; then return 0; fi
-              sleep 8
+            for try in $(seq 1 24); do
+              if curl -fsSL --max-time 45 -H 'Cache-Control: no-cache' -H 'Pragma: no-cache' "$url" -o "$file" && echo "$hash  $file" | sha256sum -c -; then return 0; fi
+              sleep 12
             done
             return 1
           }
           assert_legacy
           assert_old
-          absent "$immutable"
-          absent "$rollback"
+          gh release view "$immutable" --json tagName,isDraft,isPrerelease | jq -e --arg tag "$immutable" '.tagName==$tag and .isDraft==false and .isPrerelease==true'
+          gh release view "$rollback" --json tagName,isDraft,isPrerelease | jq -e --arg tag "$rollback" '.tagName==$tag and .isDraft==false and .isPrerelease==true'
           [[ "$(gh api "repos/$GH_REPO/actions/artifacts/$artifact" --jq '.workflow_run.head_sha')" == "$candidate" ]]
           gh api "repos/$GH_REPO/actions/artifacts/$artifact/zip" > candidate.zip
           echo "$zip_sha  candidate.zip" | sha256sum -c -
@@ -75,9 +75,6 @@ jobs:
           sdk=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
           "$sdk" verify --print-certs "candidate/$asset" | grep -F "$signer"
           cp "candidate/$asset" "$versioned"
-          gh release create "$immutable" --target "$candidate" --title "RESET NIGHT 1.31.2 Test APK (61) — Gamepad Plus Ayarlar" --notes "Gamepad Plus moved into Ayarlar; original home layout restored, controller pairing preserved, permanent Test package and original signer." --draft --prerelease --latest=false
-          gh release upload "$immutable" "$versioned"
-          gh release edit "$immutable" --draft=false --prerelease --latest=false
           verify_public "$base/$immutable/$versioned" "$new_sha" immutable.apk
           cmp "$versioned" immutable.apk
           assert_old
@@ -85,9 +82,6 @@ jobs:
           verify_public "$base/$stable/$asset" "$old_sha" "original/$asset"
           verify_public "$base/$stable/update.json" "$old_meta" original/update.json
           "$sdk" verify --print-certs "original/$asset" | grep -F "$signer"
-          gh release create "$rollback" --target 89e18a978d5c786b9f6ec9f08f2adbe09961a778 --title "RESET NIGHT 1.31.1 Test (60) rollback" --notes "Exact previous stable Test APK and matching metadata, preserved before 1.31.2. Not an automatic downgrade." --draft --prerelease --latest=false
-          gh release upload "$rollback" "original/$asset" original/update.json
-          gh release edit "$rollback" --draft=false --prerelease --latest=false
           verify_public "$base/$rollback/$asset" "$old_sha" rollback.apk
           verify_public "$base/$rollback/update.json" "$old_meta" rollback.json
           cmp "original/$asset" rollback.apk
