@@ -20,7 +20,7 @@ const CHARACTERS := [
 	{"id": "scout", "name": "İZCİ", "model": "raider_punk_f", "slot": Rect2(157, 133, 92, 63), "story": "Sokakları ezbere bilir, çeteden kaçıp geldi."},
 ]
 const CARS := [["polis", "POLİS ARACI"], ["devriye", "DEVRİYE KAMYONETİ"], ["polis_suv", "MÜDAHALE ARACI"], ["sedan", "SEDAN"], ["taksi", "TAKSİ"], ["station", "STATION"], ["minivan", "MİNİBÜS"], ["hatchback", "HATCHBACK"]]
-const VERSION_NAME := "1.31.1-test"
+const VERSION_NAME := "1.31.2-test"
 const PORT := 2456
 
 var _body: VBoxContainer
@@ -328,8 +328,6 @@ func _on_home_action(id: String) -> void:
 			_show_briefing("solo", _show_home)
 		"coop":
 			_show_coop()
-		"gamepadPlus":
-			_show_gamepad_plus()
 		"profile":
 			_show_profile()
 		"credits", "diamonds", "market":
@@ -506,7 +504,7 @@ var _gamepad_continue: Button
 
 func _show_gamepad_plus() -> void:
 	LocalGamepad.begin_join()
-	_page("Gamepad Plus", "Aynı cihazda yan yana oynayın.", _show_home)
+	_page("Gamepad Plus", "Aynı cihazda yan yana oynayın.", _show_settings)
 	var card := UI.make_card("", 26, 18)
 	card.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_body.add_child(card)
@@ -1010,6 +1008,8 @@ func _exchange() -> void:
 # ------------------------------------------------------------------ ayarlar
 
 func _show_settings() -> void:
+	if LocalGamepad.joining:
+		LocalGamepad.stop()
 	_page("AYARLAR", "Sürüm " + VERSION_NAME, _show_home, false)
 	var row := UI.line(22)
 	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -1033,6 +1033,9 @@ func _show_settings() -> void:
 	var tools := UI.column(12)
 	right.add_child(tools)
 	_section(tools, "OYUN")
+	var gamepad := _button(tools, "Gamepad Plus", _show_gamepad_plus, "celik", Vector2(0, 58), "oynat")
+	gamepad.name = "gamepadPlus"
+	gamepad.tooltip_text = "Aynı cihazda iki ayrı oyun koluyla birlikte oyna."
 	_button(tools, "KAYITLI OYUNA DEVAM ET", _continue_game, "celik", Vector2(0, 58), "oynat")
 	_button(tools, "GÜNCELLEMELERİ DENETLE", _check_for_updates, "celik", Vector2(0, 58), "ileri")
 	# Yalnız test sürümünde: sahip ileri yılları kazanmadan da deneyebilsin.

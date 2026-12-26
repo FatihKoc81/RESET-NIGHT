@@ -66,8 +66,26 @@ func _run() -> void:
 	await scene_changed
 	await frames(6)
 	var menu := current_scene
+	var home_entry := menu.find_child("gamepadPlus",true,false)
+	check(home_entry == null, "Gamepad Plus absent from home/start layout")
+	var settings := menu.find_child("settings",true,false) as Button
+	check(settings != null and settings.is_visible_in_tree(), "existing settings entry remains visible")
+	if settings == null:
+		quit(3)
+		return
+	settings.pressed.emit()
+	await frames(3)
 	var entry := menu.find_child("gamepadPlus",true,false) as Button
-	check(entry != null and entry.text == "Gamepad Plus" and entry.visible, "exact home Gamepad Plus entry")
+	check(entry != null and entry.text == "Gamepad Plus" and entry.is_visible_in_tree(), "Gamepad Plus exclusively in settings")
+	if entry == null:
+		quit(3)
+		return
+	entry.pressed.emit()
+	await frames(3)
+	menu._back_action.call()
+	await frames(3)
+	entry = menu.find_child("gamepadPlus",true,false) as Button
+	check(entry != null and entry.is_visible_in_tree() and not gp.joining, "pairing back returns to settings and resets seats")
 	if entry == null:
 		quit(3)
 		return

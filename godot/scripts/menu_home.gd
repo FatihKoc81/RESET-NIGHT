@@ -154,14 +154,7 @@ func _build() -> void:
 	_button("attack", "card_taarruz", "TAARRUZ  •  Saldırı Görevi", Rect2(1248, 274, 602, 124), "r")
 	_button("defense", "card_savunma", "SAVUNMA  •  Karakolu Koru", Rect2(1248, 396, 602, 116), "r")
 	_button("coop", "card_ekip", "EKİP (CO-OP)", Rect2(1248, 510, 602, 122), "r")
-	var gamepad_button := Button.new()
-	gamepad_button.name = "gamepadPlus"
-	gamepad_button.text = "Gamepad Plus"
-	gamepad_button.tooltip_text = "Aynı cihazda iki ayrı oyun koluyla birlikte oyna."
-	load("res://scripts/arayuz.gd").style(gamepad_button, "celik", 30)
-	gamepad_button.pressed.connect(func(): action.emit("gamepadPlus"))
-	_add(gamepad_button, Rect2(1268, 634, 568, 44), "r")
-	start_button = _button("start", "btn_start", "OYUNA BAŞLA", Rect2(1268, 680, 568, 116), "r")
+	start_button = _button("start", "btn_start", "OYUNA BAŞLA", Rect2(1268, 656, 568, 140), "r")
 	_text("side", Rect2(1300, 796, 520, 34), "r", 22, Color("#f5d7c0"), false, HORIZONTAL_ALIGNMENT_CENTER)
 	# Sol alt: haber şeridi.
 	var news := TextureRect.new()
@@ -241,8 +234,6 @@ func _layout() -> void:
 			y = view.y - (DESIGN.y - r.position.y) * k
 		node.position = Vector2(x, y)
 		node.size = r.size * k
-		if node.name == "gamepadPlus":
-			node.add_theme_font_size_override("font_size", maxi(13, roundi(27.0 * k)))
 		var font_px: int = item[3]
 		if font_px > 0:
 			(node as Label).add_theme_font_size_override("font_size", maxi(10, roundi(font_px * k)))
