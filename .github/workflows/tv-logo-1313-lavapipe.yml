@@ -1,0 +1,122 @@
+name: RESET NIGHT Test62 exact signed Android TV landscape TV lavapipe rendered visual recheck
+on:
+  push:
+    branches: [candidate/reset-logo-1313]
+    paths: ['.github/workflows/tv-logo-1313-lavapipe.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  android-tv:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - name: Require previous exact successful signed build and phone in-place upgrade
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo=FatihKoc81/RESET-NIGHT
+          test "$(gh api repos/$repo/actions/runs/51981480994 --jq .head_sha)" = 3d00086b5e4958e8578e2a2144776fad3e16692a
+          for job in build upgrade; do
+            test "$(gh api repos/$repo/actions/runs/51981480994/jobs --jq ".jobs[]|select(.name==\"$job\")|.conclusion")" = success
+          done
+          gh api repos/$repo/actions/runs/51981480994/artifacts --jq '.artifacts[] | select(.id==17924364463 and .name=="RESET-NIGHT-1.31.3-Test-APK" and .expired==false and .digest=="sha256:ddebf19d8ec8a1f8710afba4405605ba02679fb0d8bf198d01c9b680fcd6ccde") | .id' | grep -Fx 17924364463
+      - uses: actions/download-artifact@v4
+        with:
+          name: RESET-NIGHT-1.31.3-Test-APK
+          run-id: '51981480994'
+          github-token: ${{ github.token }}
+          path: output
+      - name: Verify exact immutable signed APK
+        run: |
+          set -euo pipefail
+          echo '8a8c6ec040fda5ac74a21488ede40efe8e52ce9db0dcee0508f097b19a78237e  output/RESET-NIGHT-Test.apk' | sha256sum -c -
+          test "$(stat -c%s output/RESET-NIGHT-Test.apk)" = 323622290
+          jq -e '.versionCode==62 and .versionName=="1.31.3-test"' output/update.json
+          curl -fLsS --retry 3 --max-time 240 https://github.com/FatihKoc81/RESET-NIGHT/releases/download/android-test-permanent-1.31.2-v61/RESET-NIGHT-1.31.2-Test.apk -o old61.apk
+          echo '60fee8488b5973e5fa0cf1028f4e6604ad51da0091d2c1810f9a86529ba7fec4  old61.apk' | sha256sum -c -
+      - name: Enable KVM and screenshot validation
+        run: |
+          sudo chmod a+rw /dev/kvm
+          python -m pip install --disable-pip-version-check pillow==11.3.0
+      - name: Prepare bounded real TV profile and diagnostics script
+        run: |
+          cat > "$RUNNER_TEMP/test-tv-logo.sh" <<'SH'
+          set -euo pipefail
+          pkg=com.fatihkoc.resetnight.godot3d.internet
+          cleanup(){
+            adb logcat -b all -d -s AndroidRuntime:V DEBUG:V libc:V godot:V ActivityManager:I lmkd:I > tv-logcat.txt || true
+            adb shell dumpsys activity activities | tail -120 > tv-activities.txt || true
+            adb exec-out screencap -p > tv-final.png || true
+          }
+          trap cleanup EXIT
+          adb shell pm list features | grep -E 'android.software.leanback|android.hardware.type.television'
+          adb shell wm size | tee tv-display.txt
+          adb shell wm density | tee -a tv-display.txt
+          grep -E 'Physical size: (1280x720|1920x1080|3840x2160)' tv-display.txt
+          adb install old61.apk
+          adb logcat -c
+          adb shell am start -W -n "$pkg/com.godot.game.GodotAppLauncher" | tee tv-old-start.txt
+          sleep 30
+          adb shell pidof "$pkg" | tee tv-old-pid.txt || true
+          adb exec-out screencap -p > tv-old61.png
+          adb logcat -b all -d -s AndroidRuntime:V DEBUG:V libc:V godot:V ActivityManager:I lmkd:I > tv-old-logcat.txt || true
+          adb shell am force-stop "$pkg"
+          adb install -r output/RESET-NIGHT-Test.apk
+          adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LEANBACK_LAUNCHER -p "$pkg" | tee tv-launcher.txt
+          grep -F "$pkg" tv-launcher.txt
+          adb logcat -c
+          adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LEANBACK_LAUNCHER -p "$pkg" | tee tv-start.txt
+          grep -F "Status: ok" tv-start.txt
+          sleep 30
+          adb shell pidof "$pkg"
+          adb exec-out screencap -p > tv-initial.png
+          adb shell input keyevent KEYCODE_DPAD_UP
+          sleep 3
+          adb shell pidof "$pkg"
+          adb shell input keyevent KEYCODE_DPAD_DOWN
+          sleep 10
+          adb shell pidof "$pkg"
+          adb exec-out screencap -p > reset-logo-tv62.png
+          python - <<'PY2'
+          from PIL import Image,ImageStat
+          for f in ('tv-old61.png','tv-initial.png','reset-logo-tv62.png'):
+              im=Image.open(f).convert('RGB')
+              assert im.size==(1280,720), (f,im.size)
+              stat=ImageStat.Stat(im)
+              print('Rendered image variance:',f,stat.stddev,'extrema',stat.extrema)
+              if f!='tv-old61.png': assert max(stat.stddev)>10 and max(x[1] for x in stat.extrema)>100, 'Solid black/blank frame: '+f
+          PY2
+          SH
+      - name: Actual Android TV native launch from LEANBACK_LAUNCHER
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          arch: x86_64
+          target: android-tv
+          disk-size: 4096M
+          ram-size: 4096M
+          profile: tv_720p
+          cores: 4
+          emulator-options: -no-window -gpu lavapipe -noaudio -no-boot-anim -no-snapshot
+          disable-animations: true
+          script: bash "$RUNNER_TEMP/test-tv-logo.sh"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: RESET-NIGHT-TV-62-native
+          path: |
+            tv-launcher.txt
+            tv-start.txt
+            reset-logo-tv62.png
+            tv-display.txt
+            tv-logcat.txt
+            tv-activities.txt
+            tv-initial.png
+            tv-final.png
+            tv-old61.png
+            tv-old-start.txt
+            tv-old-pid.txt
+            tv-old-logcat.txt
+          if-no-files-found: ignore
