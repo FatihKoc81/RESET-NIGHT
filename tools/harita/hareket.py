@@ -38,6 +38,29 @@ def carpma(ad,uz=.6):
 def vur(ad,hedef=.57,son=1.05):
     """vuruş anı 'hedef' saniyeye gelecek biçimde kırp/ölçekle"""
     t,T,_=carpma(ad); a=max(0,t-hedef*1.25); h=(t-a)/hedef; b=min(T,t+(son-hedef)*1.5); L1,s1=tek(ad,a,t,h); L2,s2=tek(ad,t,b,(b-t)/(son-hedef)); return L1[:-1]+L2,hedef+son-hedef
+def cok(kaynak,dus=.2,egil=10.,hiz=1.):
+    """kalçayı alçaltır, ayaklar yerinde kalır (iki kemik çözümü), gövde öne eğilir"""
+    kr,T=LISTE[kaynak](); o=[]
+    from kisi import minrot
+    for L,p in kr:
+        W=dunyaR(L); poz={}
+        def yer(L,p):
+            W=dunyaR(L); X={}
+            for b in KEMIK:
+                a=BABA[b]
+                if not a: X[b]=np.zeros(3); continue
+                X[b]=X[a]+(RT['root']@p if b=='pelvis' else W[a]@RT[a].T@(TT[b]-TT[a]))
+            return W,X
+        W,X=yer(L,p); q=np.array(p,float).copy(); q[2]-=dus; Y=dict(L); D=q-p; dw=RT['root']@D
+        r=np.radians(egil); Rx=np.array([[1,0,0],[0,np.cos(r),-np.sin(r)],[0,np.sin(r),np.cos(r)]])
+        Y['spine_01']=W['pelvis'].T@Rx@W['spine_01']
+        for s in('_l','_r'):
+            A=X['thigh'+s]+dw; K=X['calf'+s]+dw; H=X['foot'+s]; a=np.linalg.norm(K-A); b=np.linalg.norm(X['foot'+s]-X['calf'+s]); d=H-A; n=np.linalg.norm(d); m=np.clip(n,.05,(a+b)*.998); u=d/n
+            pole=(K-A)+np.array([.0,0,.25]); pole=pole-u*(pole@u); pole/=np.linalg.norm(pole); ca=np.clip((a*a+m*m-b*b)/(2*a*m),-1,1); E=A+a*(u*ca+pole*np.sqrt(1-ca*ca))
+            Wt=minrot(K-A,E-A)@W['thigh'+s]; Wc0=minrot(K-A,E-A)@W['calf'+s]; yon=minrot(K-A,E-A)@(X['foot'+s]-X['calf'+s]); Wc=minrot(yon,H-E)@Wc0
+            Y['thigh'+s]=W['pelvis'].T@Wt; Y['calf'+s]=Wt.T@Wc; Y['foot'+s]=Wc.T@W['foot'+s]
+        o.append((Y,q))
+    return o,T/hiz
 LISTE={
  'Idle':lambda:tek('idle-a'),'Idle_Neutral':lambda:tek('idle-subtle'),'Idle_Gun':lambda:tek('rifle-idle'),'Idle_Pistol':lambda:tek('pistol-idle-aim'),'Idle_Sword':lambda:tek('one-hand-weapon-idle'),'Idle_Fight':lambda:tek('fighting-idle'),'Idle_Shield':lambda:tek('idle-shield'),
  'Walk':lambda:tek('walk'),'Walk_2':lambda:tek('walk-cautious'),'Walk_3':lambda:tek('walk-large'),'Trot':lambda:tek('run-female'),'Run_2':lambda:tek('jog'),'Run':lambda:tek('sprint'),'Trot_Shield':lambda:karma('idle-shield','run-female',egil=5),
@@ -48,6 +71,8 @@ LISTE={
  'Sword_Slash':lambda:vur('two-handed-horizontal-swing'),'Sword_Slash_2':lambda:vur('two-handed-overhead-slam'),'Punch_Right':lambda:vur('punch-cross',.5,.95),'Throw':lambda:tek('overhandthrow'),'Kick':lambda:tek('kick-breach'),
  'HitRecieve':lambda:tek('hit-chest'),'HitRecieve_2':lambda:tek('hit-head'),
  'Interact':lambda:tek('interact',.2,1.9),'Wave':lambda:tek('greeting',.3,3.2),'Death':lambda:tek('death-a',0,3.4,1.25),'Death_2':lambda:tek('death-b'),'Death_3':lambda:tek('death-c'),'Death_4':lambda:tek('death-d'),
+ 'Crouch_Idle':lambda:karma('rifle-idle','crouch-idle',0.,egil=16),'Crouch_Aim':lambda:karma('rifle-fire','crouch-idle',0.,egil=-3),'Crouch_Walk':lambda:karma('rifle-fire','crouch-walk',0.,egil=-1),'Crouch_Run':lambda:cok('Trot_Gun',.17,9.),'Crouch_Shoot':lambda:karma('rifle-fire','crouch-idle',egil=-3),
+ 'Roll':lambda:tek('roll',.12,1.6,1.9),'Knockback':lambda:tek('hit-knockback'),'Get_Up':lambda:tek('laytoidle',0,None,1.15),'Throw_2':lambda:tek('grenade-throw',.25,1.75,1.4),'Draw':lambda:tek('weapon-draw',.1,1.2,1.5),'Kick_2':lambda:tek('kick-front'),'Punch_Left':lambda:tek('punch-jab',.1,.95,1.1),
  'Hurt':lambda:tek('idle-hurt'),'Kneel':lambda:tek('tired-kneeling'),'Sit':lambda:tek('sit-ground-idle'),'Salute':lambda:tek('salute'),'Talk':lambda:tek('idle-talking'),'Listen':lambda:tek('idle-listening'),'Fold':lambda:tek('idle-foldarms'),'Fix':lambda:tek('fixing-kneeling'),'Cheer':lambda:tek('cheer-two-arms'),
 }
 def uret(yol):

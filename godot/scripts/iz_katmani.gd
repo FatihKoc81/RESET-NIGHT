@@ -7,7 +7,8 @@ const HOLES := 72
 const POOLS := 36
 const SHELLS := 28
 const STREAKS := 28
-const PUFFS := 44
+const PUFFS := 56
+const CHUNKS := 44
 const DECAL := """
 shader_type spatial;
 render_mode unshaded, blend_mix, cull_disabled, depth_draw_never, shadows_disabled;
@@ -79,6 +80,10 @@ var _lines := []
 ## bulut: [konum, hız, yavaşlama, yerçekimi, ilk boy, son boy, geçen süre, ömür, saydamlık, ton, kare, açı, dönüş]
 var _clouds := []
 var _drops := []
+## kırık parça: [konum, hız, eksen, açı, kalan süre, ölçü]
+var _bits := []
+var _chunks: MultiMesh
+var _chunk_at := 0
 static var _layer: Node
 
 static func of(scene: Node) -> Node:
@@ -122,6 +127,23 @@ func _ready() -> void:
 	line.shader = code
 	line.set_shader_parameter("iz", load(DIR + "iz.jpg"))
 	_streaks = _pool(st.commit(), STREAKS, line, false, true)
+	# Duvardan kopan sıva ve beton parçaları: yamuk dört yüzlü taş.
+	var stone := SurfaceTool.new()
+	stone.begin(Mesh.PRIMITIVE_TRIANGLES)
+	stone.set_smooth_group(-1)
+	var c := [Vector3(-0.5, -0.32, 0.38), Vector3(0.62, -0.26, 0.2), Vector3(0.05, -0.36, -0.58), Vector3(-0.08, 0.4, -0.05), Vector3(0.36, 0.22, 0.4)]
+	for face in [[0, 2, 1], [0, 1, 4], [1, 3, 4], [0, 4, 3], [1, 2, 3], [2, 0, 3]]:
+		for k in face:
+			stone.add_vertex(c[k])
+	stone.generate_normals()
+	var rubble := StandardMaterial3D.new()
+	rubble.vertex_color_use_as_albedo = true
+	rubble.roughness = 0.95
+	rubble.emission_enabled = true
+	rubble.emission = Color(0.085, 0.08, 0.074)
+	_chunks = _pool(stone.commit(), CHUNKS, rubble, false, true)
+	for i in range(CHUNKS):
+		_bits.append([])
 	for i in range(SHELLS):
 		_flying.append([])
 	for i in range(STREAKS):
@@ -156,8 +178,21 @@ func smoke(at: Vector3, dir: Vector3, power := 1.0) -> void:
 func dust(at: Vector3, normal: Vector3) -> void:
 	for i in range(3):
 		_cloud(at + normal * 0.05, _spray(normal, 0.55) * randf_range(0.5, 1.9), 2.6, -0.3, 0.1, randf_range(0.45, 0.8), randf_range(0.45, 0.8), 0.5, randf_range(0.15, 0.55))
+	# Merminin açtığı yerden fışkıran sıva: dar, hızlı, sonra çöken toz.
+	_cloud(at + normal * 0.1, _spray(normal, 0.12) * randf_range(3.6, 5.2), 6.5, -0.9, 0.09, randf_range(0.7, 1.05), randf_range(0.7, 1.1), 0.42, randf_range(0.3, 0.7))
 	for i in range(2):
 		_spark(at, _spray(normal, 0.8))
+	var tone := randf_range(0.30, 0.46)
+	for i in range(randi_range(2, 4)):
+		_chip(at + normal * 0.04, _spray(normal, 0.75) * randf_range(1.6, 4.2) + Vector3.UP * randf_range(0.2, 1.3), randf_range(0.018, 0.055), Color(tone, tone * 0.96, tone * 0.9))
+
+func _chip(at: Vector3, speed: Vector3, size: float, tint: Color) -> void:
+	var i := _chunk_at
+	_chunk_at = (_chunk_at + 1) % CHUNKS
+	_chunks.visible_instance_count = maxi(_chunks.visible_instance_count, i + 1)
+	_chunks.set_instance_color(i, tint)
+	_bits[i] = [at, speed, Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)).normalized(), randf() * TAU, 5.0, Vector3(size, size * randf_range(0.5, 1.0), size * randf_range(0.6, 1.3))]
+	set_process(true)
 
 ## İsabet: ince kan bulutu.
 func mist(at: Vector3, dir: Vector3, amount := 1.0) -> void:
@@ -306,6 +341,26 @@ func _process(delta: float) -> void:
 			continue
 		busy = true
 		_draw_line(i)
+	for i in range(CHUNKS):
+		var b: Array = _bits[i]
+		if b.is_empty():
+			continue
+		busy = true
+		b[4] = float(b[4]) - delta
+		var here: Vector3 = b[0]
+		var v: Vector3 = b[1]
+		v.y -= 11.0 * delta
+		here += v * delta
+		b[3] = float(b[3]) + delta * 15.0
+		var low := float(get_meta("zemin", 0.0)) + (b[5] as Vector3).y * 0.4
+		if here.y < low:
+			here.y = low
+			v = Vector3(v.x * 0.5, -v.y * 0.3, v.z * 0.5) if absf(v.y) > 1.1 else Vector3.ZERO
+		b[0] = here
+		b[1] = v
+		if v == Vector3.ZERO or float(b[4]) <= 0.0:
+			_bits[i] = []
+		_chunks.set_instance_transform(i, Transform3D(Basis(b[2], b[3]).scaled(b[5]), here))
 	for i in range(SHELLS):
 		if (_flying[i] as Array).is_empty():
 			continue

@@ -42,8 +42,8 @@ class Scene:
         eye=np.array(eye,float);z=np.array(at,float)-eye;z/=np.linalg.norm(z);x=np.cross(z,up);x/=np.linalg.norm(x);y=np.cross(x,z)
         fd,a=tempfile.mkstemp();b=a+'o'
         with os.fdopen(fd,'wb') as f: s._write(f); f.write(struct.pack('<ii12ff',*size,*eye,*x,*y,*z,np.tan(np.radians(fov)/2)))
-        subprocess.run([HERE+'/iz',a,'cam',b,str(spp),str(bounces)],check=True); o=np.fromfile(b,np.float32).reshape(size[1],size[0],9); os.remove(a);os.remove(b)
-        c=denoise(o); 
+        subprocess.run([HERE+'/iz',a,'cam',b,str(spp),str(bounces)],check=True); o=np.fromfile(b,np.float32).reshape(size[1],size[0],10); os.remove(a);os.remove(b)
+        c=denoise(o[...,:9]); s.derinlik=o[...,9]
         return c if raw else tone(c*exposure)
     def bake(s,pts,nrm,spp=128,bounces=4,mode='lm',amax=1.5):
         fd,a=tempfile.mkstemp();b=a+'o'

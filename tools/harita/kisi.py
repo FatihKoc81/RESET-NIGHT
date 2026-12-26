@@ -30,6 +30,22 @@ class Kisi:
     """yuz: [dict(P,N,U,I,W{kemik adı sütunları},doku=dict(alb,nor,pur),ad)] metre, +Y yukarı, +Z ileri"""
     def __init__(s): s.yuz=[]; s.eklem={}
 def _dunyaN(N,M): N=N@np.linalg.inv(M[:3,:3]); return N/(np.linalg.norm(N,axis=1,keepdims=True)+1e-12)
+YUZ_AD=['ofke','kirp','konus']
+def _yuz_sekil(P,ad,B,W):
+    """yüz kemiklerinden üç ifade: öfke/bağırma, göz kırpma, konuşma. Dönüş: 3 x n x 3 yer değiştirme (metre)"""
+    ix={a.replace('Bip01 ',''):j for j,a in enumerate(ad)}; o=np.zeros((3,len(P),3))
+    if 'MJaw' not in ix: return o
+    def ekle(i,kem,t=(0,0,0),rx=0.):
+        if kem not in ix: return
+        j=ix[kem]; c=B[j][:3,3]/100; w=W[:,j][:,None]; a=np.radians(rx); d=P-c; r=np.stack([d[:,0],d[:,1]*np.cos(a)-d[:,2]*np.sin(a),d[:,1]*np.sin(a)+d[:,2]*np.cos(a)],1)-d; o[i]+=w*(r+np.array(t)/1000.)
+    for i,g in ((0,15.),(2,8.)):   # çene ve ona bağlı dudak, dil
+        for k in ('MJaw','MBottomLip','RMouthBottom','LMouthBottom','MTongue'):
+            if k in ix: j=ix[k]; c=B[ix['MJaw']][:3,3]/100; a=np.radians(g); d=P-c; r=np.stack([d[:,0],d[:,1]*np.cos(a)-d[:,2]*np.sin(a),d[:,1]*np.sin(a)+d[:,2]*np.cos(a)],1)-d; o[i]+=W[:,j][:,None]*r
+        for s,x in (('R',-1),('L',1)): ekle(i,s+'MouthCorner',(x*(2.5 if i==0 else -1.),-3.5*g/15,-2.))
+    for s,x in (('R',-1),('L',1)):
+        ekle(0,s+'InnerEyebrow',(-x*3.,-7.5,2.)); ekle(0,s+'OuterEyebrow',(-x*1.5,-1.5,1.)); ekle(0,s+'Cheek',(x*1.5,4.,2.)); ekle(0,s+'EyeBlinkTop',(0,-3.,1.)); ekle(0,s+'EyeBlinkBottom',(0,4.,1.))
+        ekle(1,s+'EyeBlinkTop',(0,-15.5,4.5)); ekle(1,s+'EyeBlinkBottom',(0,6.,2.)); ekle(1,s+'OuterEyebrow',(0,-1.5,0)); ekle(1,s+'InnerEyebrow',(0,-1.5,0))
+    ekle(0,'MMiddleEyebrow',(0,-6.5,3.)); ekle(0,'MUpperLip',(0,4.5,1.)); ekle(0,'MNose',(0,2.5,0.)); return o
 def rocket(yol,atla=()):
     s=fbx.Sahne(yol); k=Kisi(); td=os.path.join(os.path.dirname(os.path.dirname(yol)),'Textures')
     for m in s.aglar():
@@ -44,6 +60,8 @@ def rocket(yol,atla=()):
             h=biped(s.ad(q)) if q else 'pelvis'
             if h=='root': h='pelvis'
             W[:,KEMIK.index(h)]+=m['W'][:,j]
+        SK=_yuz_sekil(P/100,ad,m['B'],m['W']); mk=np.abs(SK).max((0,2))>2e-5
+        if mk.any(): k.sekil=getattr(k,'sekil',[]); k.sekil.append((P[mk]/100,SK[:,mk]))
         for t,(mn,mi) in enumerate(m['malz']):
             if any(x in mn for x in atla): continue
             T=m['I'].reshape(-1,3)[m['mat']==t]
@@ -124,10 +142,19 @@ def quat(R):
     q=np.array(q); return q/np.linalg.norm(q)
 def dort(W):
     J=np.argsort(-W,1)[:,:4]; V=np.take_along_axis(W,J,1); V=V/np.maximum(V.sum(1,keepdims=True),1e-9); return J,V
+def sekil_bul(k,P):
+    """son köşelerin yüz ifadesi kaymaları: kaynak köşeyle birebir eşleşir"""
+    o=np.zeros((3,len(P),3))
+    for Q,S in getattr(k,'sekil',[]):
+        t={tuple(q):i for i,q in enumerate(np.round(Q*20000).astype(int).tolist())}
+        for j,p in enumerate(np.round(P*20000).astype(int).tolist()):
+            i=t.get(tuple(p))
+            if i is not None: o[:,j]=S[:,i]
+    return o
 def yaz(k,yuzeyler,yol,dis=None):
     """yuzeyler: [(mesh dict, malzeme dict)]"""
     w=glt.W(); w.dis=dis; at,ix=iskelet(w,k); B=np.array([np.linalg.inv(np.block([[k.D[b].T@RT[b],k.eklem[b][:,None]],[np.zeros((1,3)),np.ones((1,1))]])).T for b in KEMIK],np.float32)
-    w.j['skins']=[dict(joints=[ix[b] for b in KEMIK],inverseBindMatrices=w.acc(B.reshape(-1,16),'MAT4'),skeleton=ix['root'])]; pr=[]
+    w.j['skins']=[dict(joints=[ix[b] for b in KEMIK],inverseBindMatrices=w.acc(B.reshape(-1,16),'MAT4'),skeleton=ix['root'])]; pr=[]; hd=[]
     for m,ml in yuzeyler:
         J,V=dort(m['W']); mt=dict(name=ml['ad'],pbrMetallicRoughness=dict(roughnessFactor=1.0,metallicFactor=1.0)); 
         if 'alb' in ml: mt['pbrMetallicRoughness']['baseColorTexture']=dict(index=w.image(ml['alb'],ml.get('q',90),png=bool(ml.get('kesik'))))
@@ -138,8 +165,12 @@ def yaz(k,yuzeyler,yol,dis=None):
         if ml.get('saydam'): mt['alphaMode']='BLEND'
         if ml.get('kesik'): mt['alphaMode']='MASK'; mt['alphaCutoff']=.4
         if ml.get('cift'): mt['doubleSided']=True
-        w.j['materials'].append(mt); pr.append(w.prim(m['P'],m['N'],m['U'],m['I'],len(w.j['materials'])-1,J=J,Wt=V))
-    w.j['meshes'].append(dict(name='Govde',primitives=pr)); w.j['nodes'].append(dict(name='Govde',mesh=0,skin=0)); w.j['nodes'][at]['children'].append(len(w.j['nodes'])-1); w.j['scenes'][0]['nodes']=[at]; w.save(yol)
+        w.j['materials'].append(mt); pr.append(w.prim(m['P'],m['N'],m['U'],m['I'],len(w.j['materials'])-1,J=J,Wt=V)); hd.append(sekil_bul(k,m['P']))
+    ms=dict(name='Govde',primitives=pr)
+    if getattr(k,'sekil',None):
+        for p,h in zip(pr,hd): p['targets']=[dict(POSITION=w.acc(h[i].astype(np.float32),'VEC3',34962,True)) for i in range(3)]
+        ms['extras']=dict(targetNames=YUZ_AD); ms['weights']=[0.,0.,0.]
+    w.j['meshes'].append(ms); w.j['nodes'].append(dict(name='Govde',mesh=0,skin=0)); w.j['nodes'][at]['children'].append(len(w.j['nodes'])-1); w.j['scenes'][0]['nodes']=[at]; w.save(yol)
 # ---- canlandırma
 def klip(ad):
     g=mopt.load(M2M+f'animations/{ad}.glb'); a=g.j['animations'][0]; o={}; T=0

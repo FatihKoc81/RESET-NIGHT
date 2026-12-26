@@ -20,7 +20,8 @@ func _validate() -> void:
 	_validate_frame_guard(failures)
 	var harita: Dictionary = (load("res://scripts/gercek_harita.gd") as GDScript).get_script_constant_map()["ORTAK"]
 	for ad in harita:
-		if not ResourceLoader.exists("res://assets/gercek/harita/dokular/%s.jpg" % harita[ad]):
+		var yol := "res://assets/gercek/harita/dokular/%s" % harita[ad]
+		if not ResourceLoader.exists(yol + ".jpg") and not ResourceLoader.exists(yol + ".png"):
 			failures.append("Harita dokusu eksik: %s" % harita[ad])
 	for path in SCENES:
 		var packed:= ResourceLoader.load(path) as PackedScene

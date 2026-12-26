@@ -31,8 +31,10 @@ def ornek_sahne(h,gruplar='AB',gok=None,isik_ek=()):
         if p['mat'] not in ids:
             a,n,o=kap.al(p['mat']); tur=kap.K[p['mat']]['tur']; em=None
             if tur=='yazi' and 'B' in gruplar: e=np.asarray(o.convert('RGB').resize(a.size))[...,2:3]/255.; em=Image.fromarray((np.asarray(a)*e**.45).astype(np.uint8))
-            ids[p['mat']]=sc.mat(dict(col=[1,1,1,1],rough=1.,metal=0.,alb=a,nor=n if n.size[0]>16 else None,mr=o,emt=em,em=[1.6]*3 if em else [0]*3,mode='MASK' if tur=='tel' else 'OPAQUE',cut=.4,two=tur=='tel'),1024 if tur!='yazi' else 2048)
+            ids[p['mat']]=sc.mat(dict(col=[1,1,1,1],rough=1.,metal=0.,alb=a,nor=n if n.size[0]>16 else None,mr=o,emt=em,em=[1.6]*3 if em else [0]*3,mode='MASK' if tur=='tel' else 'BLEND' if tur=='leke' else 'OPAQUE',cut=.4,two=tur=='tel'),1024 if tur not in('yazi','leke') and p['mat']!='bitki' else 2048)
         sc.add(p['P'],p['N'],p['U'],p['I'],ids[p['mat']])
+    if gruplar!='' or getattr(h,'gizli_hep',True):
+        for yol,M in getattr(h,'gizli',[]): sc.glb(yol,M,256)
     for g,t,c,d,col,r,a,y in h.isik:
         if g in gruplar: sc.omni(c,col,r,y) if t=='omni' else sc.spot(c,d,col,r,a,y)
     sc.sky=gok if gok else ((0,0,0),)*3
@@ -142,7 +144,7 @@ def dokular(kl,adlar):
     os.makedirs(kl,exist_ok=True)
     for a in sorted({x.replace('_vc','') for x in adlar}):
         A,N,O=kap.al(a)
-        if kap.K[a]['tur']=='tel': A.save(f'{kl}{a}_alb.png'); glt.godot_import(f'{kl}{a}_alb.png','alb')
+        if kap.K[a]['tur'] in('tel','leke'): A.save(f'{kl}{a}_alb.png'); glt.godot_import(f'{kl}{a}_alb.png','alb')
         else: A.convert('RGB').save(f'{kl}{a}_alb.jpg',quality=92); glt.godot_import(f'{kl}{a}_alb.jpg','alb')
         if N.size[0]>16: N.convert('RGB').save(f'{kl}{a}_nor.jpg',quality=93,subsampling=0); glt.godot_import(f'{kl}{a}_nor.jpg','nor')
         if O.size[0]>16: O.convert('RGB').save(f'{kl}{a}_orm.jpg',quality=88,subsampling=0); glt.godot_import(f'{kl}{a}_orm.jpg','orm')

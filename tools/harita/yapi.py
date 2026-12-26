@@ -14,7 +14,7 @@ def tduvar(h,a,b,yuk=4.2,yog=13,tel=True,lamba=True,ic=1):
         y=G0+yuk+.36; k=max(1,round(L/2))
         for r in ((0,90),(0,28),(0,-28)): g=dort((-L/2,.30,0),(L/2,.30,0),(L/2,-.30,0),(-L/2,-.30,0),k,1,(0,.004,k,.496)); h.ekle(g,'tel',t=(m[0],y,m[1]),rot=R(yaw)@R(0,r[1]-90 if r[1]==90 else r[1]),golge=False)
         for i in range(int(L/3)+1): c=a+d*min(L,i*3.+.05); h.ekle(kat(cubuk((0,yuk-.3,.13),(0,yuk+.62,.34),.02,4),cubuk((0,yuk-.3,-.13),(0,yuk+.62,-.34),.02,4)),'pas',t=(c[0],G0,c[1]),yaw=yaw)
-def aplik(h,x,y,z,yaw,renk='sari_isik',c=(1,.72,.40),e=1.1,g='B',r=9.):
+def aplik(h,x,y,z,yaw,renk='sari_isik',c=(1,.67,.34),e=1.45,g='B',r=9.):
     """duvar lambası; yaw yönüne (+Z) bakar"""
     q=R(yaw); h.ekle(kutu((0,0,.05),(.20,.26,.10),pah=.015),'pas',t=(x,y,z),rot=q); h.renkli(renk,silindir((0,-.10,.13),.062,.17,10),t=(x,y,z),rot=q); h.ekle(kat(*[boru([(np.cos(t)*.075,.09,.13+np.sin(t)*.075),(np.cos(t)*.08,-.02,.13+np.sin(t)*.08),(np.cos(t)*.06,-.13,.13+np.sin(t)*.06)],.006,4) for t in np.linspace(0,2*np.pi,5)[:-1]]),'pas',t=(x,y,z),rot=q); p=np.array([x,y,z])+q@np.array([0,-.05,.34]); h.nokta(p,c,e,r,g,.08)
 def torba_agi():
@@ -166,7 +166,7 @@ def pencere_yak(h,oran=.32,tohum=5):
         y=np.where(m,y,-1)
         if (y==et).all(): break
         et=y
-    k,inv,say=np.unique(et[m],return_inverse=True,return_counts=True); r=np.random.default_rng(tohum); yan=r.random(len(k))<oran; rn=np.array([[1.,.62,.30],[1.,.74,.46],[.95,.86,.70],[.62,.78,1.]])[r.choice(4,len(k),p=[.42,.33,.17,.08])]*r.uniform(.25,1.25,(len(k),1)); rn=np.where(yan[:,None],rn,[.004,.005,.008]); h.lmB[...,:3][m]=rn[inv.reshape(-1)]*1.1; print('pencere',len(k),'yanan',int(yan.sum()))
+    k,inv,say=np.unique(et[m],return_inverse=True,return_counts=True); r=np.random.default_rng(tohum); yan=(r.random(len(k))<oran)&(say>=10); rn=np.array([[1.,.62,.30],[1.,.74,.46],[.95,.86,.70],[.62,.78,1.]])[r.choice(4,len(k),p=[.42,.33,.17,.08])]*r.uniform(.25,1.25,(len(k),1)); rn=np.where(yan[:,None],rn,[.004,.005,.008]); h.lmB[...,:3][m]=rn[inv.reshape(-1)]*1.1; print('pencere',len(k),'yanan',int(yan.sum()))
 
 def cubepano(h,c,W=1024,spp=14,gok=None):
     """c noktasından eşdikdörtgen yansıma haritası (kod()'lanmış RGB)"""

@@ -1,5 +1,5 @@
 name: RESET NIGHT hız karşılaştırması
-# Commit iletisinde [hiz] varsa: aynı makinede 1.28.0 ile yan yana ölçüm. Sonuç claude/gercek-hiz dalında.
+# Commit iletisinde [hiz] varsa: aynı makinede 1.29.0 ile yan yana ölçüm. Sonuç claude/gercek-hiz dalında.
 on:
   push:
     branches: [claude/gercekci-gorunum]
@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@v4
         with: { path: yeni }
       - uses: actions/checkout@v4
-        with: { ref: 4a2074895b082c17bf160637410b51bbc1053de5, path: eski }
+        with: { ref: 449c35bc389af66f4dc9289e956e92a428cad4d9, path: eski }
       - run: |
           set -uo pipefail
           curl -fsSL --retry 3 https://github.com/godotengine/godot-builds/releases/download/4.6.3-stable/Godot_v4.6.3-stable_linux.x86_64.zip -o g.zip
@@ -28,6 +28,11 @@ jobs:
           olc() { local d=${1%%-*}; mkdir -p prof/$d; XDG_DATA_HOME=$PWD/prof/$d timeout 420 xvfb-run -a -s "-screen 0 1700x900x24" gd/godot --path $d/godot --audio-driver Dummy --rendering-driver opengl3 --resolution 1152x518 --windowed --script res://scripts/validate_speed.gd -- $1 $2 2>&1 | grep -E "^HIZ|ERROR" | tee -a out/hiz.txt; }
           lscpu | grep "Model name" | tee out/hiz.txt
           for b in 1 2; do for t in eski yeni yeni-acik yeni-acik-duz; do olc $t $b; done; done
+      - if: contains(github.event.head_commit.message, '[onceki]')
+        run: |
+          # 1.29.0'ın aynı sabit bakışlardan resmi: önce/sonra karşılaştırması için
+          cp yeni/godot/scripts/validate_shots.gd eski/godot/scripts/; mkdir -p out/onceki prof/r
+          for k in 1 2; do XDG_DATA_HOME=$PWD/prof/r timeout 420 xvfb-run -a -s "-screen 0 1700x900x24" gd/godot --path eski/godot --audio-driver Dummy --rendering-driver opengl3 --resolution 1600x720 --windowed --script res://scripts/validate_shots.gd -- $PWD/out/onceki bak $k > out/onceki/log-$k.txt 2>&1 || true; done
       - if: always()
         run: |
           cd out && echo "$GITHUB_SHA" > SURUM && git init -q && git checkout -q -b c && git add -A

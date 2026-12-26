@@ -960,6 +960,9 @@ func _update_objective() -> void:
 	if is_instance_valid(_objective_title):
 		_objective_title.text = title
 	_objective_label.text = text
+	# Telsiz kartı görev satırlarının altından başlar.
+	if is_instance_valid(_subtitle):
+		_subtitle.position.y = _objective_label.offset_top + 14.0 + 27.0 * float(maxi(1, _objective_label.get_line_count()))
 
 func _place_beacons() -> void:
 	for container in get_tree().get_nodes_in_group("loot_containers"):
@@ -1229,7 +1232,7 @@ func _build_ui() -> void:
 		# Kamera deliği olan telefonda harita kayar; yazı da onunla kayar.
 		var hud:= get_tree().get_first_node_in_group("hud")
 		var shift: float = float(hud.inset_left) if hud != null else 0.0
-		for item in [_objective_title, rule, _objective_label]:
+		for item in [_objective_title, rule, _objective_label, _subtitle]:
 			item.position.x += shift
 	shift_right.call_deferred()
 	_hud_items = [_timer_label, _stats_label, _objective_title, rule, _objective_label]

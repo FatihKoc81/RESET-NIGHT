@@ -26,9 +26,16 @@ def polis(yol):
         if rot: t=t.rotate(rot,expand=True)
         c.paste((225,228,230),(0,0),t); im.paste(c,b[:2])
     return im
+def kamuflaj(im,guc=.55,tohum=31,seffaf=.0):
+    """ten rengi parçaları kumaş yeşiline çevirir, üstüne kendi üretimimiz benekli desen basar"""
+    a=np.asarray(im).astype(float)/255; h,w=a.shape[:2]; g=a@[.3,.59,.11]; sar=(a[...,0]-a[...,2])/np.maximum(a.max(-1),.05); m=np.clip((sar-.30)*7,0,1)*np.clip((g-.30)*9,0,1); m=np.asarray(Image.fromarray((m*255).astype(np.uint8)).filter(ImageFilter.MaxFilter(5)).filter(ImageFilter.GaussianBlur(2))).astype(float)/255
+    a=a*(1-m[...,None])+(g*.66)[...,None]*np.array([1.02,1.06,.90])*m[...,None]; g=a.mean(-1,keepdims=True)
+    n=gurultu(h,w,16,tohum); n2=gurultu(h,w,30,tohum+4); n3=gurultu(h,w,70,tohum+9); q=n*.65+n2*.35
+    ren=np.zeros((h,w,3))+[1.02,1.05,.92]; ren[q>.56]=[.62,.60,.50]; ren[(q<.40)]=[1.28,1.20,.96]; ren[(n2*.6+n3*.4)>.64]=[.42,.43,.40]; ren=np.stack([np.asarray(Image.fromarray((ren[...,i]*150).clip(0,255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.4))).astype(float)/150 for i in range(3)],-1)
+    return Image.fromarray((np.clip(a*(1-guc+guc*ren)*1.12,0,1)*255).astype(np.uint8))
 def rb(ad,tur='Adults',**o): return dict(rb=f'{RB}{tur}/{ad}/Export/{ad}.fbx',**o)
 KISI={
- 'survivor':dict(glb=SK+'soda0704_ZSodaG/assets/characters/tactical_b/scene.gltf',olcek=1.8/2.0265e6,kaydir={'HeadphonesT':(0,-.218,0)},yer={'Mil_Suit_R5':(0,0,1024,1024),'Mil_Suit_R5_Head':(1024,0,512,512),'GreenCap':(1536,0,512,512),'Mil_Suit_Pads__R5':(1024,512,512,512),'Mil_Suit_R5_Puches':(1536,512,512,512),'Mil_Suit_R5__Plate':(0,1024,1024,1024),'HeadphonesT':(1024,1024,512,512)},sz=(2048,2048),uc=15000,silah='rifle'),
+ 'survivor':dict(glb=SK+'soda0704_ZSodaG/assets/characters/tactical_b/scene.gltf',olcek=1.8/2.0265e6,kaydir={'HeadphonesT':(0,-.218,0)},yer={'Mil_Suit_R5':(0,0,1024,1024),'Mil_Suit_R5_Head':(1024,0,512,512),'GreenCap':(1536,0,512,512),'Mil_Suit_Pads__R5':(1024,512,512,512),'Mil_Suit_R5_Puches':(1536,512,512,512),'Mil_Suit_R5__Plate':(0,1024,1024,1024),'HeadphonesT':(1024,1024,512,512)},sz=(2048,2048),uc=15000,silah='rifle',renk={'Mil_Suit_R5':kamuflaj}),
  'swat':dict(glb=SK+'hugobertagna_bismilshot/jeu/assets/persos/swat.glb',yer={'swat_corps':(0,0,2048,1024),'swat_bras':(0,1024,1024,512)},sz=(2048,1536),uc=11000,silah='rifle'),
  'defender_f':rb('Police_Female_01','Professions',atla=('pistol','shotgun','machinegun'),yer={'m157_body':(0,0,1024,1024),'m157_head':(1024,0,512,512),'m157_helmet':(1536,0,512,512),'m157_equipment':(1024,512,512,512)},sz=(2048,1024),uc=9000,saydam='m157_opacity',polis='m157_body',silah='pistol'),
  'raider_punk':rb('Male_Adult_18',yer={'m023_body':(0,0,1024,1024),'m023_head':(1024,0,1024,1024)},sz=(2048,1024),renk={'m023_body':ton((.62,.63,.66),.4,.4,3),'m023_head':ton((.95,.95,.95),.9,.15,4)},silah='bat'),
@@ -54,7 +61,10 @@ def kur(ad):
                 if a in y['ad']: y['renk']=f
             if c.get('polis')==y['ad']: y['alb']=polis(y['alb'])
             y['kaba']=.95; y['parla']=.75
-    else: k=kisi.glbden(c['glb'],c.get('olcek',1.),kaydir=c.get('kaydir',{})); yer=c['yer']
+    else:
+        k=kisi.glbden(c['glb'],c.get('olcek',1.),kaydir=c.get('kaydir',{})); yer=c['yer']
+        for y in k.yuz:
+            if y['ad'] in (c.get('renk') or {}): y['renk']=c['renk'][y['ad']]
     kisi.oturt(k); m,A,N,O=kisi.atlas(k,*c['sz'],yer); n0=len(m['I'])//3
     if c.get('uc') and n0>c['uc']:
         bas=k.eklem['neck_01'][1]; m=kisi.sade(m,c['uc'],1+1.2*(m['P'][:,1]>bas))

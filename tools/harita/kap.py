@@ -102,6 +102,19 @@ def _yazi_yap():
     kir(x,y,256,64,.4,7)
     for ad,c,e in (('beyaz_isik',(255,250,238),255),('sari_isik',(255,196,110),255),('kirmizi_isik',(255,40,24),255),('yesil_isik',(70,255,120),255),('mavi_isik',(90,170,255),255),('kirmizi',(150,22,18),0),('sari',(200,150,24),0),('beyaz',(196,194,186),0),('siyah',(16,16,17),0),('gri',(96,98,100),0),('lacivert',(18,30,62),0),('govde',(150,152,148),0),('turuncu',(196,84,20),0)):
         x,y=yer(ad,40,40); dA.rectangle((x,y,x+39,y+39),fill=c); dE.rectangle((x,y,x+39,y+39),fill=e)
+    def neon(ad,t,w,h,renk,dik=False,cer=True,ft=.80):
+        """cam boru neon: beyaz çekirdek + renkli hale"""
+        x,y=yer(ad,w,h); m=Image.new('L',(w,h),0); d=ImageDraw.Draw(m)
+        if dik:
+            k=h/len(t)
+            for i,c in enumerate(t): f=ImageFont.truetype(F,int(k*.92)); b=d.textbbox((0,0),c,font=f); d.text(((w-b[0]-b[2])/2,i*k+(k-b[1]-b[3])/2),c,font=f,fill=255)
+        else: yaz(d,t,8,6,w-16,h-12,255,ft)
+        if cer: d.rounded_rectangle((5,5,w-6,h-6),12,outline=255,width=7)
+        g=np.asarray(m).astype(float)/255; e=np.asarray(m.filter(ImageFilter.MinFilter(5)).filter(ImageFilter.GaussianBlur(1.2))).astype(float)/255; bl=np.asarray(m.filter(ImageFilter.GaussianBlur(9))).astype(float)/255; r=np.array(renk,float); im=np.array([10,10,12.])+r*(g*.95+bl*.30)[...,None]+(255-r)*(np.clip(e*1.2,0,1)*.62)[...,None]; A.paste(Image.fromarray(im.clip(0,255).astype(np.uint8)),(x,y)); E.paste(Image.fromarray((np.clip(g+bl*.6,0,1)*255).astype(np.uint8)),(x,y))
+    neon('n_otel','OTEL',120,400,(255,42,26),True); neon('n_kahve','KAHVE',330,110,(255,150,40)); neon('n_acik','AÇIK',210,96,(40,255,150)); neon('n_tekel','TEKEL',300,110,(70,120,255)); neon('n_ecz','ECZANE',360,104,(255,36,30)); neon('n_24','24 SAAT',250,90,(255,60,170))
+    x,y=yer('pankart',1100,150); dA.rectangle((x,y,x+1099,y+149),fill=(196,190,176)); dA.rectangle((x,y,x+1099,y+26),fill=(150,18,14)); dA.rectangle((x,y+124,x+1099,y+149),fill=(150,18,14)); yaz(dA,'20 TEMMUZ   ARINMA GECESİ   19:00 - 07:00',x+14,y+28,1070,94,(26,22,20),.86); kir(x,y,1100,150,.45,8)
+    x,y=yer('pankart2',760,150); dA.rectangle((x,y,x+759,y+149),fill=(168,22,17)); yaz(dA,'SOKAĞA ÇIKMAYIN',x+14,y+14,732,120,(250,244,230),.86); kir(x,y,760,150,.30,9)
+    print('yazi atlası dolu',st['y']+st['h'],'/',Q)
     S=Image.new('L',(Q,Q),255); z=YZ['kirmizi_isik']; ImageDraw.Draw(S).rectangle([int(v*Q) for v in z],fill=0)
     return A,Image.new('RGB',(16,16),(128,128,255)),Image.merge('RGB',(S,Image.new('L',(Q,Q),150),E))
 _ya=[None]

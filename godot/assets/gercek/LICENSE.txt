@@ -19,9 +19,14 @@ KAPLAMALAR VE KÜÇÜK EŞYALAR
     Barrel_01, Barrel_02, Television_01, asphalt_02, barrel_stove, brick_pavement_02, brick_wall_001, brown_planks_03, cardboard_box_01, concrete_floor_worn_02, concrete_road_barrier, concrete_road_barrier_02, concrete_wall_006, container_side, corrugated_iron_02, covered_car, dirty_concrete, exterior_aircon_unit, fire_hydrant, green_metal_rust, lifebuoy, metal_grate_rusty, metal_jerrycan_green, metal_trash_can, ocean_buoy, old_military_crate, old_tyre, painted_metal_shutter, painted_plaster_wall, portable_generator, power_box_01, propane_tank, rusty_metal_04, rusty_painted_metal, security_camera_01, tarred_gravel, trashbag, utility_box_01, utility_box_02, wooden_crate_02, wooden_military_crate
   ambientCG (https://ambientcg.com), CC0 1.0:
     Asphalt031, Fabric026
+  1.30.0 ile eklenenler
+  Poly Haven, CC0 1.0:
+    ammo_box, bark_willow_02, barrel_03, can_rusted, cement_bag, compost_bags, crowbar_01, flood_lights, hand_truck, medical_box, metal_office_desk, metal_toolbox, modular_fire_escape, old_bed_frame, outdoor_table_chair_set_01, painted_wooden_bench, planter_box_01, plastic_bottle_gallon, plastic_crate_01, plastic_crate_02, plastic_monobloc_chair_01, rusted_wheel_rim_01, sledgehammer_01, tool_cart
+  ambientCG, CC0 1.0:
+    AsphaltDamageSet001, CardboardSet001, Foliage001, Foliage006, GraffitiSet001, LeafSet001, LeafSet010, LeafSet011, Leaking003, ManholeCover001, ManholeCover009
   Renkleri ve boyutları değiştirildi, eşyalar sadeleştirildi.
 
 KENDİ ÜRETİMİMİZ
   Karakol, liman, vinç, feribot, kule, duvar, konteyner, taret, jeneratör ve barikat şekilleri; tabelalar,
-  pencereler, dikenli tel ve afişler; gece ve şafak göğü; alev, duman, namlu ve kan görüntüleri; ışık haritaları.
+  pencereler, dikenli tel ve afişler; gece ve şafak göğü; alev, duman, namlu ve kan görüntüleri; ışık haritaları, ışık hacmi, renk tablosu, neon tabelalar, sprey yazılar, yer izleri ve ağaçlar.
   Üreten araçlar: tools/harita

@@ -214,6 +214,38 @@ func _bakis(chapter: int) -> void:
 		await shot(etiket + str(row[0]))
 		for layer in katman:
 			layer.offset = Vector2.ZERO
+	if d.harbor:
+		return
+	# Yüzler: maskesiz düşmanlar kameranın önünde; soldan sağa sakin, bağıran, konuşan, vurulan.
+	for e in get_nodes_in_group("enemies") + get_nodes_in_group("bakis_ekip"):
+		e.queue_free()
+	p.global_position = Vector3(1.2, 0.1, -14.0)
+	var yer := Vector3(-0.4, 0.0, 16.0)
+	var sira := []
+	var modeller := ["raider_worker", "raider_leather", "raider_punk_f", "raider_denim"]
+	for i in range(4):
+		var yuz := Node3D.new()
+		yuz.set_script(load("res://scripts/human_model.gd"))
+		yuz.set("model", modeller[i])
+		yuz.set("weapon", ["bat", "pistol", "bat", "tufek"][i])
+		current_scene.add_child(yuz)
+		yuz.global_position = yer + Vector3(-1.05 + 0.7 * i, 0.0, 0.18 * (i % 2))
+		yuz.rotation.y = 0.0
+		sira.append(yuz)
+	var goz := Camera3D.new()
+	goz.fov = 30.0
+	current_scene.add_child(goz)
+	goz.global_position = yer + Vector3(0.0, 1.62, -3.0)
+	goz.look_at(yer + Vector3(0.0, 1.52, 0.0))
+	goz.make_current()
+	for layer in root.find_children("*", "CanvasLayer", true, false):
+		layer.offset = Vector2(9000, 0)
+	await create_timer(0.6).timeout
+	sira[1].bagir(6.0)
+	sira[2].konus(6.0)
+	sira[3].trigger_hit()
+	await create_timer(0.22).timeout
+	await shot(etiket + "yuz")
 
 ## Çatışma kareleri: oyuncunun kendi kamerası ve yandan bakış.
 func _battle(chapter: int) -> void:
