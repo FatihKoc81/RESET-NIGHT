@@ -1020,8 +1020,8 @@ func _make_beacon(color: Color, ring_radius: float, column_radius: float, column
 	column.material_override = column_mat
 	root.add_child(column)
 	var light:= OmniLight3D.new()
-	light.light_color = color
-	light.light_energy = 1.0
+	light.light_color = color.lerp(Color.WHITE, 0.35)
+	light.light_energy = 0.4
 	light.omni_range = maxf(3.5, ring_radius + 1.0)
 	light.position.y = 0.9
 	root.add_child(light)

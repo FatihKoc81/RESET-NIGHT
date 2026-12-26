@@ -136,10 +136,12 @@ func _process(delta: float) -> void:
 		spot.light_color = Color(0.9, 0.94, 1.0).lerp(Color(1.0, 0.22, 0.16), _alarm_k)
 		var beam: ShaderMaterial = s["beam"]
 		beam.set_shader_parameter("renk", Vector3(0.55, 0.65, 0.85).lerp(Vector3(1.0, 0.25, 0.18), _alarm_k))
+	# Ateşin ışığı hacimde pişmiştir; canlı lamba o zaman yalnız titremeyi verir.
+	var ates := 0.75 if is_instance_valid(gercek) and gercek.hacim != null else 2.2
 	for i in range(_fire_lights.size()):
 		var fire := _fire_lights[i]
 		if is_instance_valid(fire):
-			fire.light_energy = 2.2 + sin(_time * 13.0 + float(i) * 2.1) * 0.45 + sin(_time * 7.3 + float(i)) * 0.35
+			fire.light_energy = ates + sin(_time * 13.0 + float(i) * 2.1) * 0.45 + sin(_time * 7.3 + float(i)) * 0.35
 
 # ------------------------------------------------------------------ malzemeler
 
@@ -532,7 +534,9 @@ func set_power(on: bool) -> void:
 		(row[0] as StandardMaterial3D).emission_energy_multiplier = float(row[1]) if on else 0.03
 		(row[0] as StandardMaterial3D).albedo_color = row[2] if on else (row[2] as Color).darkened(0.8)
 	if is_instance_valid(_generator_lamp):
-		_generator_lamp.light_color = Color(0.35, 1.0, 0.5) if on else Color(1.0, 0.25, 0.12)
+		# Çalışınca soluk yeşil gösterge: yanından geçen kişiyi yeşile boyamaz.
+		_generator_lamp.light_color = Color(0.62, 0.95, 0.70) if on else Color(1.0, 0.25, 0.12)
+		_generator_lamp.light_energy = 0.45 if on else 1.6
 	if on:
 		Sfx.play("objective", -10.0)
 
@@ -563,8 +567,8 @@ func _build_tasks() -> void:
 		_generator_lamp = OmniLight3D.new()
 		_generator_lamp.position = Vector3(0.75, 1.3, 1.1)
 		_generator_lamp.omni_range = 5.0
-		_generator_lamp.light_energy = 1.6
-		_generator_lamp.light_color = Color(0.35, 1.0, 0.5)
+		_generator_lamp.light_energy = 0.45
+		_generator_lamp.light_color = Color(0.62, 0.95, 0.70)
 		root.add_child(_generator_lamp)
 		var label := Label3D.new()
 		label.text = "JENERATÖR"

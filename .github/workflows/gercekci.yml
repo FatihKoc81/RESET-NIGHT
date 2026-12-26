@@ -187,9 +187,16 @@ jobs:
           adb shell wm size 720x1600; adb shell wm density 300
           id=com.fatihkoc.resetnight.godot3d.yillar.test
           adb shell settings put secure immersive_mode_confirmations confirmed
-          adb install --no-streaming apk/pc.apk; adb logcat -c
-          adb shell am start -W -n "$(adb shell cmd package resolve-activity --brief $id | tr -d '\r' | tail -1)"
-          sleep 25; adb exec-out screencap -p > out/tel-1.png
+          adb install --no-streaming apk/pc.apk
+          # Ekran boyu değişikliği yatışmadan açılırsa sistem uygulamayı yeniden yaratır ve motor kapanır; her deneme günlüğe yazılır.
+          sleep 12; ac=$(adb shell cmd package resolve-activity --brief $id | tr -d '\r' | tail -1); adb logcat -c
+          for d in 1 2 3; do
+            adb shell am start -W -n "$ac"; sleep 14
+            if adb logcat -d -s godot | grep -q "Godot Engine v"; then echo "deneme $d: motor açıldı" >> out/tel-deneme.txt; break; fi
+            echo "deneme $d: motor açılmadı" >> out/tel-deneme.txt; adb logcat -d | grep -iE "ActivityTaskManager|ActivityManager|configuration" | grep -i "resetnight\|config" | tail -25 >> out/tel-deneme.txt
+            adb shell am force-stop $id; sleep 6
+          done
+          sleep 12; adb exec-out screencap -p > out/tel-1.png
           # Öykünücü ekran kartsız çok yavaş: açılış kendi bitsin, menü otursun.
           sleep 55; adb exec-out screencap -p > out/tel-2.png
           adb shell input tap 1320 150; sleep 12; adb exec-out screencap -p > out/tel-3-yillar.png
