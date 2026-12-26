@@ -1,0 +1,4 @@
+== ekran cikis 0
+EKRAN OK: 53 ekran, 0 sorun
+WARNING: ObjectDB instances leaked at exit (run with --verbose for details).
+   at: cleanup (core/object/object.cpp:2663)

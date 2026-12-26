@@ -1,0 +1,24 @@
+package: name='com.fatihkoc.resetnight.godot3d.yillar.test' versionCode='58' versionName='1.30.0-test' platformBuildVersionName='16' platformBuildVersionCode='36' compileSdkVersion='36' compileSdkVersionCodename='16'
+targetSdkVersion:'36'
+application-label:'RESET NIGHT Test'
+native-code: 'arm64-v8a'
+apk:
+total 1069448
+drwxr-xr-x 2 runner runner      4096 Dec 26 08:15 .
+drwxr-xr-x 8 runner runner      4096 Dec 26 08:15 ..
+-rw-r--r-- 1 runner runner 270764494 Dec 26 08:14 pc-ham.apk
+-rw-r--r-- 1 runner runner 185022875 Dec 26 08:15 pc-kucuk.apk
+-rw-r--r-- 1 runner runner 185164633 Dec 26 08:15 pc.apk
+-rw-r--r-- 1 runner runner   1467748 Dec 26 08:15 pc.apk.idsig
+-rw-r--r-- 1 runner runner 269175960 Dec 26 08:14 telefon-ham.apk
+-rw-r--r-- 1 runner runner 183485485 Dec 26 08:15 telefon-kucuk.apk
+
+out:
+total 179216
+drwxr-xr-x 2 runner runner      4096 Dec 26 08:15 .
+drwxr-xr-x 8 runner runner      4096 Dec 26 08:15 ..
+-rw-r--r-- 1 runner runner 183485572 Dec 26 08:15 RESET-NIGHT-imzasiz.apk
+-rw-r--r-- 1 runner runner       301 Dec 26 08:15 apk-kimlik.txt
+-rw-r--r-- 1 runner runner      7322 Dec 26 08:14 apk-pc.log
+-rw-r--r-- 1 runner runner      7328 Dec 26 08:14 apk.log
+433a7df3094acde361c8fa816b21d4089f582bb544b6ae053d7a93b09203f164  out/RESET-NIGHT-imzasiz.apk

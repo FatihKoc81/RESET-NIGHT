@@ -1,0 +1,17 @@
+== scenes cikis 0
+MENU GAMEPAD OK
+SCENE OK: res://scenes/ui/OpeningCinematic.tscn
+SCENE OK: res://scenes/ui/MainMenu3D.tscn
+SCENE OK: res://scenes/maps/Map3D.tscn
+SCENE OK: res://scenes/player/Player3D.tscn
+SCENE OK: res://scenes/ui/MobileControls.tscn
+SCENE OK: res://scenes/enemies/HumanRaider.tscn
+SCENE OK: res://scenes/enemies/Enemy.tscn
+CHAPTER 1 OK: sandıklar, 3 dalga, tahliye, zafer ekranı
+GAMEPAD PLAY OK: yürü, ateş, sopa, duraklat/devam
+PLAYABLE BOOT OK: player, camera, HUD, director, enemy, inventory, pause/resume
+SCENE VALIDATION PASSED
+WARNING: ObjectDB instances leaked at exit (run with --verbose for details).
+   at: cleanup (core/object/object.cpp:2663)
+ERROR: 1 resources still in use at exit (run with --verbose for details).
+   at: clear (core/io/resource.cpp:810)
