@@ -9,6 +9,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build:
+    if: github.sha == '3d00086b5e4958e8578e2a2144776fad3e16692a'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
