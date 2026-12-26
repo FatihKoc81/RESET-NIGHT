@@ -115,12 +115,14 @@ void vertex() {
 void fragment() {
 	vec2 uv = UV * olcek;
 	vec4 a = texture(alb, uv) * renk;
-#ifdef KOSE_RENGI
+#ifdef KISI_GOLGE
+	a *= max(COLOR, vec4(0.50));   // ağız içinde dişler hafifçe seçilsin
+#elif defined(KOSE_RENGI)
 	a *= COLOR;
 #endif
 	vec3 m = texture(orm, uv).rgb;
 #ifdef KISI_GOLGE
-	m.r *= COLOR.g * COLOR.g;   // ağız içi, yaka, koltuk altı parlamaz
+	m.r *= max(COLOR.g * COLOR.g, 0.05);   // ağız içi, yaka, koltuk altı parlamaz
 #endif
 	vec3 n = NORMAL;
 #ifdef KABARTMA
