@@ -91,10 +91,11 @@ func person(model: String, weapon: String, outfit := "plain", start := -0.45) ->
 
 func gun(model: String) -> void:
 	# Kara çelik kara kalsın: silaha daha az ışık.
-	_key.light_energy = 0.55
-	_key.light_color = Color(0.92, 0.96, 1.0)
-	_air.ambient_light_energy = 0.34
-	_air.tonemap_exposure = 1.0
+	_key.light_energy = 0.8
+	_key.light_color = Color(0.94, 0.97, 1.0)
+	_air.ambient_light_energy = 0.46
+	_air.tonemap_exposure = 1.22
+	_halo()
 	var holder := Node3D.new()
 	var body := (load(HUMAN_MODEL.WEAPONS[model]) as PackedScene).instantiate() as Node3D
 	holder.add_child(body)
@@ -110,6 +111,33 @@ func gun(model: String) -> void:
 	_goal = 0.42
 	_turn = 1.5
 	_spin = 0.12
+
+## Silahın arkasında yumuşak ışık: kara namlu kara zeminde kaybolmaz.
+func _halo() -> void:
+	if _view.has_node("Hale"):
+		return
+	var renk := Gradient.new()
+	renk.offsets = PackedFloat32Array([0.0, 0.45, 1.0])
+	renk.colors = PackedColorArray([Color(0.50, 0.53, 0.60, 0.62), Color(0.34, 0.33, 0.38, 0.30), Color(0.2, 0.18, 0.2, 0.0)])
+	var doku := GradientTexture2D.new()
+	doku.gradient = renk
+	doku.fill = GradientTexture2D.FILL_RADIAL
+	doku.fill_from = Vector2(0.5, 0.5)
+	doku.fill_to = Vector2(0.98, 0.5)
+	doku.width = 128
+	doku.height = 128
+	var boya := StandardMaterial3D.new()
+	boya.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	boya.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	boya.albedo_texture = doku
+	var kare := QuadMesh.new()
+	kare.size = Vector2(3.4, 1.9)
+	kare.material = boya
+	var hale := MeshInstance3D.new()
+	hale.name = "Hale"
+	hale.mesh = kare
+	hale.position = Vector3(0, 0, -1.4)
+	_view.add_child(hale)
 
 func car(model: String) -> void:
 	var body := (load("res://assets/gercek/araclar/%s.glb" % model) as PackedScene).instantiate() as Node3D

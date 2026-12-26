@@ -135,13 +135,13 @@ func _cast() -> void:
 	# Çeteyi arkadan kızıl yalayan ışık (yalnız videoda).
 	rim = OmniLight3D.new()
 	rim.light_color = Color(1.0, 0.2, 0.12)
-	rim.light_energy = 3.0
+	rim.light_energy = 2.2
 	rim.omni_range = 9.0
 	map.add_child(rim)
 	# Yüzleri seçtiren soğuk sokak ışığı; duvarlara değmez.
 	fill = OmniLight3D.new()
 	fill.light_color = Color(0.78, 0.85, 1.0)
-	fill.light_energy = 3.0
+	fill.light_energy = 0.8
 	fill.omni_range = 13.0
 	fill.light_cull_mask &= ~2
 	map.add_child(fill)

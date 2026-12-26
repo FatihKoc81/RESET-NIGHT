@@ -20,6 +20,8 @@ func _ready() -> void:
 	var map := GERCEK.new()
 	add_child(map)
 	map.build("karakol", 0.75, false)
+	if map.hacim != null:
+		map.hacim.kul(80)
 	map.lamps(self, 16)
 	var glow := preload("res://scripts/parilti.gd").new()
 	add_child(glow)

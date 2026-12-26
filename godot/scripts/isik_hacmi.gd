@@ -22,7 +22,7 @@ vec3 hac_uv(vec3 p) {
 	q.z = sqrt(clamp((p.y + 0.05) * hac_kat.w, 0.0, 1.0));
 	return q * hac_kat.xyz + (vec3(1.0) - hac_kat.xyz) * 0.5;
 }
-const float PUS_ARA[7] = { 0.0, 2.5, 6.0, 11.0, 19.0, 33.0, 60.0 };
+const float PUS_ARA[6] = { 0.0, 3.5, 9.0, 18.0, 33.0, 60.0 };
 // tek saçılma: sabit aralıklarda örnek; dönüş = (renk, örtme)
 vec4 pus_al(vec3 goz, vec3 p) {
 	vec3 d = p - goz;
@@ -30,7 +30,7 @@ vec4 pus_al(vec3 goz, vec3 p) {
 	d /= max(uzak, 0.001);
 	float T = 1.0;
 	vec3 sac = vec3(0.0);
-	for (int i = 0; i < 6; i++) {
+	for (int i = 0; i < 5; i++) {
 		float w = min(uzak, PUS_ARA[i + 1]) - PUS_ARA[i];
 		if (w <= 0.0) { break; }
 		vec3 q = goz + d * (PUS_ARA[i] + PUS_ARA[i + 1]) * 0.5;
@@ -47,7 +47,7 @@ const KUL := """
 shader_type spatial;
 render_mode unshaded, skip_vertex_transform, cull_disabled, blend_mix, depth_draw_never, shadows_disabled, fog_disabled;
 %s
-varying vec4 leke;
+varying vec4 kul_renk;
 void vertex() {
 	vec4 r = INSTANCE_CUSTOM;
 	bool kor = r.w > 0.86;
@@ -66,14 +66,15 @@ void vertex() {
 	vp.xy += vec2(q.x * cos(a) - q.y * sin(a), q.x * sin(a) + q.y * cos(a));
 	VERTEX = vp;
 	vec3 isik = min(textureLod(hacim_p, hac_uv(wp), 0.0).rgb * 1.5 + pus_taban * 5.0, vec3(0.7));
-	leke.rgb = kor ? vec3(2.6, 0.75, 0.14) * (0.65 + 0.35 * sin(t * 9.0 + r.x * 60.0)) : isik;
+	vec3 ton = kor ? vec3(2.6, 0.75, 0.14) * (0.65 + 0.35 * sin(t * 9.0 + r.x * 60.0)) : isik;
 	float uz = -vp.z;
-	leke.a = smoothstep(0.7, 1.6, uz) * (1.0 - smoothstep(8.0, 12.0, uz)) * step(0.05, wp.y) * (kor ? 0.9 : 0.62);
+	float sey = smoothstep(0.7, 1.6, uz) * (1.0 - smoothstep(8.0, 12.0, uz)) * step(0.05, wp.y) * (kor ? 0.9 : 0.62);
+	kul_renk = vec4(ton, sey);
 }
 void fragment() {
 	float d = length(UV - 0.5) * 2.0;
-	ALBEDO = max(1.055 * pow(max(leke.rgb, vec3(0.0)), vec3(0.416666667)) - 0.055, vec3(0.0));
-	ALPHA = leke.a * (1.0 - smoothstep(0.55, 1.0, d));
+	ALBEDO = max(1.055 * pow(max(kul_renk.rgb, vec3(0.0)), vec3(0.416666667)) - 0.055, vec3(0.0));
+	ALPHA = kul_renk.a * (1.0 - smoothstep(0.55, 1.0, d));
 }
 """
 
@@ -118,6 +119,9 @@ void fragment() {
 	a *= COLOR;
 #endif
 	vec3 m = texture(orm, uv).rgb;
+#ifdef KISI_GOLGE
+	m.r *= COLOR.g * COLOR.g;   // ağız içi, yaka, koltuk altı parlamaz
+#endif
 	vec3 n = NORMAL;
 #ifdef KABARTMA
 	vec3 t = texture(nor, uv).xyz * 2.0 - 1.0;
@@ -153,6 +157,11 @@ void fragment() {
 	vec3 f0 = mix(vec3(0.04), c, mt);
 	vec3 fr = f0 + (max(vec3(1.0 - kaba), f0) - f0) * pow(1.0 - nv, 5.0);
 	float par = 1.0 - kaba;
+#ifdef KISI_GOLGE
+	float yansi = m.r;
+#else
+	float yansi = mix(0.35, 1.0, m.r);
+#endif
 	vec3 cevre = max(h0.rgb + bx * r.x + by * r.y + bz * r.z, h0.rgb * 0.12);
 	cevre = mix(cevre, pano_al(r, 1.0 + kaba * 5.0), par * par);
 	vec3 h = normalize(yon + v);
@@ -161,7 +170,7 @@ void fragment() {
 	// kenar ışığı: arkadaki parlak hava ve lambalar silueti çizer
 	float k = pow(1.0 - max(dot(ng, v), 0.0), 3.2);
 	vec3 arka = max(h0.rgb - (bx * v.x + by * v.y + bz * v.z), vec3(0.0));
-	vec3 son = c * isik * (1.0 - mt) + (cevre * fr + parla * f0 * 14.0) * mix(0.35, 1.0, m.r) + arka * k * 0.16 * kenar_guc * m.r;
+	vec3 son = c * isik * (1.0 - mt) + (cevre * fr + parla * f0 * 14.0) * yansi + arka * k * 0.16 * kenar_guc * m.r;
 #ifdef ISIMA
 	son += dogrusal(texture(isl, uv).rgb * isima) * isima_guc;
 #endif
@@ -200,16 +209,19 @@ render_mode unshaded, cull_disabled, shadows_disabled, skip_vertex_transform;
 uniform sampler2D gok : source_color, filter_linear, repeat_enable;
 uniform float guc = 1.0;
 varying vec3 yon;
+varying vec4 pus;
 %s
 void vertex() {
 	yon = VERTEX;
+	// pus köşede hesaplanır: gök bütün ekranı kaplar, nokta başına hesap pahalıdır
+	pus = pus_al(CAMERA_POSITION_WORLD, CAMERA_POSITION_WORLD + normalize(VERTEX) * 60.0);
 	VERTEX = (VIEW_MATRIX * vec4(CAMERA_POSITION_WORLD + VERTEX * 190.0, 1.0)).xyz;
 }
 void fragment() {
 	vec3 d = normalize(yon);
 	vec2 uv = vec2(atan(d.x, -d.z) * 0.15915494 + 0.5, acos(clamp(d.y, -1.0, 1.0)) * 0.31830989);
 	ALBEDO = textureLod(gok, uv, 0.0).rgb * guc;
-	FOG = pus_al(CAMERA_POSITION_WORLD, CAMERA_POSITION_WORLD + d * 60.0);
+	FOG = pus;
 }
 """
 
@@ -328,13 +340,14 @@ func kubbe() -> void:
 	_kubbe = ShaderMaterial.new()
 	_kubbe.shader = _kubbe_golge
 	_kubbe.set_shader_parameter("gok", load(DIR + "gok_gece.jpg"))
-	_kubbe.render_priority = 0
+	# En son çizilir: binaların arkasında kalan gök hiç hesaplanmaz.
+	_kubbe.render_priority = 100
 	bagla(_kubbe)
 	var top := SphereMesh.new()
 	top.radius = 1.0
 	top.height = 2.0
-	top.radial_segments = 32
-	top.rings = 16
+	top.radial_segments = 56
+	top.rings = 28
 	var mi := MeshInstance3D.new()
 	mi.name = "GokKubbesi"
 	mi.mesh = top
@@ -414,6 +427,8 @@ func cevir(src: BaseMaterial3D) -> ShaderMaterial:
 		bayrak += "#define ISIMA\n"
 	if src.vertex_color_use_as_albedo:
 		bayrak += "#define KOSE_RENGI\n"
+		if src.resource_name.begins_with("kisi") or src.resource_name.begins_with("sac"):
+			bayrak += "#define KISI_GOLGE\n"
 	var anahtar := kip + bayrak
 	if not _golgelik.has(anahtar):
 		var sh := Shader.new()

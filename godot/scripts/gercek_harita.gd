@@ -172,7 +172,7 @@ void fragment() {
 		pen = b * guc * icr * (0.35 + 0.75 * rs.y);
 	}
 	// parlak vitrin düz beyaza kaçmasın, içerisi seçilsin
-	parla = pen * cam / (1.0 + 0.55 * max(pen.r, max(pen.g, pen.b)));
+	parla = pen * cam / (1.0 + 1.25 * max(max(pen.r, max(pen.g, pen.b)) - 0.62, 0.0));
 	isik *= 1.0 - cam * 0.9;
 #endif
 #ifdef YAZI
