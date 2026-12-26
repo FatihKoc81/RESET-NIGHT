@@ -117,8 +117,10 @@ void fragment() {
 	vec4 a = texture(alb, uv) * renk;
 #ifdef KISI_GOLGE
 	a *= max(COLOR, vec4(0.50));   // ağız içinde dişler hafifçe seçilsin
-#elif defined(KOSE_RENGI)
+#else
+#ifdef KOSE_RENGI
 	a *= COLOR;
+#endif
 #endif
 	vec3 m = texture(orm, uv).rgb;
 #ifdef KISI_GOLGE
