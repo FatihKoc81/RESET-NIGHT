@@ -35,6 +35,14 @@ if 'org.godotengine.plugin.v2.ResetUpdater' not in data:
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/fk_update_paths" />
         </provider>
     </application>""")
+# RESET NIGHT: preserve portable phone + TV launching, exact approved wide TV art.
+# The exporter creates its LEANBACK_LAUNCHER category using package/show_in_android_tv.
+banner_dir = build / "src/main/res/drawable-xhdpi"
+banner_dir.mkdir(parents=True, exist_ok=True)
+shutil.copy2(root.parent / "assets/reset_night_tv_banner.png", banner_dir / "reset_night_tv_banner.png")
+if 'android:banner="@drawable/reset_night_tv_banner"' not in data:
+    assert data.count("<application") == 1
+    data = data.replace("<application", '<uses-feature android:name="android.software.leanback" android:required="false" />\n    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />\n    <application android:banner="@drawable/reset_night_tv_banner"', 1)
 manifest.write_text(data)
 
 # Godot's export-generated variant overlay uses userLandscape (respects the
