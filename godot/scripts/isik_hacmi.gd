@@ -40,6 +40,13 @@ vec4 pus_al(vec3 goz, vec3 p) {
 	}
 	return vec4(sac / max(1.0 - T, 0.0001), 1.0 - T);
 }
+// kişi, araç ve silah köşeleri için ucuz hâli: iki örnek yeter
+vec4 pus_kisa(vec3 goz, vec3 p) {
+	vec3 d = p - goz;
+	float k = exp(-pus_guc * exp(-max(goz.y + p.y, 0.0) * 0.03125) * length(d));
+	vec3 r = textureLod(hacim_p, hac_uv(goz + d * 0.28), 0.0).rgb + textureLod(hacim_p, hac_uv(goz + d * 0.76), 0.0).rgb;
+	return vec4(r * 0.5 * pus_alb + pus_taban, 1.0 - k);
+}
 """
 
 ## Havada savrulan kül ve kıvılcım: kameranın çevresinde dolaşan küçük lekeler, tek çizim. Rengini bulunduğu yerin ışığından alır.
@@ -110,7 +117,7 @@ vec3 pano_al(vec3 d, float lod) {
 }
 void vertex() {
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	pus = pus_al(CAMERA_POSITION_WORLD, wp);
+	pus = pus_kisa(CAMERA_POSITION_WORLD, wp);
 }
 void fragment() {
 	vec2 uv = UV * olcek;
@@ -270,10 +277,13 @@ func yukle(ad: String) -> bool:
 		for i in range(4):
 			var resimler: Array[Image] = []
 			for y in range(ny):
-				resimler.append(Image.create_from_data(nx, nz, false, Image.FORMAT_RGBAH, ham.slice(at, at + dilim)))
+				var kat := Image.create_from_data(nx, nz, false, Image.FORMAT_RGBAH, ham.slice(at, at + dilim))
+				if i == 3:
+					kat.convert(Image.FORMAT_RGBE9995)   # pus hep artı: yarı boyda, okuması ucuz
+				resimler.append(kat)
 				at += dilim
 			var doku := ImageTexture3D.new()
-			doku.create(Image.FORMAT_RGBAH, nx, nz, ny, false, resimler)
+			doku.create(resimler[0].get_format(), nx, nz, ny, false, resimler)
 			dort.append(doku)
 		_set.append(dort)
 	_pano = load(DIR + ad + "_pano_avlu.png") as Texture2D
