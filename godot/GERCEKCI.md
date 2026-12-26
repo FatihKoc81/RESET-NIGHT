@@ -45,11 +45,13 @@ Oynanış, görevler, yıllar, çarpışma kutuları ve açılış anonsu 1.27.0
 Neden geride görünüyordu: rakiplerde uzak binalar puslu ve açık, öndeki kişi koyu duruyor. Bizde uzak, yakından iki kat karanlıktı; gölgeler simsiyahtı ve kişilerin yerde gölgesi yoktu.
 
 - **Işık hacmi** (`scripts/isik_hacmi.gd`, `tools/harita/karakol.py pisir`, `liman.py pisir`): haritanın her noktasındaki ışık yönü ve rengiyle önceden hesaplanır (`*_hacim.bin`: elektrik açık ve kesik iki takım). İnsan, araç, silah ve eşya artık 26 canlı lamba yerine bunu okur; `node_added` ile sonradan eklenen eşya da kendiliğinden giydirilir. Kendi ışığıyla çizilecek düğüme `canli_isik` metası koy.
-- **Renkli pus**: aynı hacimden, altı sabit mesafede tek saçılma. Parçalar mesafeyle orantılı yapılırsa gökte lamba lekesi çıkar.
+- **Renkli pus**: aynı hacimden, beş sabit aralıkta tek saçılma. Gökte köşe başına hesaplanır ve gök en son çizilir; nokta başına hesap pahalıdır. Parçalar mesafeyle orantılı yapılırsa gökte lamba lekesi çıkar.
 - **Yerde kişi gölgesi**: kameraya yakın sekiz kişinin kapsülü zemin gölgelendiricisinde hesaplanır (`golge_govde` grubu, `golge_boyu()`).
 - **Renk tablosu** (`renk_tablosu.gd`, `lut_yaz.py`): 48 dilimlik 3B tablo.
 - **Sahne süsü** (`sus.py`, `leke.py`, `esya2.py`, `kap.py`): ağaç, yaprak, çöp, yağ izi, neon, sprey yazı, yangın merdiveni, pencere içi odalar, yeni park etmiş araçlar. Yeni engeller `*_engel.json` dosyasındadır, çarpışmayı `map_environment.gd` kurar.
-- **İnsanlar** (`kisi.py`, `human_model.gd`, `beden.gd`): kaş çatma ve bağırma, göz kırpma, konuşma biçimleri (`ofke`, `kirp`, `konus`); vurulan yere göre sarsılma; bacağından vurulan sendeler.
+- **İnsanlar** (`kisi.py`, `human_model.gd`, `beden.gd`): kaş çatma ve bağırma, göz kırpma, konuşma biçimleri (`ofke`, `kirp`, `konus`); köşe başına kapanma (`ao.cpp`, `COLOR_0`): ağız içi, yaka ve kumaş katları koyu; vurulan yere göre sarsılma; bacağından vurulan sendeler.
 - **Ekran** (`telsiz_karti.gd`, `kur_tusu.gd`): telsiz yazısı görev satırının altında, kurma tuşları silah kartlarının yanında.
+- **Havada kül** (`isik_hacmi.gd` `kul`): kameranın çevresinde dolaşan 110 küçük leke, tek çizim; yağmurlu gecelerde yoktur.
 - **Hızlı şarjör**: yakında düşman varken şarjör değişimi hızlanır.
+- **Hız ölçümü**: `[hiz]` dokuları açık hâlde de ölçer (`eski-acik`, `yeni-acik`). Yazılımsal çizimde sıkıştırılmış doku çözme payı gölgelendirme farkını gizler; karşılaştırmada açık olanlara bakılır.
 - Harita dokuları değişince önce `tools/harita/temizle.py` çalışır: aynı dokunun ikinci kopyasını siler, elle ayarlı `.import` dosyalarını korur.
