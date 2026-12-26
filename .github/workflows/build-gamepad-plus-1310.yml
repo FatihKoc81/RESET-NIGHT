@@ -113,7 +113,7 @@ jobs:
           script: |
             set -e
             adb install old.apk
-            adb shell run-as com.fatihkoc.resetnight.godot3d.internet sh -c 'mkdir -p files; echo permanent-lineage > files/upgrade-proof'
+            adb shell 'run-as com.fatihkoc.resetnight.godot3d.internet sh -c "mkdir -p files; echo permanent-lineage > files/upgrade-proof"'
             adb install -r output/RESET-NIGHT-Test.apk
             adb shell run-as com.fatihkoc.resetnight.godot3d.internet cat files/upgrade-proof | grep -F permanent-lineage
             adb shell dumpsys package com.fatihkoc.resetnight.godot3d.internet | grep -F versionCode=59
