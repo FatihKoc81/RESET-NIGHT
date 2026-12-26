@@ -1,0 +1,18 @@
+Model name:                              AMD EPYC 7763 64-Core Processor
+HIZ eski yil=1 yon=0 kare_ms=967.1 cizim=596 nesne=1258 ucgen=447870 doku_mb=174 gpu_mb=201
+HIZ eski yil=1 yon=1 kare_ms=939.2 cizim=457 nesne=914 ucgen=274484 doku_mb=174 gpu_mb=201
+HIZ eski yil=1 yon=2 kare_ms=854.9 cizim=318 nesne=803 ucgen=164075 doku_mb=174 gpu_mb=201
+HIZ eski yil=1 yon=3 kare_ms=989.4 cizim=423 nesne=785 ucgen=204280 doku_mb=174 gpu_mb=201
+HIZ yeni yil=1 yon=0 kare_ms=944.3 cizim=520 nesne=1039 ucgen=489891 doku_mb=196 gpu_mb=238
+HIZ yeni yil=1 yon=1 kare_ms=985.7 cizim=457 nesne=770 ucgen=335036 doku_mb=196 gpu_mb=238
+HIZ yeni yil=1 yon=2 kare_ms=906.0 cizim=363 nesne=676 ucgen=214367 doku_mb=196 gpu_mb=238
+HIZ yeni yil=1 yon=3 kare_ms=965.6 cizim=440 nesne=706 ucgen=289359 doku_mb=196 gpu_mb=238
+HIZ eski-acik yil=1 yon=0 kare_ms=207.0 cizim=600 nesne=1262 ucgen=406815 doku_mb=500 gpu_mb=527
+HIZ eski-acik yil=1 yon=1 kare_ms=185.0 cizim=458 nesne=915 ucgen=274556 doku_mb=500 gpu_mb=528
+HIZ eski-acik yil=1 yon=2 kare_ms=154.4 cizim=318 nesne=803 ucgen=164075 doku_mb=500 gpu_mb=528
+HIZ eski-acik yil=1 yon=3 kare_ms=176.4 cizim=423 nesne=785 ucgen=204280 doku_mb=500 gpu_mb=528
+HIZ yeni-acik yil=1 yon=0 kare_ms=273.2 cizim=521 nesne=1040 ucgen=477009 doku_mb=584 gpu_mb=626
+HIZ yeni-acik yil=1 yon=1 kare_ms=258.6 cizim=457 nesne=770 ucgen=335030 doku_mb=584 gpu_mb=626
+HIZ yeni-acik yil=1 yon=2 kare_ms=240.5 cizim=363 nesne=676 ucgen=214361 doku_mb=584 gpu_mb=626
+HIZ yeni-acik yil=1 yon=3 kare_ms=237.1 cizim=440 nesne=706 ucgen=289353 doku_mb=584 gpu_mb=626
+ERROR: 2 resources still in use at exit (run with --verbose for details).

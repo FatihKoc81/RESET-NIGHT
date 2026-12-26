@@ -1,0 +1,18 @@
+Model name:                              AMD EPYC 9V45 96-Core Processor
+HIZ eski yil=2 yon=0 kare_ms=412.4 cizim=446 nesne=1001 ucgen=246393 doku_mb=156 gpu_mb=183
+HIZ eski yil=2 yon=1 kare_ms=410.4 cizim=503 nesne=956 ucgen=185902 doku_mb=156 gpu_mb=183
+HIZ eski yil=2 yon=2 kare_ms=468.3 cizim=571 nesne=1016 ucgen=253896 doku_mb=156 gpu_mb=183
+HIZ eski yil=2 yon=3 kare_ms=419.8 cizim=465 nesne=819 ucgen=204680 doku_mb=156 gpu_mb=183
+HIZ yeni yil=2 yon=0 kare_ms=423.5 cizim=317 nesne=770 ucgen=247050 doku_mb=181 gpu_mb=219
+HIZ yeni yil=2 yon=1 kare_ms=426.8 cizim=461 nesne=782 ucgen=230467 doku_mb=181 gpu_mb=219
+HIZ yeni yil=2 yon=2 kare_ms=494.6 cizim=511 nesne=832 ucgen=265500 doku_mb=181 gpu_mb=219
+HIZ yeni yil=2 yon=3 kare_ms=410.8 cizim=435 nesne=701 ucgen=207817 doku_mb=181 gpu_mb=219
+HIZ eski-acik yil=2 yon=0 kare_ms=108.2 cizim=446 nesne=1001 ucgen=246393 doku_mb=439 gpu_mb=465
+HIZ eski-acik yil=2 yon=1 kare_ms=103.0 cizim=503 nesne=956 ucgen=185902 doku_mb=439 gpu_mb=465
+HIZ eski-acik yil=2 yon=2 kare_ms=114.4 cizim=575 nesne=1020 ucgen=255630 doku_mb=439 gpu_mb=465
+HIZ eski-acik yil=2 yon=3 kare_ms=102.6 cizim=468 nesne=942 ucgen=201997 doku_mb=439 gpu_mb=465
+HIZ yeni-acik yil=2 yon=0 kare_ms=133.5 cizim=317 nesne=770 ucgen=247020 doku_mb=525 gpu_mb=562
+HIZ yeni-acik yil=2 yon=1 kare_ms=125.8 cizim=461 nesne=782 ucgen=230473 doku_mb=524 gpu_mb=562
+HIZ yeni-acik yil=2 yon=2 kare_ms=139.0 cizim=509 nesne=830 ucgen=284248 doku_mb=524 gpu_mb=562
+HIZ yeni-acik yil=2 yon=3 kare_ms=120.4 cizim=435 nesne=701 ucgen=207823 doku_mb=524 gpu_mb=562
+ERROR: 6 resources still in use at exit (run with --verbose for details).
