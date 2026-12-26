@@ -20,7 +20,7 @@ const CHARACTERS := [
 	{"id": "scout", "name": "İZCİ", "model": "raider_punk_f", "slot": Rect2(157, 133, 92, 63), "story": "Sokakları ezbere bilir, çeteden kaçıp geldi."},
 ]
 const CARS := [["polis", "POLİS ARACI"], ["devriye", "DEVRİYE KAMYONETİ"], ["polis_suv", "MÜDAHALE ARACI"], ["sedan", "SEDAN"], ["taksi", "TAKSİ"], ["station", "STATION"], ["minivan", "MİNİBÜS"], ["hatchback", "HATCHBACK"]]
-const VERSION_NAME := "1.31.0-test"
+const VERSION_NAME := "1.31.1-test"
 const PORT := 2456
 
 var _body: VBoxContainer
@@ -513,9 +513,9 @@ func _show_gamepad_plus() -> void:
 	var box := UI.column(18)
 	card.add_child(box)
 	box.add_child(UI.text("İki ayrı oyun kolunu bağlayın", 30, UI.INK, true, HORIZONTAL_ALIGNMENT_CENTER))
-	box.add_child(UI.text("Her oyuncu kendi kolundaki A tuşuna bassın.
-USB veya Bluetooth ile bağlanan iki ayrı kol gerekir.", 24, UI.SOFT, false, HORIZONTAL_ALIGNMENT_CENTER))
-	_gamepad_status = UI.text("", 26, UI.GOLD, true, HORIZONTAL_ALIGNMENT_CENTER)
+	box.add_child(UI.text("Her oyuncu sırayla bir tuşa bassın veya analog kolunu kısa süre yana itin.
+USB / Bluetooth ile bağlanan iki ayrı kol gerekir.", 24, UI.SOFT, false, HORIZONTAL_ALIGNMENT_CENTER))
+	_gamepad_status = UI.text("", 22, UI.GOLD, true, HORIZONTAL_ALIGNMENT_CENTER)
 	_gamepad_status.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	box.add_child(_gamepad_status)
 	_gamepad_continue = _button(box, "DEVAM ET", _gamepad_briefing, "kizil", Vector2(0, 70), "oynat")
@@ -528,7 +528,8 @@ func _refresh_gamepad_plus() -> void:
 	if not is_instance_valid(_gamepad_status) or not is_instance_valid(_gamepad_continue):
 		return
 	_gamepad_status.text = "OYUNCU 1  •  %s
-OYUNCU 2  •  %s" % [LocalGamepad.seat_name(1), LocalGamepad.seat_name(2)]
+OYUNCU 2  •  %s
+%s" % [LocalGamepad.seat_name(1), LocalGamepad.seat_name(2), LocalGamepad.diagnostic_text()]
 	_gamepad_continue.disabled = LocalGamepad.ready_count() != 2
 
 func _gamepad_briefing() -> void:
@@ -537,7 +538,7 @@ func _gamepad_briefing() -> void:
 
 func _start_map(mode: String) -> void:
 	if mode == "local_gamepad" and not LocalGamepad.activate():
-		_say("İki ayrı oyun kolunu bağla ve A tuşuna bas.")
+		_say("İki ayrı oyun kolunu bağla, sırayla tuşa bas veya analog kolunu it.")
 		_show_gamepad_plus()
 		return
 	if mode != "local_gamepad" and LocalGamepad.joining:

@@ -102,7 +102,7 @@ func _build_views() -> void:
 	disconnected = _label(panel, 24, Color("#ffd36a"))
 	disconnected.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	disconnected.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	disconnected.text = "Oyun kolu bağlantısı bekleniyor\nYeni kolun A tuşuna bas"
+	disconnected.text = "Oyun kolu bağlantısı bekleniyor\nYeni kolun bir tuşuna bas veya analog kolunu it"
 	disconnected.visible = false
 	panel.resized.connect(_layout)
 	_layout()
