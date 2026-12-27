@@ -51,6 +51,7 @@ jobs:
       - name: Import and validate original game
         run: |
           set -euo pipefail
+          grep -Fx 'const VERSION_NAME := "1.31.6-test"' godot/scripts/main_menu_3d.gd
           godot --headless --path godot --import > "$RUNNER_TEMP/import.log" 2>&1
           if grep -E 'SCRIPT ERROR|Parse Error' "$RUNNER_TEMP/import.log"; then exit 1; fi
           for test in years harbor scenes; do
