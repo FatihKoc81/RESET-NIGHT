@@ -34,8 +34,22 @@ func _ready() -> void:
 		add_child(observer)
 	_load_settings()
 	_install_gamepad_mappings()
+	if OS.has_feature("android") and Engine.has_singleton("ResetUpdater"):
+		var native_bridge := Engine.get_singleton("ResetUpdater")
+		if native_bridge.has_signal("nativePadControl") and native_bridge.has_method("enableNativePadBridge"):
+			native_bridge.connect("nativePadControl", _on_native_pad_control)
+			native_bridge.enableNativePadBridge()
 	Input.joy_connection_changed.connect(_on_joy_connection_changed)
 	_refresh_gamepad()
+
+func _on_native_pad_control(device: int, button: int, pressed: bool) -> void:
+	if device < 0 or button not in [JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN, JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT, JOY_BUTTON_MISC1, JOY_BUTTON_PADDLE1]:
+		return
+	var event := InputEventJoypadButton.new()
+	event.device = device
+	event.button_index = button
+	event.pressed = pressed
+	Input.parse_input_event(event)
 
 func _process(delta: float) -> void:
 	if LocalGamepad.active:

@@ -112,6 +112,25 @@ try:
     lines=[x for x in log.splitlines() if "RN_NATIVE_PAD" in x and "scene=res://scenes/Main3D.tscn" in x]
     missing=[a for a in expected if not any(re.search(r"(?:actions=|,)"+re.escape(a)+r":1(?:,|$)",x) for x in lines)]
     print(f"DIRECT actual registered {MODE} missing gameplay actions {missing}",flush=True)
+    if MODE == "hat":
+        # Same exact app and registered physical-like HID; real Android OS
+        # dispatch for standard buttons and native motion. Test key-source
+        # normalization separately above, not via Android injection.
+        baseline=len(app_log().splitlines())
+        def physical(command):
+            pad.stdin.write(command+"\n");pad.stdin.flush();assert pad.stdout.readline().strip()=="OK"
+            time.sleep(.8)
+        for code in [304,305,307,310,311,317,318,314]:physical(f"tap {code}")
+        for code,val in [(16,-1),(16,1),(17,-1),(17,1),(2,255),(5,255),(4,-24000),(4,24000)]:
+            physical(f"axis {code} {val}");physical(f"axis {code} 0")
+        physical_log=app_log().splitlines()[baseline:]
+        (EV/"native-physical-hat.log").write_text("\n".join(physical_log))
+        expected_physical=["interact","reload","attack","toggle_flashlight","throw_molotov","sprint","focus_aim","crouch","scan_area","use_first_aid","swap_weapon","fire_shotgun"]
+        missing_physical=[a for a in expected_physical if not any("RN_NATIVE_PAD" in x and re.search(r"(?:actions=|,)"+a+r":1(?:,|$)",x) for x in physical_log)]
+        assert not missing_physical,f"real physical HAT/analog buttons missing {missing_physical}"
+        assert any("axis=3" in x and "value=-" in x for x in physical_log)
+        assert any("axis=3" in x and "value=0.7" in x for x in physical_log)
+        print("PASS physical native HAT and analog triggers/axes; twelve standard mapped game actions",flush=True)
     if MODE == "digital":
         # Linux BTN_DPAD_* 544–547 and BTN_TL2/TR2 312/313.
         physical_missing=[]
