@@ -1,0 +1,6 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.rn.padfixture.direct">
+  <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="36" />
+  <application android:debuggable="true" android:label="RN Direct Native Controller Fixture" />
+  <instrumentation android:name=".DirectPadInstrumentation" android:targetPackage="com.fatihkoc.resetnight.godot3d.internet" />
+</manifest>
