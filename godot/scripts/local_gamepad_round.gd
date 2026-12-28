@@ -1,6 +1,7 @@
 extends Node
 ## Same-device scene coordinator. Both real player bodies share one physics world;
 ## two live cameras render that same world without an extra root 3-D draw.
+const GraphicsQuality := preload("res://scripts/graphics_quality.gd")
 const PLAYER := preload("res://scenes/player/Player3D.tscn")
 var players: Array[Node3D] = []
 var views: Array[SubViewport] = []
@@ -67,6 +68,7 @@ func _build_views() -> void:
 		vp.own_world_3d = false
 		vp.audio_listener_enable_3d = false
 		vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		GraphicsQuality.configure_viewport(vp, GraphicsQuality.quality())
 		add_child(vp)
 		views.append(vp)
 		var cam := Camera3D.new()
@@ -120,7 +122,7 @@ func _layout() -> void:
 		pane.position = Vector2(half * i, 0)
 		pane.size = Vector2(half, s.y)
 		# Limit fill rate for phone and Android TV; both views still render live.
-		var scale := minf(0.85, 720.0 / maxf(half, s.y))
+		var scale := minf(1.0, 720.0 / maxf(half, s.y))
 		views[i].size = Vector2i(maxi(2, roundi(half * scale)), maxi(2, roundi(s.y * scale)))
 		var b := badges[i]
 		b.position = Vector2(14, 16)

@@ -9,6 +9,7 @@ const RELOAD_DURATION:= 1.6
 const MOLOTOV_SCENE:= preload("res://scenes/weapons/Molotov.tscn")
 const FIRST_AID_HEAL:= 45.0
 const VANGUARD_VISUAL:= preload("res://scenes/characters/VanguardSurvivor.tscn")
+const PadLook := preload("res://scripts/gamepad_look.gd")
 const HUMAN_MODEL_SCRIPT:= preload("res://scripts/human_model.gd")
 const ARSENAL:= preload("res://scripts/arsenal.gd")
 const ROLL_TIME:= 0.62
@@ -404,8 +405,7 @@ func _physics_process(delta: float) -> void:
 	if _pad_local():
 		var look := LocalGamepad.look(local_slot)
 		var rate := 2.8 * (0.5 if focused else 1.0)
-		rotation.y -= look.x * rate * delta
-		$CameraPivot.rotation.x = clampf($CameraPivot.rotation.x - look.y * rate * 0.72 * delta, deg_to_rad(-55), deg_to_rad(35))
+		PadLook.apply_look(self, $CameraPivot, look, rate * MobileInputManager.touch_sensitivity / MobileInputManager.DEFAULT_SENSITIVITY, delta, MobileInputManager.invert_pad_vertical)
 	if _pressed("focus_aim"):
 		toggle_focus()
 	if _pressed("scan_area"):

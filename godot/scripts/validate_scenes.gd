@@ -481,25 +481,23 @@ func _validate_combat(failures: Array[String], enemy: Node, player: Node3D, dire
 	if arc.visible:
 		failures.append("Hasar göstergesi kaybolmadı")
 
-## Kare bekçisi: güçlü telefonda netleşir, zorlanınca iner, akıcı olmayan düzeyi bir daha denemez.
+## Kare bekçisi: hiçbir seçim kendi üst sınırını geçmez; yavaşlayınca iner,
+## yeterince akıcı olunca seçilen kaliteye döner.
 func _validate_frame_guard(failures: Array[String]) -> void:
-	var guard: Node = (load("res://scripts/frame_guard.gd") as GDScript).new()
-	var v := 0.72
-	for i in range(30):
-		v = guard.next_scale(60.0, v)
-	if not is_equal_approx(v, 0.88):
-		failures.append("Kare bekçisi: güçlü telefonda 0.88 olmalı, %.2f" % v)
-	v = guard.next_scale(50.0, v)
-	for i in range(30):
-		v = guard.next_scale(60.0, v)
-	if not is_equal_approx(v, 0.82):
-		failures.append("Kare bekçisi: akıcı olmayan düzey yeniden denendi, %.2f" % v)
-	for i in range(20):
-		v = guard.next_scale(20.0, v)
-	if not is_equal_approx(v, 0.48):
-		failures.append("Kare bekçisi: zor durumda 0.48'e inmeli, %.2f" % v)
-	for i in range(60):
-		v = guard.next_scale(60.0, v)
-	if v < 0.71 or v > 0.761:
-		failures.append("Kare bekçisi: rahatlayınca başlangıç düzeyine dönmeli, %.2f" % v)
-	guard.free()
+	for ceiling in [0.60, 0.80, 1.0]:
+		var guard: Node = (load("res://scripts/frame_guard.gd") as GDScript).new()
+		guard.configure(ceiling)
+		var v: float = ceiling
+		for i in range(30):
+			v = guard.next_scale(60.0, v)
+		if not is_equal_approx(v, ceiling):
+			failures.append("Kare bekçisi: seçili üst sınır aşıldı")
+		for i in range(20):
+			v = guard.next_scale(20.0, v)
+		if not is_equal_approx(v, 0.48):
+			failures.append("Kare bekçisi: yavaş cihazda tabana inemedi")
+		for i in range(90):
+			v = guard.next_scale(60.0, v)
+		if not is_equal_approx(v, ceiling):
+			failures.append("Kare bekçisi: seçili kaliteye dönmedi")
+		guard.free()

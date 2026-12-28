@@ -20,7 +20,8 @@ const CHARACTERS := [
 	{"id": "scout", "name": "İZCİ", "model": "raider_punk_f", "slot": Rect2(157, 133, 92, 63), "story": "Sokakları ezbere bilir, çeteden kaçıp geldi."},
 ]
 const CARS := [["polis", "POLİS ARACI"], ["devriye", "DEVRİYE KAMYONETİ"], ["polis_suv", "MÜDAHALE ARACI"], ["sedan", "SEDAN"], ["taksi", "TAKSİ"], ["station", "STATION"], ["minivan", "MİNİBÜS"], ["hatchback", "HATCHBACK"]]
-const VERSION_NAME := "1.31.6-test"
+const VERSION_NAME := "1.31.7-test"
+const GraphicsQuality := preload("res://scripts/graphics_quality.gd")
 const PORT := 2456
 
 var _body: VBoxContainer
@@ -80,7 +81,7 @@ func _build_shell() -> void:
 	add_child(_world)
 	_world_view = SubViewport.new()
 	_world_view.own_world_3d = true
-	_world_view.msaa_3d = Viewport.MSAA_DISABLED
+	GraphicsQuality.configure_viewport(_world_view, GraphicsQuality.quality())
 	_world.add_child(_world_view)
 	var outpost := Node3D.new()
 	outpost.set_script(OUTPOST)
@@ -1018,13 +1019,16 @@ func _show_settings() -> void:
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	left.size_flags_stretch_ratio = 1.5
 	row.add_child(left)
-	var box := UI.column(14)
+	var box := UI.column(12)
 	left.add_child(box)
+	_section(box, "GRAFİK")
+	_graphics_options(box)
 	_section(box, "SES")
 	_slider(box, "ses", "Genel ses", 0.0, 1.0, float(_settings.get_value("audio", "master", 0.8)), _set_master_volume)
 	_slider(box, "muzik", "Müzik", 0.0, 1.0, float(_settings.get_value("audio", "music", 0.8)), _set_music_volume)
 	_section(box, "KONTROL")
 	_slider(box, "parmak", "Kamera hassasiyeti", 0.4, 3.0, MobileInputManager.touch_sensitivity / 0.005, _set_touch_sensitivity)
+	_switch(box, "parmak", "Oyun kolu: dikey ekseni ters çevir", "Normalde yukarı itince yukarı bakar", MobileInputManager.invert_pad_vertical, func(on: bool) -> void: MobileInputManager.set_option("invert_pad_vertical", on))
 	_switch(box, "titresim", "Titreşim", "Ateş ederken ve vurulunca telefon titrer", MobileInputManager.vibration, func(on: bool) -> void: MobileInputManager.set_option("vibration", on))
 	_switch(box, "oto", "Otomatik ateş", "Nişan düşmanın üstündeyken kendisi ateş eder", MobileInputManager.auto_fire, func(on: bool) -> void: MobileInputManager.set_option("auto_fire", on))
 	var right := UI.make_card("", 24, 18)
@@ -1046,6 +1050,36 @@ func _show_settings() -> void:
 	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	tools.add_child(gap)
 	_button(tools, "OYUNDAN ÇIK", _exit_game, "kizil", Vector2(0, 58), "cikis")
+
+func _graphics_options(parent: Control) -> void:
+	var choices := UI.line(8)
+	parent.add_child(choices)
+	var current := GraphicsQuality.quality()
+	var selection := UI.text("Seçili: " + GraphicsQuality.NAMES[current], 19, UI.GOLD, false, HORIZONTAL_ALIGNMENT_LEFT, false)
+	selection.name = "graphicsSelection"
+	var buttons: Array[Button] = []
+	for i in range(GraphicsQuality.NAMES.size()):
+		var button := Button.new()
+		button.name = "graphicsQuality%d" % i
+		button.text = GraphicsQuality.NAMES[i]
+		button.custom_minimum_size = Vector2(0, 52)
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.tooltip_text = ["Akıcılık ve düşük donanım yükü", "Dengeli görüntü", "Daha net görüntü ve ayrıntı"][i]
+		UI.style(button, "altin" if i == current else "celik")
+		choices.add_child(button)
+		buttons.append(button)
+		button.pressed.connect(func() -> void:
+			if not GraphicsQuality.save_quality(i):
+				_say("Grafik ayarı kaydedilemedi.")
+				return
+			for j in range(buttons.size()):
+				UI.style(buttons[j], "altin" if i == j else "celik")
+			selection.text = "Seçili: " + GraphicsQuality.NAMES[i]
+			GraphicsQuality.configure_viewport(_world_view, i)
+			_world_view.render_target_update_mode = SubViewport.UPDATE_ONCE
+		)
+	parent.add_child(selection)
+	_focus = buttons[current]
 
 func _slider(parent: Control, icon: String, caption: String, low: float, high: float, value: float, action: Callable) -> void:
 	var line := UI.line(16)

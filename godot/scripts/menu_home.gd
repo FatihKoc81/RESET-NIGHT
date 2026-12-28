@@ -156,6 +156,14 @@ func _build() -> void:
 	_button("coop", "card_ekip", "EKİP (CO-OP)", Rect2(1248, 510, 602, 122), "r")
 	start_button = _button("start", "btn_start", "OYUNA BAŞLA", Rect2(1268, 656, 568, 140), "r")
 	_text("side", Rect2(1300, 796, 520, 34), "r", 22, Color("#f5d7c0"), false, HORIZONTAL_ALIGNMENT_CENTER)
+	# TV/gamepad route: from the default Start focus, UP follows the right
+	# column to the real Settings button, and DOWN returns in reverse.
+	var remote_path := ["start", "coop", "defense", "attack", "story", "settings"]
+	for i in range(remote_path.size() - 1):
+		var bottom_button: Control = _buttons[remote_path[i]]
+		var top_button: Control = _buttons[remote_path[i + 1]]
+		bottom_button.focus_neighbor_top = bottom_button.get_path_to(top_button)
+		top_button.focus_neighbor_bottom = top_button.get_path_to(bottom_button)
 	# Sol alt: haber şeridi.
 	var news := TextureRect.new()
 	news.texture = _tex("plate_news")

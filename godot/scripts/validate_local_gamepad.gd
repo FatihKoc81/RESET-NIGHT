@@ -154,6 +154,20 @@ func _run() -> void:
 	axis(5, JOY_AXIS_RIGHT_X, 0)
 	await frames(4)
 	check(absf(p1.rotation.y-y1)<0.01 and absf(p2.rotation.y-y2)>0.2, "P2 right stick turns only own camera")
+	var vert1: float = (-p1.camera.global_basis.z).y
+	var vert2: float = (-p2.camera.global_basis.z).y
+	axis(5, JOY_AXIS_RIGHT_Y, -0.9)
+	await frames(20)
+	axis(5, JOY_AXIS_RIGHT_Y, 0.0)
+	await frames(4)
+	var up2: float = (-p2.camera.global_basis.z).y
+	check(up2 > vert2 + 0.15 and absf((-p1.camera.global_basis.z).y - vert1) < 0.02, "P2 right stick up looks genuinely up, only its camera")
+	axis(5, JOY_AXIS_RIGHT_Y, 0.9)
+	await frames(40)
+	axis(5, JOY_AXIS_RIGHT_Y, 0.0)
+	await frames(4)
+	check((-p2.camera.global_basis.z).y < up2 - 0.25 and absf((-p1.camera.global_basis.z).y - vert1) < 0.02, "P2 right stick down looks genuinely down, only its camera")
+
 	var box := get_nodes_in_group("loot_containers")[0] as Node3D
 	p1.global_position = Vector3(-8,0.2,-2)
 	p2.global_position = box.global_position + Vector3(2.4,0.2,0)

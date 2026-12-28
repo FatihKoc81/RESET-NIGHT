@@ -2,6 +2,7 @@ extends Node
 
 
 const DEFAULT_SENSITIVITY:= 0.005
+const PadLook := preload("res://scripts/gamepad_look.gd")
 const SETTINGS_PATH:= "user://mobile_settings.cfg"
 
 
@@ -12,6 +13,7 @@ var move_vector: Vector2 = Vector2.ZERO
 var is_flashlight_on:= true
 var touch_sensitivity:= DEFAULT_SENSITIVITY
 var vibration:= true
+var invert_pad_vertical := false
 ## Hedef işareti düşmanın üstündeyken tüfek kendiliğinden atar.
 var auto_fire:= false
 var _look_touch:= -1
@@ -20,6 +22,8 @@ var _camera_pivot: Node3D
 var _active_gamepad:= -1
 var _pending_look:= Vector2.ZERO
 var _last_gamepad_name:= ""
+var _event_pad := -1
+var _event_look := Vector2.ZERO
 
 func _ready() -> void:
 	_load_settings()
@@ -30,23 +34,32 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if LocalGamepad.active:
 		_pending_look = Vector2.ZERO
+		_event_look = Vector2.ZERO
+		_event_pad = -1
 		return
 	_apply_pending_look(delta)
-	if _active_gamepad < 0:
-		return
-	var look:= Vector2(
+	# Normal HID devices use the current signed axes. Event-only adapters use
+	# the same signed values and respect explicit zero/release events.
+	var look := _event_look if _active_gamepad < 0 else Vector2(
 		Input.get_joy_axis(_active_gamepad, JOY_AXIS_RIGHT_X),
 		Input.get_joy_axis(_active_gamepad, JOY_AXIS_RIGHT_Y)
 	)
-	if look.length() > 0.16:
+	if look.length_squared() > 0.0:
 		_find_camera()
-		if is_instance_valid(_player) and is_instance_valid(_camera_pivot) and not _player.controls_locked:
+		if _can_look():
 			var sensitivity_scale:= touch_sensitivity / DEFAULT_SENSITIVITY
 			var turn_speed:= 2.8 * sensitivity_scale * (0.5 if _player.focused else 1.0)
-			_player.rotation.y -= look.x * turn_speed * delta
-			_camera_pivot.rotation.x = clampf(_camera_pivot.rotation.x - look.y * turn_speed * 0.72 * delta, deg_to_rad(PITCH_MIN), deg_to_rad(PITCH_MAX))
+			PadLook.apply_look(_player, _camera_pivot, look, turn_speed, delta, invert_pad_vertical)
 
 func _input(event: InputEvent) -> void:
+	if not LocalGamepad.active and event is InputEventJoypadMotion and event.device >= 0 and (event.axis == JOY_AXIS_RIGHT_X or event.axis == JOY_AXIS_RIGHT_Y):
+		if _event_pad < 0 and absf(event.axis_value) > PadLook.DEADZONE:
+			_event_pad = event.device
+		if event.device == _event_pad:
+			if event.axis == JOY_AXIS_RIGHT_X:
+				_event_look.x = event.axis_value
+			else:
+				_event_look.y = event.axis_value
 	if LocalGamepad.active or not OS.has_feature("mobile"):
 		return
 	var screen_size:= get_viewport().get_visible_rect().size
@@ -88,6 +101,10 @@ func _install_gamepad_mappings() -> void:
 
 	_bind_button("ui_accept", JOY_BUTTON_A)
 	_bind_button("ui_cancel", JOY_BUTTON_B)
+	_bind_button("ui_up", JOY_BUTTON_DPAD_UP)
+	_bind_button("ui_down", JOY_BUTTON_DPAD_DOWN)
+	_bind_button("ui_left", JOY_BUTTON_DPAD_LEFT)
+	_bind_button("ui_right", JOY_BUTTON_DPAD_RIGHT)
 
 func _bind_button(action: String, button_index: int) -> void:
 	if not InputMap.has_action(action):
@@ -112,8 +129,17 @@ func _bind_axis(action: String, axis_index: int, direction: float) -> void:
 	event.axis_value = direction
 	InputMap.action_add_event(action, event)
 
-func _on_joy_connection_changed(_device: int, _connected: bool) -> void:
+func _on_joy_connection_changed(device: int, connected: bool) -> void:
+	if not connected and device == _event_pad:
+		_event_pad = -1
+		_event_look = Vector2.ZERO
 	_refresh_gamepad()
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		_event_pad = -1
+		_event_look = Vector2.ZERO
+		_pending_look = Vector2.ZERO
 
 func _refresh_gamepad() -> void:
 	var pads:= Input.get_connected_joypads()
@@ -137,7 +163,7 @@ func get_gamepad_name() -> String:
 	return _last_gamepad_name
 
 func has_gamepad() -> bool:
-	return _active_gamepad >= 0
+	return _active_gamepad >= 0 or _event_pad >= 0
 
 func _find_camera() -> void:
 	if not is_instance_valid(_player):
@@ -195,3 +221,4 @@ func _load_settings() -> void:
 		touch_sensitivity = clampf(float(config.get_value("touch", "sensitivity", DEFAULT_SENSITIVITY)), 0.001, 0.015)
 		vibration = bool(config.get_value("touch", "vibration", true))
 		auto_fire = bool(config.get_value("touch", "auto_fire", false))
+		invert_pad_vertical = bool(config.get_value("touch", "invert_pad_vertical", false))

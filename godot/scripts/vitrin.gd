@@ -24,7 +24,8 @@ func _init() -> void:
 	_view = SubViewport.new()
 	_view.transparent_bg = true
 	_view.own_world_3d = true
-	_view.msaa_3d = Viewport.MSAA_4X
+	var quality := preload("res://scripts/graphics_quality.gd")
+	quality.configure_viewport(_view, quality.quality())
 	_view.positional_shadow_atlas_size = 0
 	add_child(_view)
 	var env := WorldEnvironment.new()

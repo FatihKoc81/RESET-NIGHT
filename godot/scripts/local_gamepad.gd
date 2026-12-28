@@ -296,7 +296,11 @@ func _vector(slot: int, x_axis: int, y_axis: int) -> Vector2:
 func move(slot: int) -> Vector2:
 	return _vector(slot, JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y)
 func look(slot: int) -> Vector2:
-	return _vector(slot, JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y)
+	# Raw signed axes; both single player and local split use the same per-axis filter.
+	if not active or slot < 1 or slot > 2 or seats[slot - 1] < 0:
+		return Vector2.ZERO
+	var axes: Dictionary = _axis.get(slot, {})
+	return Vector2(float(axes.get(JOY_AXIS_RIGHT_X, 0.0)), float(axes.get(JOY_AXIS_RIGHT_Y, 0.0)))
 func held(slot: int, action: String) -> bool:
 	return active and bool(_held.get(slot, {}).get(action, false))
 func take(slot: int, action: String) -> bool:
