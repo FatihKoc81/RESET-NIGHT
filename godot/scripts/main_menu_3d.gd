@@ -50,9 +50,12 @@ var _weapon := ""
 var _market_tab := "silah"
 var _car := 0
 var _last_cancel_ms := -2000
+var _last_system_back_ms := -2000
+var _entered_at_ms := 0
 var _page_back: Button
 
 func _ready() -> void:
+	_entered_at_ms = Time.get_ticks_msec()
 	if OS.has_feature("android") and Engine.has_singleton("ResetUpdater"):
 		Engine.get_singleton("ResetUpdater").enableLandscapeRotation()
 	DisplayServer.screen_set_orientation(DisplayServer.SCREEN_LANDSCAPE)
@@ -288,9 +291,16 @@ func _unhandled_input(event: InputEvent) -> void:
 func _request_back(system_back: bool) -> void:
 	get_tree().quit_on_go_back = false
 	var now := Time.get_ticks_msec()
-	if OS.has_feature("android") and now - _last_cancel_ms < 650:
-		return
-	_last_cancel_ms = now
+	if OS.has_feature("android"):
+		if system_back:
+			if now - _entered_at_ms < 650 or now - _last_system_back_ms < 650 or now - _last_cancel_ms < 650:
+				_last_system_back_ms = now
+				return
+			_last_system_back_ms = now
+		else:
+			if now - _last_system_back_ms < 650:
+				return
+			_last_cancel_ms = now
 	if _back_action.is_valid():
 		_back_action.call()
 	elif system_back:

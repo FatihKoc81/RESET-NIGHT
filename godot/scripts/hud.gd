@@ -41,7 +41,8 @@ var _message_time:= 0.0
 var _inventory_paused:= false
 var _pad_check:= 0.0
 var _was_cinematic:= false
-var _last_back_ms := -2000
+var _last_native_back_ms := -2000
+var _last_pause_action_ms := -2000
 
 func _ready() -> void:
 	add_to_group("hud")
@@ -291,9 +292,11 @@ func show_message(value: String) -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		get_tree().quit_on_go_back = false
-		if OS.has_feature("android") and Time.get_ticks_msec() - _last_back_ms < 650:
+		var now := Time.get_ticks_msec()
+		if OS.has_feature("android") and (now - _last_native_back_ms < 650 or now - _last_pause_action_ms < 650):
+			_last_native_back_ms = now
 			return
-		_last_back_ms = Time.get_ticks_msec()
+		_last_native_back_ms = now
 		var director:= get_tree().get_first_node_in_group("director")
 		if is_instance_valid(director) and bool(director.get("finished")):
 			return
@@ -393,15 +396,15 @@ func _process(delta: float) -> void:
 			player = LocalGamepad.actor(1)
 		return
 	if Input.is_action_just_pressed("pause_game"):
-		if not OS.has_feature("android") or Time.get_ticks_msec() - _last_back_ms >= 650:
-			_last_back_ms = Time.get_ticks_msec()
+		if not OS.has_feature("android") or Time.get_ticks_msec() - _last_native_back_ms >= 650:
+			_last_pause_action_ms = Time.get_ticks_msec()
 			if _inventory_paused:
 				_toggle_inventory()
 			else:
 				toggle_pause()
 	elif Input.is_action_just_pressed("ui_cancel"):
-		if not OS.has_feature("android") or Time.get_ticks_msec() - _last_back_ms >= 650:
-			_last_back_ms = Time.get_ticks_msec()
+		if not OS.has_feature("android") or Time.get_ticks_msec() - _last_native_back_ms >= 650:
+			_last_pause_action_ms = Time.get_ticks_msec()
 			if is_instance_valid(pause_panel) and pause_panel.visible:
 				toggle_pause()
 			elif _inventory_paused:

@@ -1,4 +1,4 @@
-name: Build RESET NIGHT 1.31.8 Test APK graphics, gamepad and Android TV
+name: Build RESET NIGHT 1.31.8 Test APK graphics, gamepad and Android TV (native-only Back deduplication)
 on:
   push:
     branches: [ candidate/reset-graphics-gamepad-1318 ]
