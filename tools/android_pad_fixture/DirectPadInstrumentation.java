@@ -64,7 +64,7 @@ public final class DirectPadInstrumentation extends Instrumentation {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             final Activity activity = startActivitySync(launch);
             write(ready, "device=" + id + " source=" + InputDevice.SOURCE_KEYBOARD);
-            long deadline = SystemClock.uptimeMillis() + 8 * 60_000L;
+            long deadline = SystemClock.uptimeMillis() + 18 * 60_000L;
             while (SystemClock.uptimeMillis() < deadline) {
                 if (!command.exists()) {
                     SystemClock.sleep(120);
@@ -85,12 +85,12 @@ public final class DirectPadInstrumentation extends Instrumentation {
                         id, 0, 0, InputDevice.SOURCE_KEYBOARD);
                     final boolean[] accepted = new boolean[2];
                     runOnMainSync(() -> accepted[0] = activity.dispatchKeyEvent(down));
-                    SystemClock.sleep(180);
+                    SystemClock.sleep(450);
                     final KeyEvent up = new KeyEvent(downTime, SystemClock.uptimeMillis(), KeyEvent.ACTION_UP, key, 0, 0,
                         id, 0, 0, InputDevice.SOURCE_KEYBOARD);
                     runOnMainSync(() -> accepted[1] = activity.dispatchKeyEvent(up));
                     response.append(" key=").append(key).append(" down=").append(accepted[0]).append(" up=").append(accepted[1]);
-                    SystemClock.sleep(350);
+                    SystemClock.sleep(500);
                 }
                 write(ack, response.toString());
             }
