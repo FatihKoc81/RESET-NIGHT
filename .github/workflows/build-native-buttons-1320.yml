@@ -1,4 +1,4 @@
-name: Build RESET NIGHT 1.31.10 Test69 native Android controller buttons and TV
+name: Build RESET NIGHT 1.31.10 Test69 verified native HID controller arrows and triggers, TV
 on:
   push:
     branches: [ candidate/reset-native-buttons-1320 ]

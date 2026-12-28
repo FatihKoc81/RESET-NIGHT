@@ -132,9 +132,9 @@ try:
         assert any("axis=3" in x and "value=0.7" in x for x in physical_log)
         print("PASS physical native HAT and analog triggers/axes; twelve standard mapped game actions",flush=True)
     if MODE == "digital":
-        # Linux BTN_DPAD_* 544–547 and BTN_TL2/TR2 312/313.
+        # Generic.kl Linux cursor keys 103/108/105/106 and BTN_TL2/TR2 312/313.
         physical_missing=[]
-        for code,action in [(544,"toggle_flashlight"),(545,"use_first_aid"),(546,"swap_weapon"),(547,"scan_area"),(312,"attack"),(313,"fire_shotgun")]:
+        for code,action in [(103,"toggle_flashlight"),(108,"use_first_aid"),(105,"swap_weapon"),(106,"scan_area"),(312,"attack"),(313,"fire_shotgun")]:
             baseline=len(app_log().splitlines())
             pad.stdin.write(f"tap {code}\n");pad.stdin.flush();assert pad.stdout.readline().strip()=="OK"
             time.sleep(2)
