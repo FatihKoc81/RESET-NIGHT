@@ -1,0 +1,105 @@
+name: Verify exact Test70 Android12 signed upgrade and actual graphics settings after disposable launcher ANR
+on:
+  push:
+    branches: [candidate/reset-native-buttons-1321]
+    paths: ['.github/workflows/recheck-phone31-1321.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  phone31:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: RESET-NIGHT-1.31.11-Test-APK
+          run-id: '52305969487'
+          github-token: ${{ github.token }}
+          path: output
+      - name: Exact signed prior and exact candidate bytes before native QA
+        run: |
+          set -euo pipefail
+          echo 'fb07b20ac1308c167c028fbc0cc206545462c14edda9ea80d3dcc9804556719a  output/RESET-NIGHT-Test.apk' | sha256sum -c -
+          curl -fsSL --retry 5 --retry-all-errors 'https://github.com/FatihKoc81/RESET-NIGHT/releases/download/android-test-permanent-1.31.8-v67/RESET-NIGHT-1.31.8-Test.apk' -o old.apk
+          echo '2e6f75f8f0f27700aea922caf2f48b25092270f4212f5b15b4c8e58e0d81059e  old.apk' | sha256sum -c -
+          sudo chmod a+rw /dev/kvm
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq tesseract-ocr
+          python -m pip install --disable-pip-version-check pillow
+          mkdir -p output/evidence
+          cat > "$RUNNER_TEMP/qa.sh" <<'SH'
+          set -euo pipefail
+          export OMP_THREAD_LIMIT=1
+          pkg=com.fatihkoc.resetnight.godot3d.internet
+          ev=output/evidence
+          adb shell getprop ro.build.version.sdk | tee "$ev/sdk.txt" | grep -Fx 31
+          adb install old.apk
+          adb shell "run-as $pkg sh -c 'mkdir -p files; echo permanent-lineage > files/upgrade-proof'"
+          adb shell dumpsys package "$pkg" | grep -E 'userId=|firstInstallTime=' > "$ev/before.txt"
+          adb install -r output/RESET-NIGHT-Test.apk
+          adb shell run-as "$pkg" cat files/upgrade-proof | grep -F permanent-lineage
+          adb shell dumpsys package "$pkg" | grep -F 'versionCode=70'
+          adb shell dumpsys package "$pkg" | grep -E 'userId=|firstInstallTime=' > "$ev/after.txt"
+          diff -u "$ev/before.txt" "$ev/after.txt"
+          adb shell settings put secure immersive_mode_confirmations confirmed || true
+          adb shell settings put secure anr_show_background 0 || true
+          adb shell wm size 720x1600
+          adb shell wm density 320
+          adb shell am force-stop com.google.android.apps.nexuslauncher || true
+          sleep 8
+          adb logcat -c
+          launch() { adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p "$pkg" | tee "$ev/launch.txt"; grep -F 'Status: ok' "$ev/launch.txt"; }
+          launch
+          ocr() {
+            adb exec-out screencap -p > "$ev/$1.png"
+            timeout 75 tesseract "$ev/$1.png" stdout --psm 11 2>/dev/null | python3 -c 'import sys,unicodedata;print("".join(c for c in unicodedata.normalize("NFD", sys.stdin.read().upper()) if unicodedata.category(c)!="Mn"))' > "$ev/$1-ocr.txt" || true
+          }
+          for i in $(seq 1 50); do
+            ocr menu
+            if grep -Eiq 'OYUNA|H.KAYE' "$ev/menu-ocr.txt"; then break; fi
+            if grep -Fq "PIXEL LAUNCHER ISN'T RESPONDING" "$ev/menu-ocr.txt"; then
+              adb shell am force-stop com.google.android.apps.nexuslauncher || true
+              adb shell input keyevent KEYCODE_BACK || true
+              launch
+            fi
+            sleep 5
+          done
+          grep -Eiq 'OYUNA|H.KAYE' "$ev/menu-ocr.txt"
+          pid=$(adb shell pidof "$pkg" | tr -d '\r' | awk '{print $1}')
+          test -n "$pid"
+          adb shell dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity' | grep -F "$pkg"
+          adb logcat -d --pid="$pid" -s godot Godot AndroidRuntime libc DEBUG > "$ev/app-pid.log"
+          ! grep -E 'FATAL EXCEPTION|SIGSEGV|Parse Error|SCRIPT ERROR|Program linking failed|GL_MAX_FRAGMENT_UNIFORM_VECTORS' "$ev/app-pid.log"
+          read width height < <(python3 -c 'from PIL import Image,ImageStat; i=Image.open("output/evidence/menu.png").convert("RGB"); assert i.width>i.height and max(ImageStat.Stat(i).stddev)>10; print(*i.size)')
+          sleep 25
+          for attempt in $(seq 1 7); do
+            adb shell input tap "$((width*973/1000))" "$((height*56/1000))"
+            sleep 6
+            ocr settings-low
+            if grep -Eiq 'AYARLAR|GRAFIK' "$ev/settings-low-ocr.txt"; then break; fi
+            grep -Eiq 'OYUNA|YUNA|H.KAYE' "$ev/settings-low-ocr.txt"
+            sleep 5
+          done
+          cat "$ev/settings-low-ocr.txt"
+          grep -Eiq 'AYARLAR|GRAFIK' "$ev/settings-low-ocr.txt"
+          grep -Eiq 'DUSUK|D.S.K' "$ev/settings-low-ocr.txt"
+          echo "PASS real interactive graphics Settings, native landscape, signed67 to 70 upgrade and preserved data Android12 phone"
+          SH
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 31
+          target: google_apis
+          profile: pixel_3
+          arch: x86_64
+          disable-animations: true
+          disk-size: 4G
+          ram-size: 4096M
+          emulator-options: -cores 4 -no-window -gpu lavapipe -no-boot-anim -no-snapshot-save -noaudio
+          script: bash "$RUNNER_TEMP/qa.sh"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reset70-phone31-recheck
+          path: output/evidence/*
+          if-no-files-found: warn
