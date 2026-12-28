@@ -1,0 +1,184 @@
+name: Recheck exact RESET NIGHT Test66 TV remote mission entry
+on:
+  push:
+    branches: [candidate/reset-graphics-gamepad-1317]
+    paths: ['.github/workflows/recheck-tv-graphics-gamepad-1317.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - api: 36
+            target: android-tv
+            profile: tv_720p
+            form: tv
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: RESET-NIGHT-1.31.7-Test-APK
+          run-id: '52285793773'
+          github-token: ${{ github.token }}
+          path: output
+      - name: Exact previous signed Test65 evidence and native fixture
+        run: |
+          set -euo pipefail
+          echo '9d62e18e619089e16605e9e8026cf0fa1524b01288a24173a77b4df15a9f554d  output/RESET-NIGHT-Test.apk' | sha256sum -c -
+          test "$(stat -c%s output/RESET-NIGHT-Test.apk)" = 406386935
+          curl -fsSL --retry 5 --retry-all-errors 'https://github.com/FatihKoc81/RESET-NIGHT/releases/download/android-test-permanent-1.31.6-v65/RESET-NIGHT-1.31.6-Test.apk' -o old.apk
+          echo '26bef38e1e368b33ee9c49cd41ec444341c8792d5f8f1fa8249eb35c0f01a8f3  old.apk' | sha256sum --check --strict
+          sudo chmod a+rw /dev/kvm
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq tesseract-ocr
+          python -m pip install --disable-pip-version-check pillow
+          mkdir -p output/evidence
+          cat > "$RUNNER_TEMP/qa.sh" <<'SH'
+          set -euo pipefail
+          pkg=com.fatihkoc.resetnight.godot3d.internet
+          form="$1"
+          ev=output/evidence
+          adb shell getprop ro.build.version.sdk | tee "$ev/sdk.txt"
+          adb shell getprop ro.product.cpu.abilist | tee "$ev/emulator-abi.txt"
+          adb install old.apk
+          adb shell "run-as $pkg sh -c 'mkdir -p files; echo permanent-lineage > files/upgrade-proof'"
+          adb shell dumpsys package "$pkg" | grep -E 'userId=|firstInstallTime=' > "$ev/before.txt"
+          adb install -r output/RESET-NIGHT-Test.apk
+          adb shell run-as "$pkg" cat files/upgrade-proof | grep -F permanent-lineage
+          adb shell dumpsys package "$pkg" | grep -F 'versionCode=66'
+          adb shell dumpsys package "$pkg" | grep -E 'userId=|firstInstallTime=' > "$ev/after.txt"
+          diff -u "$ev/before.txt" "$ev/after.txt"
+          adb shell settings put secure immersive_mode_confirmations confirmed || true
+          if [ "$form" = tv ]; then
+            adb shell wm size 1280x720
+            adb shell wm density 160
+            adb shell pm list features | grep -F 'android.software.leanback'
+            category=android.intent.category.LEANBACK_LAUNCHER
+          else
+            adb shell wm size 720x1600
+            adb shell wm density 320
+            category=android.intent.category.LAUNCHER
+          fi
+          adb logcat -c
+          adb shell am start -W -a android.intent.action.MAIN -c "$category" -p "$pkg" | tee "$ev/launch.txt"
+          grep -F 'Status: ok' "$ev/launch.txt"
+          for i in $(seq 1 35); do
+            adb exec-out screencap -p > "$ev/menu.png"
+            tesseract "$ev/menu.png" stdout --psm 11 2>/dev/null | python3 -c 'import sys,unicodedata;print("".join(c for c in unicodedata.normalize("NFD",sys.stdin.read().upper()) if unicodedata.category(c)!="Mn"))' > "$ev/menu-ocr.txt"
+            if grep -Ei 'OYUNA|HIKAYE' "$ev/menu-ocr.txt"; then break; fi
+            sleep 4
+          done
+          grep -Ei 'OYUNA|HIKAYE' "$ev/menu-ocr.txt"
+          pid=$(adb shell pidof "$pkg" | tr -d '\r' | awk '{print $1}')
+          test -n "$pid"
+          adb shell dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity' | grep -F "$pkg"
+          adb logcat -d --pid="$pid" -s godot Godot AndroidRuntime libc DEBUG > "$ev/app-pid.log"
+          if grep -E 'FATAL EXCEPTION|SIGSEGV|Parse Error|SCRIPT ERROR|Program linking failed|GL_MAX_FRAGMENT_UNIFORM_VECTORS' "$ev/app-pid.log"; then exit 1; fi
+          python3 - "$ev/menu.png" <<'PY'
+          from PIL import Image,ImageStat
+          import sys
+          a=Image.open(sys.argv[1]).convert("RGB")
+          assert a.width>a.height and max(ImageStat.Stat(a).stddev)>10, a.size
+          print("Actual nonblank rendered landscape menu",a.size)
+          PY
+          sleep 12
+          # Exercise the actual installed settings UI on remote-only TV.
+          if [ "$form" = tv ]; then
+            for i in $(seq 1 5); do adb shell input keyevent KEYCODE_DPAD_UP; sleep .3; done
+            adb shell input keyevent KEYCODE_DPAD_CENTER
+          else
+            # Settings icon is fixed at the right upper corner of the home screen.
+            read width height < <(python3 -c 'from PIL import Image; i=Image.open("output/evidence/menu.png"); print(*i.size)')
+            adb shell input tap "$((width*97/100))" "$((height*5/100))"
+          fi
+          sleep 4
+          adb exec-out screencap -p > "$ev/settings-low.png"
+          tesseract "$ev/settings-low.png" stdout --psm 11 2>/dev/null | tee "$ev/settings-low-ocr.txt"
+          grep -Eiq 'AYARLAR|GRAF' "$ev/settings-low-ocr.txt"
+          # Upgrade starts with no graphics keys from older version. Actual setting buttons
+          # are immediately focused at LOW, then right plus accept selects MEDIUM.
+          if [ "$form" = tv ]; then
+            adb shell input keyevent KEYCODE_DPAD_RIGHT
+            adb shell input keyevent KEYCODE_DPAD_CENTER
+            sleep 2
+            adb shell run-as "$pkg" cat files/graphics_settings.cfg | tee "$ev/medium.cfg"
+            grep -Fx 'quality=1' "$ev/medium.cfg"
+            adb shell input keyevent KEYCODE_DPAD_RIGHT
+            adb shell input keyevent KEYCODE_DPAD_CENTER
+            sleep 2
+            adb shell run-as "$pkg" cat files/graphics_settings.cfg | tee "$ev/high.cfg"
+            grep -Fx 'quality=2' "$ev/high.cfg"
+            adb exec-out screencap -p > "$ev/settings-high.png"
+            adb shell am force-stop "$pkg"
+            adb shell am start -W -a android.intent.action.MAIN -c "$category" -p "$pkg"
+            for i in $(seq 1 35); do
+              adb exec-out screencap -p > "$ev/restart.png"
+              if tesseract "$ev/restart.png" stdout --psm 11 2>/dev/null | grep -Eiq 'OYUNA|H.KAYE'; then break; fi
+              sleep 4
+            done
+            sleep 12
+            adb shell run-as "$pkg" cat files/graphics_settings.cfg | grep -Fx 'quality=2'
+            echo "PASS TV Leanback launch, physical-style D-pad Settings, select MEDIUM/HIGH and persisted HIGH"
+            # From the real restarted Home, return to LOW then launch Solo
+            # using only remote actions. Emulator is not a physical gamepad.
+            for i in $(seq 1 5); do adb shell input keyevent KEYCODE_DPAD_UP; sleep .3; done
+            adb shell input keyevent KEYCODE_DPAD_CENTER
+            sleep 2
+            adb shell input keyevent KEYCODE_DPAD_LEFT
+            adb shell input keyevent KEYCODE_DPAD_LEFT
+            adb shell input keyevent KEYCODE_DPAD_CENTER
+            sleep 2
+            adb shell run-as "$pkg" cat files/graphics_settings.cfg | grep -Fx 'quality=0'
+            # Android system Back on this TV image returns to its launcher.
+            # Use the game's visible GERİ button via D-pad (verified focus
+            # route from Low in the real Godot settings scene).
+            adb shell input keyevent KEYCODE_DPAD_UP
+            adb shell input keyevent KEYCODE_DPAD_CENTER
+            sleep 4
+            adb exec-out screencap -p > "$ev/home-from-settings.png"
+            tesseract "$ev/home-from-settings.png" stdout --psm 11 2>/dev/null | tee "$ev/home-from-settings-ocr.txt"
+            grep -Eiq 'OYUNA|YUNA|H.KAYE' "$ev/home-from-settings-ocr.txt"
+            adb shell dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity' | grep -F "$pkg"
+            adb shell input keyevent KEYCODE_DPAD_CENTER
+            sleep 5
+            adb exec-out screencap -p > "$ev/briefing.png"
+            tesseract "$ev/briefing.png" stdout --psm 11 2>/dev/null | tee "$ev/briefing-ocr.txt"
+            grep -Eiq 'HEDEF|G.REVE|G.REV' "$ev/briefing-ocr.txt"
+            adb shell input keyevent KEYCODE_DPAD_CENTER
+            # Wait for actual in-game HUD/intro rather than claiming physical-pad play.
+            for i in $(seq 1 30); do
+              sleep 8
+              adb exec-out screencap -p > "$ev/gameplay.png"
+              tesseract "$ev/gameplay.png" stdout --psm 11 2>/dev/null > "$ev/gameplay-ocr.txt"
+              if grep -Eiq 'ENERJ|HEDEF|DALGA|SAN[DT]|GECE|CAN' "$ev/gameplay-ocr.txt"; then break; fi
+            done
+            grep -Eiq 'ENERJ|HEDEF|DALGA|SAN[DT]|GECE|CAN' "$ev/gameplay-ocr.txt"
+            pid=$(adb shell pidof "$pkg" | tr -d '\r' | awk '{print $1}')
+            test -n "$pid"
+            adb logcat -d --pid="$pid" -s godot Godot AndroidRuntime libc DEBUG > "$ev/gameplay-pid.log"
+            if grep -E 'FATAL EXCEPTION|SIGSEGV|Parse Error|SCRIPT ERROR|Program linking failed|GL_MAX_FRAGMENT_UNIFORM_VECTORS' "$ev/gameplay-pid.log"; then exit 1; fi
+            echo "PASS TV actual mission entry from remote with LOW preset"
+          fi
+          echo "PASS prior signed Test65 upgrade and actual rendered menu on Android $form"
+          SH
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: ${{ matrix.api }}
+          target: ${{ matrix.target }}
+          profile: ${{ matrix.profile }}
+          arch: x86_64
+          disable-animations: true
+          disk-size: 4G
+          ram-size: 4096M
+          emulator-options: -no-window -gpu lavapipe -no-boot-anim -no-snapshot-save -noaudio
+          script: bash "$RUNNER_TEMP/qa.sh" "${{ matrix.form }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reset66-tv-recheck-${{ matrix.form }}-${{ matrix.api }}
+          path: output/evidence/*
+          if-no-files-found: warn
