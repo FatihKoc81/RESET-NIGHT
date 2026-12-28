@@ -1,0 +1,112 @@
+name: Publish verified RESET NIGHT Test67 and permanent one-tap feed
+on:
+  push:
+    branches: [candidate/reset-graphics-gamepad-1318]
+    paths: ['.github/workflows/release-graphics-gamepad-1318.yml']
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: reset-night-permanent-test-publish
+  cancel-in-progress: false
+jobs:
+  release-test:
+    if: github.repository == 'FatihKoc81/RESET-NIGHT' && github.ref == 'refs/heads/candidate/reset-graphics-gamepad-1318' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Require exact successful source and Android 12, 16, TV native gates
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo=FatihKoc81/RESET-NIGHT
+          changes="$(gh api repos/$repo/compare/ac5929fcffe7eb1359d170b22a6afeb9e6dc423a...$GITHUB_SHA --jq '[.files[].filename]|sort|join(",")')"
+          test "$changes" = '.github/workflows/release-graphics-gamepad-1318.yml'
+          test "$(gh api repos/$repo/actions/runs/52289750482 --jq .head_sha)" = ac5929fcffe7eb1359d170b22a6afeb9e6dc423a
+          # No release step can run before the complete exact native gate.
+          # Wait for all phone/TV jobs rather than publishing a candidate.
+          for i in $(seq 1 120); do
+            status="$(gh api repos/$repo/actions/runs/52289750482 --jq .status)"
+            if [ "$status" = completed ]; then break; fi
+            sleep 10
+          done
+          test "$status" = completed
+          test "$(gh api repos/$repo/actions/runs/52289750482 --jq .conclusion)" = success
+          test "$(gh api repos/$repo/actions/runs/52289750482/jobs --jq '[.jobs[]|select(.conclusion=="success")]|length')" = 4
+          gh api repos/$repo/actions/runs/52289750482/artifacts --jq '.artifacts[] | select(.id==18047142727 and .name=="RESET-NIGHT-1.31.8-Test-APK" and .expired==false and .digest=="sha256:b16bd00f4c6d86422fc0c0fe2aa659954f49b3a1f06210c7cc4a55311beeef24") | .id' | grep -Fx 18047142727
+      - uses: actions/download-artifact@v4
+        with:
+          name: RESET-NIGHT-1.31.8-Test-APK
+          run-id: '52289750482'
+          github-token: ${{ github.token }}
+          path: output
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools build-tools;36.1.0'
+      - name: Verify immutable APK, metadata and original permanent Test signer
+        run: |
+          set -euo pipefail
+          sdk="$ANDROID_HOME/build-tools/36.1.0"
+          sha="$(sha256sum output/RESET-NIGHT-Test.apk | cut -d' ' -f1)"
+          bytes="$(stat -c%s output/RESET-NIGHT-Test.apk)"
+          test "$sha" = 2e6f75f8f0f27700aea922caf2f48b25092270f4212f5b15b4c8e58e0d81059e
+          test "$bytes" = 406388731
+          jq -e --arg sha "$sha" --argjson bytes "$bytes" '.packageName=="com.fatihkoc.resetnight.godot3d.internet" and .versionCode==67 and .versionName=="1.31.8-test" and .asset=="RESET-NIGHT-Test.apk" and .sha256==$sha and .bytes==$bytes' output/update.json
+          "$sdk/apksigner" verify --print-certs output/RESET-NIGHT-Test.apk | grep -Fi 'ed07f2a4d97f5479b03bf59721273798a79b8c51e17ac3db9063a9f5834d4051'
+          "$sdk/aapt" dump badging output/RESET-NIGHT-Test.apk | grep -F "package: name='com.fatihkoc.resetnight.godot3d.internet' versionCode='67' versionName='1.31.8-test'"
+          echo "APK_SHA=$sha" >> "$GITHUB_ENV"
+          echo "APK_BYTES=$bytes" >> "$GITHUB_ENV"
+      - name: Publish immutable Test67 and verify exact public bytes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo=FatihKoc81/RESET-NIGHT
+          tag=android-test-permanent-1.31.8-v67
+          if gh api repos/$repo/git/ref/tags/$tag >/dev/null 2>tagcheck.err; then exit 1; else grep -q 'HTTP 404' tagcheck.err; fi
+          cp output/RESET-NIGHT-Test.apk RESET-NIGHT-1.31.8-Test.apk
+          gh release create "$tag" RESET-NIGHT-1.31.8-Test.apk --repo "$repo" --target "$GITHUB_SHA" --title 'RESET NIGHT 1.31.8 Test67 - Grafik ve Gamepad' --notes 'Ayarlar: Düşük (varsayılan), Orta ve Yüksek. Seçim saklanır. Oyun kolu kamera eksenleri, TV yön tuşu menü odağı ve Android geri tuşu düzeltmesi. Android 12/16 ve TV emülatör kabul testleri. Fiziksel gamepad/TV cihazı doğrulanmadı. Ayrı Test sürümü; Google Play değişmedi.' --prerelease --latest=false
+          url="https://github.com/$repo/releases/download/$tag/RESET-NIGHT-1.31.8-Test.apk"
+          gh api repos/$repo/releases/tags/$tag --jq ".assets[] | select(.name==\"RESET-NIGHT-1.31.8-Test.apk\" and .digest==\"sha256:$APK_SHA\" and .size==$APK_BYTES) | .browser_download_url" | grep -Fx "$url"
+          status=$(curl --proto '=https' --proto-redir '=https' -fLsS --retry 4 --retry-all-errors --max-time 240 -o immutable.apk -w '%{http_code}' "$url")
+          test "$status" = 200
+          echo "$APK_SHA  immutable.apk" | sha256sum -c -
+      - name: Advance stable one-tap feed only from exact Test65, with rollback
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo=FatihKoc81/RESET-NIGHT
+          stable=godot-android-internet-latest
+          base="https://github.com/$repo/releases/download"
+          mkdir -p rollback
+          curl -fLsS --retry 3 --max-time 120 "$base/$stable/update.json" -o rollback/update.json
+          jq -e '.packageName=="com.fatihkoc.resetnight.godot3d.internet" and .versionCode==65 and .versionName=="1.31.6-test" and .sha256=="26bef38e1e368b33ee9c49cd41ec444341c8792d5f8f1fa8249eb35c0f01a8f3" and .bytes==406380425' rollback/update.json
+          curl -fLsS --retry 3 --max-time 240 "$base/android-test-permanent-1.31.6-v65/RESET-NIGHT-1.31.6-Test.apk" -o rollback/RESET-NIGHT-Test.apk
+          echo '26bef38e1e368b33ee9c49cd41ec444341c8792d5f8f1fa8249eb35c0f01a8f3  rollback/RESET-NIGHT-Test.apk' | sha256sum -c -
+          gh api repos/$repo/releases/tags/$stable --jq '.assets[] | select(.name=="RESET-NIGHT-Test.apk") | .digest' | grep -Fx 'sha256:26bef38e1e368b33ee9c49cd41ec444341c8792d5f8f1fa8249eb35c0f01a8f3'
+          rollback_needed=1
+          rollback_if_failed() {
+            rc=$?
+            if (( rollback_needed )); then
+              echo 'Stable progression did not verify, restoring exact Test65 feed'
+              gh release upload "$stable" rollback/RESET-NIGHT-Test.apk rollback/update.json --repo "$repo" --clobber || true
+            fi
+            exit "$rc"
+          }
+          trap rollback_if_failed EXIT
+          gh release upload "$stable" output/RESET-NIGHT-Test.apk --repo "$repo" --clobber
+          gh release upload "$stable" output/update.json --repo "$repo" --clobber
+          gh api repos/$repo/releases/tags/$stable --jq '.assets[]|select(.name=="RESET-NIGHT-Test.apk")|.digest' | grep -Fx "sha256:$APK_SHA"
+          for i in $(seq 1 12); do
+            curl -fLsS --retry 2 --max-time 60 "$base/$stable/update.json?verified67=$i" -o stable-update.json || true
+            if cmp -s output/update.json stable-update.json; then break; fi
+            sleep 10
+          done
+          cmp output/update.json stable-update.json
+          status=$(curl -fLsS --retry 4 --retry-all-errors --max-time 240 -o stable.apk -w '%{http_code}' "$base/$stable/RESET-NIGHT-Test.apk?verified67=1")
+          test "$status" = 200
+          echo "$APK_SHA  stable.apk" | sha256sum -c -
+          rollback_needed=0
+          echo 'Verified exact stable Test67 one-tap update.'
