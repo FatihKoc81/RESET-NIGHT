@@ -109,12 +109,14 @@ try:
     # Now exercise the exact mixed source failure case using Android
     # UiAutomation and the existing registered native joystick ID.
     adb("logcat","-c")
-    result=adb("shell","am","instrument","-w","-e","source","keyboard","-e","keys","96,97,99,102,103,104,105,106,107,109,19,20,21,22,100,97,108,97","com.rn.padfixture/.RnPadInstrumentation",timeout=120)
+    result=adb("shell","am","instrument","-w","-r","-e","source","keyboard","-e","keys","96,97,99,102,103,104,105,106,107,109,19,20,21,22,100,97,108,97","com.rn.padfixture/.RnPadInstrumentation",timeout=120)
     (EV/"hybrid-injection.txt").write_bytes(result.stdout)
     print(result.stdout.decode("utf-8","replace"),flush=True)
-    assert b"INSTRUMENTATION_CODE: -1" in result.stdout, "hybrid injection instrumentation failed"
     time.sleep(3)
     hybrid=log("native-hybrid-pad.log")
+    # Raw mode prints the final result code. All key pairs must also have
+    # been accepted; do not mistake formatted stream output for a failure.
+    assert b"INSTRUMENTATION_CODE: -1" in result.stdout and b"down=false" not in result.stdout and b"up=false" not in result.stdout, "hybrid injection instrumentation failed"
     routes=[tuple(map(int,m.groups())) for m in re.finditer(r"RNPadRoute.*?device=(\d+) key=(\d+) canonical=(\d+) originalSource=(\d+) normalizedSource=(\d+) action=(\d+)",hybrid)]
     expected_codes=[96,97,99,100,102,103,104,105,106,107,108,109,19,20,21,22]
     keyboard=257; gamepad=1025
