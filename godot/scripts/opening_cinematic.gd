@@ -27,6 +27,7 @@ var _time := 0.0
 var _leaving := false
 
 func _ready() -> void:
+	get_tree().quit_on_go_back = false
 	DisplayServer.screen_set_orientation(DisplayServer.SCREEN_LANDSCAPE)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_layer = CanvasLayer.new()
@@ -92,6 +93,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	var tap := event is InputEventScreenTouch and (event as InputEventScreenTouch).pressed
 	if tap or event.is_action_pressed("ui_accept") or event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
+		_finish()
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST and not _leaving and get_tree().current_scene == self:
 		_finish()
 
 ## Menüyü (gerçek 3B karakol) videonun altında açar ve videoyu kararmadan eritir.

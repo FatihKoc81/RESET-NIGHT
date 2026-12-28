@@ -20,7 +20,7 @@ const CHARACTERS := [
 	{"id": "scout", "name": "İZCİ", "model": "raider_punk_f", "slot": Rect2(157, 133, 92, 63), "story": "Sokakları ezbere bilir, çeteden kaçıp geldi."},
 ]
 const CARS := [["polis", "POLİS ARACI"], ["devriye", "DEVRİYE KAMYONETİ"], ["polis_suv", "MÜDAHALE ARACI"], ["sedan", "SEDAN"], ["taksi", "TAKSİ"], ["station", "STATION"], ["minivan", "MİNİBÜS"], ["hatchback", "HATCHBACK"]]
-const VERSION_NAME := "1.31.7-test"
+const VERSION_NAME := "1.31.8-test"
 const GraphicsQuality := preload("res://scripts/graphics_quality.gd")
 const PORT := 2456
 
@@ -49,6 +49,8 @@ var _focus: Control
 var _weapon := ""
 var _market_tab := "silah"
 var _car := 0
+var _last_cancel_ms := -2000
+var _page_back: Button
 
 func _ready() -> void:
 	if OS.has_feature("android") and Engine.has_singleton("ResetUpdater"):
@@ -226,6 +228,8 @@ func _page(title: String, subtitle := "", back := Callable(), money := true) -> 
 	_back_action = back
 	var button := Button.new()
 	button.text = "GERİ"
+	button.name = "pageBack"
+	_page_back = button
 	button.custom_minimum_size = Vector2(128, 54)
 	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	button.pressed.connect(back)
@@ -276,15 +280,25 @@ func _focus_first() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel") and _back_action.is_valid():
 		get_viewport().set_input_as_handled()
-		_back_action.call()
+		_request_back(false)
 
-## Telefonun geri tuşu: sayfada bir önceki sayfaya döner, ana ekranda oyundan çıkar.
+## Android can deliver a single remote Back as both Escape and a window
+## notification. Suppress the duplicate so Settings -> Home does not turn
+## into a second Home -> exit.
+func _request_back(system_back: bool) -> void:
+	get_tree().quit_on_go_back = false
+	var now := Time.get_ticks_msec()
+	if OS.has_feature("android") and now - _last_cancel_ms < 650:
+		return
+	_last_cancel_ms = now
+	if _back_action.is_valid():
+		_back_action.call()
+	elif system_back:
+		get_tree().quit()
+
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
-		if _back_action.is_valid():
-			_back_action.call()
-		else:
-			get_tree().quit()
+		_request_back(true)
 
 ## Düğme: kind "kizil", "altin" ya da "celik".
 func _button(parent: Control, caption: String, action: Callable, kind := "celik", box := Vector2(0, 54), icon := "") -> Button:
@@ -1075,11 +1089,26 @@ func _graphics_options(parent: Control) -> void:
 			for j in range(buttons.size()):
 				UI.style(buttons[j], "altin" if i == j else "celik")
 			selection.text = "Seçili: " + GraphicsQuality.NAMES[i]
+			buttons[i].grab_focus()
+			if is_instance_valid(_page_back):
+				_page_back.focus_neighbor_bottom = _page_back.get_path_to(buttons[i])
 			GraphicsQuality.configure_viewport(_world_view, i)
 			_world_view.render_target_update_mode = SubViewport.UPDATE_ONCE
 		)
+	# Android TV's focus search differs from desktop. Do not let it infer
+	# an adjacent quality button when the user presses UP for GERİ.
+	for j in range(buttons.size()):
+		var quality_button := buttons[j]
+		if is_instance_valid(_page_back):
+			quality_button.focus_neighbor_top = quality_button.get_path_to(_page_back)
+		if j > 0:
+			quality_button.focus_neighbor_left = quality_button.get_path_to(buttons[j - 1])
+		if j < buttons.size() - 1:
+			quality_button.focus_neighbor_right = quality_button.get_path_to(buttons[j + 1])
 	parent.add_child(selection)
 	_focus = buttons[current]
+	if is_instance_valid(_page_back):
+		_page_back.focus_neighbor_bottom = _page_back.get_path_to(_focus)
 
 func _slider(parent: Control, icon: String, caption: String, low: float, high: float, value: float, action: Callable) -> void:
 	var line := UI.line(16)
