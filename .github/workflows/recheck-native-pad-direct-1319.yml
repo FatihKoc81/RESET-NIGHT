@@ -44,7 +44,8 @@ jobs:
           "$sdk/apksigner" verify --print-certs output/RESET-NIGHT-Test.apk | grep -Fi 'ed07f2a4d97f5479b03bf59721273798a79b8c51e17ac3db9063a9f5834d4051'
           javac -source 8 -target 8 -classpath "$android" -d "$fixture/classes" tools/android_pad_fixture/DirectPadInstrumentation.java
           "$sdk/d8" --lib "$android" --output "$fixture/dex" "$fixture/classes/com/rn/padfixture/direct/DirectPadInstrumentation.class"
-          "$sdk/aapt" package -f -M tools/android_pad_fixture/DirectAndroidManifest.xml -I "$android" -F "$fixture/unsigned.apk"
+          cp tools/android_pad_fixture/DirectAndroidManifest.xml "$fixture/AndroidManifest.xml"
+          "$sdk/aapt" package -f -M "$fixture/AndroidManifest.xml" -I "$android" -F "$fixture/unsigned.apk"
           zip -j "$fixture/unsigned.apk" "$fixture/dex/classes.dex"
           "$sdk/zipalign" -f -p 4 "$fixture/unsigned.apk" "$fixture/aligned.apk"
           "$sdk/apksigner" sign --ks ~/.android/resetnight-debug.keystore --ks-type PKCS12 --ks-key-alias resetnightdebug --ks-pass pass:resetnight-ci-debug --key-pass pass:resetnight-ci-debug --out output/rn-pad-direct.apk "$fixture/aligned.apk"

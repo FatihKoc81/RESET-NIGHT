@@ -1,8 +1,0 @@
-{
-  "appId": "com.resetnight.game",
-  "appName": "RESET NIGHT",
-  "webDir": "www",
-  "server": {
-    "androidScheme": "https"
-  }
-}
