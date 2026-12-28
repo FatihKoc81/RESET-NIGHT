@@ -1,4 +1,4 @@
-name: Verify exact Test68 Android Activity hybrid source with registered HID
+name: Verify exact Test68 Android Activity hybrid source with registered HID (exact artifact, complete fixture tree)
 on:
   push:
     branches: [candidate/reset-native-buttons-1319]
