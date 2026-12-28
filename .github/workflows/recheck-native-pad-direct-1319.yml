@@ -1,4 +1,4 @@
-name: Verify exact Test68 Android Activity hybrid source with registered HID (exact artifact, complete fixture tree)
+name: Verify exact Test68 Android Activity hybrid source with registered hat and digital HID
 on:
   push:
     branches: [candidate/reset-native-buttons-1319]
@@ -10,6 +10,10 @@ jobs:
   native-direct-controller:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [hat, digital]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -55,6 +59,8 @@ jobs:
           sudo apt-get install -y -qq tesseract-ocr
           python -m pip install --disable-pip-version-check pillow
           mkdir -p output/evidence
+          ndk="$(find "$ANDROID_HOME/ndk" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+          "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android24-clang" tools/android_pad_fixture/virtual_pad.c -O2 -o output/rn-virtual-pad
       - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
           api-level: 31
@@ -65,10 +71,10 @@ jobs:
           disk-size: 4G
           ram-size: 4096M
           emulator-options: -no-window -gpu lavapipe -no-boot-anim -no-snapshot-save -noaudio
-          script: python3 tools/android_pad_fixture/run_direct.py output/evidence
+          script: python3 tools/android_pad_fixture/run_direct.py output/evidence ${{ matrix.mode }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: reset68-direct-hybrid-evidence
+          name: reset68-direct-hybrid-evidence-${{ matrix.mode }}
           path: output/evidence/*
           if-no-files-found: warn

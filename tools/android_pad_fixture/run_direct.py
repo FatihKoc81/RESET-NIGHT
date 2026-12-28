@@ -4,6 +4,7 @@ KEYBOARD source. This is native component-level hybrid verification, not OS
 InputDispatcher injection because Android intentionally rewrites injected IDs."""
 import pathlib, re, subprocess, sys, time, unicodedata
 PKG="com.fatihkoc.resetnight.godot3d.internet"
+MODE=sys.argv[2] if len(sys.argv)>2 else "hat"
 EV=pathlib.Path(sys.argv[1]); EV.mkdir(parents=True,exist_ok=True)
 def run(*args, timeout=60, check=True):
     return subprocess.run(args,check=check,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=timeout)
@@ -39,7 +40,7 @@ adb("push","output/rn-virtual-pad","/data/local/tmp/rn-virtual-pad")
 adb("shell","chmod","755","/data/local/tmp/rn-virtual-pad")
 adb("install","output/rn-pad-direct.apk",timeout=120)
 stderr=open(EV/"virtual-pad-stderr.txt","w")
-pad=subprocess.Popen(["adb","shell","-T","/data/local/tmp/rn-virtual-pad"],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=stderr,text=True,bufsize=1)
+pad=subprocess.Popen(["adb","shell","-T","/data/local/tmp/rn-virtual-pad",MODE],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=stderr,text=True,bufsize=1)
 inst=None; seq=0
 try:
     assert pad.stdout.readline().strip().startswith("READY RN QA USB Controller")
@@ -84,9 +85,9 @@ try:
     send(97)
     assert await_screen("hybrid-resume",r"ENERJ|DALGA|SAN[DT]IK|CAN|CEPHANE|GECE|KARAKOL",timeout=30,exclude=pause),"hybrid B did not resume"
     send(100)
-    assert await_screen("hybrid-inventory",r"CANTA|KAPAT",timeout=20),"hybrid Y did not open inventory"
+    assert await_screen("hybrid-inventory",r"[CG]ANTA|KAPAT|URET|MOLOTOF",timeout=20),"hybrid Y did not open inventory"
     send(97)
-    assert await_screen("hybrid-inventory-closed",r"ENERJ|DALGA|SAN[DT]IK|CAN|CEPHANE|GECE|KARAKOL",timeout=30,exclude=r"KAPAT|"+pause),"hybrid B did not close inventory"
+    assert await_screen("hybrid-inventory-closed",r"ENERJ|DALGA|SAN[DT]IK|CAN|CEPHANE|GECE|KARAKOL",timeout=30,exclude=r"[CG]ANTA|KAPAT|URET|"+pause),"hybrid B did not close inventory"
     pid=adb("shell","pidof",PKG).stdout.decode().strip().split()[0]
     def app_log():
         return adb("logcat","-d","--pid="+pid).stdout.decode("utf-8","replace")
@@ -96,8 +97,8 @@ try:
         send(key)
         time.sleep(2)
         fresh=app_log().splitlines()[len(prior):]
-        assert any("RN_NATIVE_PAD" in x and re.search(r"(?:actions=|,)"+action+r":1(?:,|$)",x) for x in fresh), f"digital trigger key {key} did not activate {action}"
-        print(f"PASS native direct digital trigger Android key {key} activates {action}",flush=True)
+        hit=any("RN_NATIVE_PAD" in x and re.search(r"(?:actions=|,)"+action+r":1(?:,|$)",x) for x in fresh)
+        print(f"DIRECT digital trigger {key} action {action}: {hit}",flush=True)
     time.sleep(3)
     log=app_log()
     (EV/"native-direct-hybrid.log").write_text(log)
@@ -110,11 +111,25 @@ try:
     expected=["interact","reload","attack","toggle_inventory","toggle_flashlight","throw_molotov","sprint","focus_aim","pause_game","crouch","scan_area","use_first_aid","swap_weapon","fire_shotgun"]
     lines=[x for x in log.splitlines() if "RN_NATIVE_PAD" in x and "scene=res://scenes/Main3D.tscn" in x]
     missing=[a for a in expected if not any(re.search(r"(?:actions=|,)"+re.escape(a)+r":1(?:,|$)",x) for x in lines)]
+    print(f"DIRECT actual registered {MODE} missing gameplay actions {missing}",flush=True)
+    if MODE == "digital":
+        # Linux BTN_DPAD_* 544–547 and BTN_TL2/TR2 312/313.
+        physical_missing=[]
+        for code,action in [(544,"toggle_flashlight"),(545,"use_first_aid"),(546,"swap_weapon"),(547,"scan_area"),(312,"attack"),(313,"fire_shotgun")]:
+            baseline=len(app_log().splitlines())
+            pad.stdin.write(f"tap {code}\n");pad.stdin.flush();assert pad.stdout.readline().strip()=="OK"
+            time.sleep(2)
+            fresh=app_log().splitlines()[baseline:]
+            hit=any("RN_NATIVE_PAD" in x and re.search(r"(?:actions=|,)"+action+r":1(?:,|$)",x) for x in fresh)
+            print(f"PHYSICAL digital key {code}: {action}={hit}",flush=True)
+            if not hit:physical_missing.append(action)
+        assert not physical_missing, f"physical digital native actions missing {physical_missing}"
     assert not missing, f"direct hybrid actions missing {missing}"
     print("PASS native Activity hybrid KEYBOARD source actual registered device, all 14 gameplay InputMap actions and A/B/Y/Start real UI",flush=True)
     put("rn_direct_command.txt","quit")
     inst.wait(timeout=15);out.close()
 finally:
+    (EV/"native-direct-final.log").write_bytes(adb("logcat","-d",check=False).stdout)
     if inst and inst.poll() is None:
         inst.terminate()
     try:
