@@ -1,0 +1,128 @@
+name: Recheck exact RESET NIGHT Test66 on Android phones
+on:
+  push:
+    branches: [candidate/reset-graphics-gamepad-1317]
+    paths: ['.github/workflows/recheck-graphics-gamepad-1317.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - api: 31
+            target: google_apis
+            profile: pixel_3
+            form: phone
+          - api: 36
+            target: google_apis
+            profile: pixel_3
+            form: phone
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: RESET-NIGHT-1.31.7-Test-APK
+          run-id: '52285793773'
+          github-token: ${{ github.token }}
+          path: output
+      - name: Exact previous signed Test65 evidence and native fixture
+        run: |
+          set -euo pipefail
+          echo '9d62e18e619089e16605e9e8026cf0fa1524b01288a24173a77b4df15a9f554d  output/RESET-NIGHT-Test.apk' | sha256sum -c -
+          test "$(stat -c%s output/RESET-NIGHT-Test.apk)" = 406386935
+          curl -fsSL --retry 5 --retry-all-errors 'https://github.com/FatihKoc81/RESET-NIGHT/releases/download/android-test-permanent-1.31.6-v65/RESET-NIGHT-1.31.6-Test.apk' -o old.apk
+          echo '26bef38e1e368b33ee9c49cd41ec444341c8792d5f8f1fa8249eb35c0f01a8f3  old.apk' | sha256sum --check --strict
+          sudo chmod a+rw /dev/kvm
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq tesseract-ocr
+          python -m pip install --disable-pip-version-check pillow
+          mkdir -p output/evidence
+          cat > "$RUNNER_TEMP/qa.sh" <<'SH'
+          set -euo pipefail
+          pkg=com.fatihkoc.resetnight.godot3d.internet
+          form="$1"
+          ev=output/evidence
+          adb shell getprop ro.build.version.sdk | tee "$ev/sdk.txt"
+          adb shell getprop ro.product.cpu.abilist | tee "$ev/emulator-abi.txt"
+          adb install old.apk
+          adb shell "run-as $pkg sh -c 'mkdir -p files; echo permanent-lineage > files/upgrade-proof'"
+          adb shell dumpsys package "$pkg" | grep -E 'userId=|firstInstallTime=' > "$ev/before.txt"
+          adb install -r output/RESET-NIGHT-Test.apk
+          adb shell run-as "$pkg" cat files/upgrade-proof | grep -F permanent-lineage
+          adb shell dumpsys package "$pkg" | grep -F 'versionCode=66'
+          adb shell dumpsys package "$pkg" | grep -E 'userId=|firstInstallTime=' > "$ev/after.txt"
+          diff -u "$ev/before.txt" "$ev/after.txt"
+          adb shell settings put secure immersive_mode_confirmations confirmed || true
+          if [ "$form" = tv ]; then
+            adb shell wm size 1280x720
+            adb shell wm density 160
+            adb shell pm list features | grep -F 'android.software.leanback'
+            category=android.intent.category.LEANBACK_LAUNCHER
+          else
+            adb shell wm size 720x1600
+            adb shell wm density 320
+            category=android.intent.category.LAUNCHER
+          fi
+          adb logcat -c
+          adb shell am start -W -a android.intent.action.MAIN -c "$category" -p "$pkg" | tee "$ev/launch.txt"
+          grep -F 'Status: ok' "$ev/launch.txt"
+          for i in $(seq 1 35); do
+            adb exec-out screencap -p > "$ev/menu.png"
+            tesseract "$ev/menu.png" stdout --psm 11 2>/dev/null | python3 -c 'import sys,unicodedata;print("".join(c for c in unicodedata.normalize("NFD",sys.stdin.read().upper()) if unicodedata.category(c)!="Mn"))' > "$ev/menu-ocr.txt"
+            if grep -Ei 'OYUNA|HIKAYE' "$ev/menu-ocr.txt"; then break; fi
+            sleep 4
+          done
+          grep -Ei 'OYUNA|HIKAYE' "$ev/menu-ocr.txt"
+          pid=$(adb shell pidof "$pkg" | tr -d '\r' | awk '{print $1}')
+          test -n "$pid"
+          adb shell dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity' | grep -F "$pkg"
+          adb logcat -d --pid="$pid" -s godot Godot AndroidRuntime libc DEBUG > "$ev/app-pid.log"
+          if grep -E 'FATAL EXCEPTION|SIGSEGV|Parse Error|SCRIPT ERROR|Program linking failed|GL_MAX_FRAGMENT_UNIFORM_VECTORS' "$ev/app-pid.log"; then exit 1; fi
+          python3 - "$ev/menu.png" <<'PY'
+          from PIL import Image,ImageStat
+          import sys
+          a=Image.open(sys.argv[1]).convert("RGB")
+          assert a.width>a.height and max(ImageStat.Stat(a).stddev)>10, a.size
+          print("Actual nonblank rendered landscape menu",a.size)
+          PY
+          # Previous attempt saw the right home screen *under* the deliberate
+          # cinematic crossfade overlay and tapped while it blocked touches.
+          # Wait for the genuine interactive home; retry only while the
+          # observed UI is still Home, never click blindly inside Settings.
+          sleep 12
+          read width height < <(python3 -c 'from PIL import Image; i=Image.open("output/evidence/menu.png"); print(*i.size)')
+          for attempt in $(seq 1 5); do
+            adb shell input tap "$((width*973/1000))" "$((height*56/1000))"
+            sleep 4
+            adb exec-out screencap -p > "$ev/settings-low.png"
+            tesseract "$ev/settings-low.png" stdout --psm 11 2>/dev/null > "$ev/settings-low-ocr.txt"
+            if grep -Eiq 'AYARLAR|GRAF' "$ev/settings-low-ocr.txt"; then break; fi
+            grep -Eiq 'OYUNA|YUNA|H.KAYE' "$ev/settings-low-ocr.txt"
+            sleep 5
+          done
+          cat "$ev/settings-low-ocr.txt"
+          grep -Eiq 'AYARLAR|GRAF' "$ev/settings-low-ocr.txt"
+          echo "PASS actual interactive Settings on phone after original cinematic overlay"
+          echo "PASS prior signed Test65 upgrade and actual rendered menu on Android $form"
+          SH
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: ${{ matrix.api }}
+          target: ${{ matrix.target }}
+          profile: ${{ matrix.profile }}
+          arch: x86_64
+          disable-animations: true
+          disk-size: 4G
+          ram-size: 4096M
+          emulator-options: -no-window -gpu lavapipe -no-boot-anim -no-snapshot-save -noaudio
+          script: bash "$RUNNER_TEMP/qa.sh" "${{ matrix.form }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reset66-phone-recheck-${{ matrix.form }}-${{ matrix.api }}
+          path: output/evidence/*
+          if-no-files-found: warn
