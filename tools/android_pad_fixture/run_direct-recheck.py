@@ -123,6 +123,7 @@ try:
     time.sleep(3)
     log=app_log()
     (EV/"native-direct-hybrid.log").write_text(log)
+    assert "RN_NATIVE_ANDROID_FALLBACK device=" in log, "actual unknown Android controller mapping not applied"
     routes=[tuple(map(int,m.groups())) for m in re.finditer(r"RNPadRoute.*?device=(\d+) key=(\d+) canonical=(\d+) originalSource=(\d+) normalizedSource=(\d+) action=(\d+)",log)]
     expected_codes=[96,97,99,100,102,103,104,105,106,107,108,109,19,20,21,22]
     for key in expected_codes:

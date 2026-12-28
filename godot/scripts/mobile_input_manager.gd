@@ -25,6 +25,10 @@ var _last_gamepad_name:= ""
 var _event_pad := -1
 var _event_look := Vector2.ZERO
 var _native_pad_audit := false
+var _android_extended_guids: Dictionary = {}
+# Godot 4.6.3's stock Android mapping, with only digital trigger aliases added.
+# Keep exact analog/hat/digital-direction paths from the bundled controller DB.
+const ANDROID_GENERIC_PAD := "leftx:a0,lefty:a1,dpdown:h0.4,rightstick:b8,rightshoulder:b10,rightx:a2,start:b6,righty:a3,dpleft:h0.8,lefttrigger:a4,x:b2,dpup:h0.1,back:b4,leftstick:b7,leftshoulder:b9,y:b3,a:b0,dpright:h0.2,righttrigger:a5,b:b1,dpup:b11,dpdown:b12,dpleft:b13,dpright:b14,lefttrigger:b15,righttrigger:b16,platform:Android,"
 
 func _ready() -> void:
 	_native_pad_audit = OS.has_feature("android") and OS.is_debug_build() and FileAccess.file_exists("user://rn_native_input_audit.enabled")
@@ -34,22 +38,8 @@ func _ready() -> void:
 		add_child(observer)
 	_load_settings()
 	_install_gamepad_mappings()
-	if OS.has_feature("android") and Engine.has_singleton("ResetUpdater"):
-		var native_bridge := Engine.get_singleton("ResetUpdater")
-		if native_bridge.has_signal("nativePadControl") and native_bridge.has_method("enableNativePadBridge"):
-			native_bridge.connect("nativePadControl", _on_native_pad_control)
-			native_bridge.enableNativePadBridge()
 	Input.joy_connection_changed.connect(_on_joy_connection_changed)
 	_refresh_gamepad()
-
-func _on_native_pad_control(device: int, button: int, pressed: bool) -> void:
-	if device < 0 or button not in [JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN, JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT, JOY_BUTTON_MISC1, JOY_BUTTON_PADDLE1]:
-		return
-	var event := InputEventJoypadButton.new()
-	event.device = device
-	event.button_index = button
-	event.pressed = pressed
-	Input.parse_input_event(event)
 
 func _process(delta: float) -> void:
 	if LocalGamepad.active:
@@ -182,8 +172,24 @@ func _notification(what: int) -> void:
 		_event_look = Vector2.ZERO
 		_pending_look = Vector2.ZERO
 
+func _extend_unknown_android_pad(device: int) -> void:
+	if not OS.has_feature("android") or Input.is_joy_known(device):
+		return
+	var guid := Input.get_joy_guid(device)
+	if guid.is_empty() or _android_extended_guids.has(guid):
+		return
+	var name := Input.get_joy_name(device).replace(",", " ")
+	# Exact same real Godot device and standard native mapping path. The
+	# fallback preserves all normal analog axes and native directional hats.
+	Input.add_joy_mapping(guid + "," + name + "," + ANDROID_GENERIC_PAD, true)
+	_android_extended_guids[guid] = true
+	if _native_pad_audit:
+		print("RN_NATIVE_ANDROID_FALLBACK device=", device, " guid=", guid, " digital=L2/R2 analog=preserved")
+
 func _refresh_gamepad() -> void:
 	var pads:= Input.get_connected_joypads()
+	for device in pads:
+		_extend_unknown_android_pad(device)
 	_active_gamepad = int(pads[0]) if not pads.is_empty() else -1
 	_last_gamepad_name = Input.get_joy_name(_active_gamepad) if _active_gamepad >= 0 else ""
 	if _active_gamepad >= 0:

@@ -1,8 +1,6 @@
 package fk.update;
 
 import android.util.Log;
-import android.util.SparseIntArray;
-import java.lang.reflect.Field;
 import android.view.InputDevice;
 import android.view.KeyEvent;
 import org.godotengine.godot.Godot;
@@ -19,36 +17,6 @@ import org.godotengine.godot.input.GodotInputHandler;
  */
 public final class GamepadKeyRouter {
     private GamepadKeyRouter() {}
-    // The bundled Godot 4.6.3 InputHandler has no public device-ID lookup.
-    // Read its exact map, never infer a slot from Android ID or device name.
-    private static Field joystickIdsField;
-    private static boolean triedJoystickIdsField;
-    private static int godotId(GodotInputHandler handler, int androidId) {
-        try {
-            if (!triedJoystickIdsField) {
-                triedJoystickIdsField = true;
-                joystickIdsField = GodotInputHandler.class.getDeclaredField("mJoystickIds");
-                joystickIdsField.setAccessible(true);
-            }
-            if (joystickIdsField == null) return -1;
-            SparseIntArray ids = (SparseIntArray)joystickIdsField.get(handler);
-            return ids.get(androidId, -1);
-        } catch (ReflectiveOperationException | RuntimeException e) {
-            Log.w("RNPadRoute", "Native joystick mapping unavailable; using standard engine route", e);
-            return -1;
-        }
-    }
-    private static int standardizedDirectionalOrTriggerButton(int key) {
-        switch (key) {
-            case KeyEvent.KEYCODE_DPAD_UP: return 11;
-            case KeyEvent.KEYCODE_DPAD_DOWN: return 12;
-            case KeyEvent.KEYCODE_DPAD_LEFT: return 13;
-            case KeyEvent.KEYCODE_DPAD_RIGHT: return 14;
-            case KeyEvent.KEYCODE_BUTTON_L2: return 15;
-            case KeyEvent.KEYCODE_BUTTON_R2: return 16;
-            default: return -1;
-        }
-    }
 
     private static boolean isPad(InputDevice device) {
         return device != null && (device.supportsSource(InputDevice.SOURCE_GAMEPAD)
@@ -112,19 +80,6 @@ public final class GamepadKeyRouter {
             Log.i("RNPadRoute", "device=" + deviceId + " key=" + event.getKeyCode()
                 + " canonical=" + key + " originalSource=" + event.getSource()
                 + " normalizedSource=" + routed.getSource() + " action=" + event.getAction());
-        }
-        // Some controller profiles declare HAT/trigger axes even though their
-        // keys send actual directional/trigger buttons. Raw SDL remapping can
-        // discard these Android keycodes. Deliver standardized key events
-        // directly, with the real registered Godot ID; analog motions stay native.
-        int canonicalButton = standardizedDirectionalOrTriggerButton(key);
-        if (canonicalButton >= 0) {
-            if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() > 0) return true;
-            int id = godotId(handler, deviceId);
-            if (id >= 0 && ResetUpdater.emitCanonicalPadButton(id, canonicalButton, event.getAction() == KeyEvent.ACTION_DOWN)) {
-                if (audit) Log.i("RNPadRoute", "canonicalDevice=" + id + " standardizedButton=" + canonicalButton);
-                return true;
-            }
         }
         if (event.getAction() == KeyEvent.ACTION_DOWN) handler.onKeyDown(key, routed);
         else handler.onKeyUp(key, routed);
