@@ -1,0 +1,39 @@
+KİŞİ MODELLERİ VE HAREKETLER - KAYNAK VE LİSANS
+================================================
+Bütün modeller ortak iskelete taşındı, dokuları küçültülüp tek atlasta toplandı, renkleri ve
+yazıları değiştirildi (RESET NIGHT için uyarlandı).
+
+raider_punk, raider_worker, raider_casual, raider_punk_f, raider_leather, raider_denim,
+boss_suit, defender_f:
+  Microsoft Rocketbox Avatar Library - https://github.com/microsoft/Microsoft-Rocketbox
+  Copyright (c) 2020 Microsoft - MIT License (metni aşağıda)
+
+survivor:
+  "Military tactical suit (LowPolyGameReady)" - DanlyVostok (https://sketchfab.com/1799danly)
+  https://sketchfab.com/3d-models/military-tactical-suit-lowpolygameready-ef698ce36b1545a78ce592dd3db4c7ed
+  Creative Commons Attribution 4.0 - https://creativecommons.org/licenses/by/4.0/
+
+swat:
+  "S.W.A.T. Operator" - SpatialNeglect / Mateusz Woliński (ErhanMatur, Bzovius, SrGeneroso,
+  shedmon, Albin ve Mayess'in parçalarıyla)
+  https://sketchfab.com/3d-models/swat-operator-9e82fabf26194896b5ad4a364d864eab
+  Uyarlanmış ara sürüm: hugobertagna/bismilshot
+  Creative Commons Attribution 4.0 - https://creativecommons.org/licenses/by/4.0/
+
+hareketler.glb:
+  Mesh2Motion insan hareketleri - https://github.com/Mesh2Motion/mesh2motion-app
+  CC0 1.0 (kamu malı)
+
+MIT License
+Copyright (c) 2020 Microsoft
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
+associated documentation files (the "Software"), to deal in the Software without restriction,
+including without limitation the rights to use, copy, modify, merge, publish, distribute,
+sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions: The above copyright notice and this
+permission notice shall be included in all copies or substantial portions of the Software.
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT
+NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES
+OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.

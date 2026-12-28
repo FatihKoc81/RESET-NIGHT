@@ -1,0 +1,14 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Texture2D" path="res://assets/reference/01-logo.jpg" id="1"]
+[ext_resource type="Script" path="res://scripts/test_launch.gd" id="2"]
+
+[node name="Logo" type="TextureRect"]
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+texture = ExtResource("1")
+expand_mode = 1
+stretch_mode = 5
+script = ExtResource("2")

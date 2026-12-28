@@ -1,0 +1,9 @@
+.godot/
+.export/
+*.tmp
+*.uid
+*.import
+!assets/kisiler/*.import
+!assets/maskeler/*.import
+!assets/silahlar/*.import
+!assets/gercek/**/*.import

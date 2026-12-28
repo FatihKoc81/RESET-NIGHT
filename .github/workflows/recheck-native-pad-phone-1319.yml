@@ -1,0 +1,87 @@
+name: Verify exact Test68 native registered HID on Android 12 phone
+on:
+  push:
+    branches: [candidate/reset-native-buttons-1319]
+    paths: ['.github/workflows/recheck-native-pad-phone-1319.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  native-controller:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: RESET-NIGHT-1.31.9-Test-APK
+          run-id: '52293950083'
+          github-token: ${{ github.token }}
+          path: output
+      - name: Exact artifact and native QA fixture
+        run: |
+          set -euo pipefail
+          echo '7803a89c7eff820770f97022b70c1b0c27756426ea6d074c935ef6a1ed8fb1ca  output/RESET-NIGHT-Test.apk' | sha256sum -c -
+          sudo chmod a+rw /dev/kvm
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq tesseract-ocr
+          python -m pip install --disable-pip-version-check pillow
+          mkdir -p output/evidence
+          cat > "$RUNNER_TEMP/qa.sh" <<'SH'
+          set -euo pipefail
+          pkg=com.fatihkoc.resetnight.godot3d.internet
+          ev=output/evidence
+          adb shell getprop ro.build.version.sdk | tee "$ev/sdk.txt"
+          adb install output/RESET-NIGHT-Test.apk
+          adb shell run-as "$pkg" mkdir -p files
+          adb shell run-as "$pkg" touch files/rn_native_input_audit.enabled
+          adb shell wm size 720x1600
+          adb shell wm density 320
+          adb shell settings put secure immersive_mode_confirmations confirmed || true
+          adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p "$pkg" | tee "$ev/launch.txt"
+          grep -F 'Status: ok' "$ev/launch.txt"
+          ocr() {
+            adb exec-out screencap -p > "$ev/$1.png"
+            tesseract "$ev/$1.png" stdout --psm 11 2>/dev/null | python3 -c 'import sys,unicodedata;print("".join(c for c in unicodedata.normalize("NFD",sys.stdin.read().upper()) if unicodedata.category(c)!="Mn"))' > "$ev/$1-ocr.txt"
+          }
+          for i in $(seq 1 40); do
+            ocr home
+            if grep -Eiq 'OYUNA|H.KAYE' "$ev/home-ocr.txt"; then break; fi
+            sleep 4
+          done
+          grep -Eiq 'OYUNA|H.KAYE' "$ev/home-ocr.txt"
+          sleep 15
+          adb shell input keyevent KEYCODE_DPAD_CENTER
+          for i in $(seq 1 15); do
+            sleep 5
+            ocr briefing
+            if grep -Eiq 'HEDEFLER|G.REVE BA.LA|BR.F.NG' "$ev/briefing-ocr.txt"; then break; fi
+          done
+          grep -Eiq 'HEDEFLER|G.REVE BA.LA|BR.F.NG' "$ev/briefing-ocr.txt"
+          sleep 5
+          adb shell input keyevent KEYCODE_DPAD_CENTER
+          for i in $(seq 1 35); do
+            sleep 8
+            ocr gameplay
+            if grep -Eiq 'ENERJ|DALGA|SAN[DT]IK|CAN|CEPHANE|GECE' "$ev/gameplay-ocr.txt" && ! grep -Eiq 'HEDEFLER|G.REVE BA.LA|OYUNA BASLA' "$ev/gameplay-ocr.txt"; then break; fi
+          done
+          grep -Eiq 'ENERJ|DALGA|SAN[DT]IK|CAN|CEPHANE|GECE' "$ev/gameplay-ocr.txt"
+          ! grep -Eiq 'HEDEFLER|G.REVE BA.LA|OYUNA BASLA' "$ev/gameplay-ocr.txt"
+          python3 output/run_native.py "$ev/native-hid"
+          SH
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 31
+          target: google_apis
+          profile: pixel_3
+          arch: x86_64
+          disable-animations: true
+          disk-size: 4G
+          ram-size: 4096M
+          emulator-options: -no-window -gpu lavapipe -no-boot-anim -no-snapshot-save -noaudio
+          script: bash "$RUNNER_TEMP/qa.sh"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reset68-phone-hid
+          path: output/evidence/*
+          if-no-files-found: warn
