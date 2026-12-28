@@ -16,7 +16,7 @@ if not build.exists():
 (build / ".gdignore").touch()
 src = build / "src/main/java/fk/update"
 src.mkdir(parents=True, exist_ok=True)
-for name in ("ResetUpdater.java", "OneTapUpdater.java", "UpdaterFileProvider.java"):
+for name in ("ResetUpdater.java", "OneTapUpdater.java", "UpdaterFileProvider.java", "GamepadKeyRouter.java"):
     shutil.copy2(root / name, src / name)
 res = build / "src/main/res/xml"
 res.mkdir(parents=True, exist_ok=True)
@@ -49,6 +49,28 @@ if 'android:banner="@drawable/reset_night_tv_banner"' not in data:
 if 'android:enableOnBackInvokedCallback' not in data:
     data = data.replace("<application", '<application android:enableOnBackInvokedCallback="false"', 1)
 manifest.write_text(data)
+
+# Use the original Godot Android input handler and device registry; route
+# canonical button events from physical hybrid controllers before Android
+# or a focused text control can consume them as keyboard-only input.
+activity = build / "src/main/java/com/godot/game/GodotApp.java"
+app = activity.read_text()
+router_marker = "// RESET NIGHT: native controller key routing"
+if router_marker not in app:
+    declaration = "public class GodotApp extends GodotActivity {"
+    assert app.count(declaration) == 1
+    app = app.replace(declaration, declaration + """
+    // RESET NIGHT: native controller key routing
+    @Override
+    public boolean dispatchKeyEvent(android.view.KeyEvent event) {
+        boolean audit = BuildConfig.DEBUG &&
+            new java.io.File(getFilesDir(), "rn_native_input_audit.enabled").isFile();
+        if (fk.update.GamepadKeyRouter.route(getGodot(), event, audit)) return true;
+        return super.dispatchKeyEvent(event);
+    }
+""", 1)
+    activity.write_text(app)
+
 
 # Godot's export-generated variant overlay uses userLandscape (respects the
 # system rotation lock). Rewrite that exact entry before Gradle merges manifests.

@@ -24,8 +24,14 @@ var _pending_look:= Vector2.ZERO
 var _last_gamepad_name:= ""
 var _event_pad := -1
 var _event_look := Vector2.ZERO
+var _native_pad_audit := false
 
 func _ready() -> void:
+	_native_pad_audit = OS.has_feature("android") and OS.is_debug_build() and FileAccess.file_exists("user://rn_native_input_audit.enabled")
+	if _native_pad_audit:
+		var observer := NativePadAudit.new()
+		observer.process_mode = Node.PROCESS_MODE_ALWAYS
+		add_child(observer)
 	_load_settings()
 	_install_gamepad_mappings()
 	Input.joy_connection_changed.connect(_on_joy_connection_changed)
@@ -96,6 +102,11 @@ func _install_gamepad_mappings() -> void:
 	_bind_button("pause_game", JOY_BUTTON_START)
 	_bind_axis("fire_shotgun", JOY_AXIS_TRIGGER_RIGHT, 1.0)
 	_bind_axis("attack", JOY_AXIS_TRIGGER_LEFT, 1.0)
+	# Android's Godot handler emits these raw button IDs for digital
+	# L2/R2 on pads with no analog trigger axes. Retain analog bindings.
+	if OS.has_feature("android"):
+		_bind_button("attack", JOY_BUTTON_MISC1)
+		_bind_button("fire_shotgun", JOY_BUTTON_PADDLE1)
 	_bind_button("crouch", JOY_BUTTON_BACK)
 	_bind_button("swap_weapon", JOY_BUTTON_DPAD_LEFT)
 
@@ -105,6 +116,22 @@ func _install_gamepad_mappings() -> void:
 	_bind_button("ui_down", JOY_BUTTON_DPAD_DOWN)
 	_bind_button("ui_left", JOY_BUTTON_DPAD_LEFT)
 	_bind_button("ui_right", JOY_BUTTON_DPAD_RIGHT)
+
+# Debug fixture only (explicit local marker, never enabled by normal users).
+# Record canonical native gamepad events and actual InputMap action state.
+class NativePadAudit extends Node:
+	func _input(event: InputEvent) -> void:
+		if not (event is InputEventJoypadButton or event is InputEventJoypadMotion):
+			return
+		var actions: Array[String] = []
+		for action in ["interact", "reload", "attack", "toggle_inventory", "toggle_flashlight", "throw_molotov", "sprint", "focus_aim", "pause_game", "crouch", "scan_area", "use_first_aid", "swap_weapon", "fire_shotgun", "ui_accept", "ui_cancel", "ui_up", "ui_down", "ui_left", "ui_right"]:
+			if event.is_action(action):
+				actions.append("%s:%d" % [action, int(Input.is_action_pressed(action))])
+		var scene := str(get_tree().current_scene.scene_file_path) if is_instance_valid(get_tree().current_scene) else ""
+		if event is InputEventJoypadButton:
+			print("RN_NATIVE_PAD scene=", scene, " device=", event.device, " button=", event.button_index, " pressed=", int(event.pressed), " actions=", ",".join(actions))
+		elif event.axis == JOY_AXIS_TRIGGER_LEFT or event.axis == JOY_AXIS_TRIGGER_RIGHT or event.axis == JOY_AXIS_RIGHT_X or event.axis == JOY_AXIS_RIGHT_Y:
+			print("RN_NATIVE_PAD scene=", scene, " device=", event.device, " axis=", event.axis, " value=", event.axis_value, " actions=", ",".join(actions))
 
 func _bind_button(action: String, button_index: int) -> void:
 	if not InputMap.has_action(action):

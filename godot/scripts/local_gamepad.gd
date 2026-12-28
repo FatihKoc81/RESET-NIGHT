@@ -247,6 +247,12 @@ func _input(event: InputEvent) -> void:
 		if not active or at < 0:
 			return
 		var a: String = str(BUTTONS.get(event.button_index, ""))
+		# Generic Android digital trigger buttons, alongside the analog path.
+		if OS.has_feature("android") and a.is_empty():
+			if event.button_index == JOY_BUTTON_MISC1:
+				a = "attack"
+			elif event.button_index == JOY_BUTTON_PADDLE1:
+				a = "fire_shotgun"
 		if not a.is_empty():
 			_set_action(at + 1, a, event.pressed)
 	elif event is InputEventJoypadMotion:
