@@ -53,6 +53,8 @@ func _test()->void:
 	var video:VideoStreamPlayer=intro.get("_video")
 	assert(video.stream!=null and video.stream.resource_path=="res://assets/video/reset_night_city_19.ogv")
 	assert(ResourceLoader.exists("res://assets/video/reset_night_city_19_phone.ogv"))
+	var poster:=load("res://assets/ui/menu/home/phone_menu_actual.png") as Texture2D
+	assert(poster!=null and poster.get_width()==1280 and poster.get_height()==576)
 	assert(Engine.max_physics_steps_per_frame==32)
 	assert(intro.get("_anons").stream.resource_path=="res://assets/audio/acilis_anonsu.wav")
 	assert(intro.get("_anons").volume_db==0.0 and intro.get("_bed").volume_db==0.0)

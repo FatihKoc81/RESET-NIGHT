@@ -20,7 +20,7 @@ const CHARACTERS := [
 	{"id": "scout", "name": "İZCİ", "model": "raider_punk_f", "slot": Rect2(157, 133, 92, 63), "story": "Sokakları ezbere bilir, çeteden kaçıp geldi."},
 ]
 const CARS := [["polis", "POLİS ARACI"], ["devriye", "DEVRİYE KAMYONETİ"], ["polis_suv", "MÜDAHALE ARACI"], ["sedan", "SEDAN"], ["taksi", "TAKSİ"], ["station", "STATION"], ["minivan", "MİNİBÜS"], ["hatchback", "HATCHBACK"]]
-const VERSION_NAME := "1.32.4-test"
+const VERSION_NAME := "1.32.5-test"
 const GraphicsQuality := preload("res://scripts/graphics_quality.gd")
 const PORT := 2456
 
@@ -42,6 +42,7 @@ var _version: Label
 var _world: SubViewportContainer
 var _world_view: SubViewport
 var _world_ready:=false
+var _phone_static:=false
 var _shade: TextureRect
 var _home: Control
 var _years: Control
@@ -80,6 +81,11 @@ func _ready() -> void:
 	_layout_menu()
 
 func _build_shell() -> void:
+	# The phone GPU fence watchdog failed from the constantly rendered menu
+	# backdrop. Keep the original real Godot backdrop as a full-quality image
+	# on phones; every interactive foreground element is still live. TV and
+	# desktop retain the actual animated 3D outpost. Gameplay remains 3D.
+	_phone_static=OS.has_feature("android") and Engine.has_singleton("ResetUpdater") and not Engine.get_singleton("ResetUpdater").isTelevision()
 	_world = SubViewportContainer.new()
 	_world.name = "OutpostWorld"
 	_world.stretch = true
@@ -90,7 +96,20 @@ func _build_shell() -> void:
 	_world_view.own_world_3d = true
 	GraphicsQuality.configure_viewport(_world_view, GraphicsQuality.quality())
 	_world.add_child(_world_view)
-	if OS.has_feature("android"):
+	if _phone_static:
+		_world_view.render_target_update_mode=SubViewport.UPDATE_DISABLED
+		_world.hide()
+		var poster:=TextureRect.new()
+		poster.name="ActualPhoneOutpost"
+		poster.texture=load("res://assets/ui/menu/home/phone_menu_actual.png") as Texture2D
+		poster.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+		poster.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		poster.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		poster.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		add_child(poster)
+		_world_ready=true
+		print("RN_MENU_WORLD_READY static_phone=1")
+	elif OS.has_feature("android"):
 		_world_view.render_target_update_mode=SubViewport.UPDATE_DISABLED
 		call_deferred("_mount_outpost")
 	else:
@@ -228,7 +247,7 @@ func _clear_page() -> void:
 	_version.visible = false
 	_panel_wrap.visible = true
 	_shade.visible = true
-	_world_view.render_target_update_mode = SubViewport.UPDATE_ONCE
+	_world_view.render_target_update_mode = SubViewport.UPDATE_DISABLED if _phone_static else SubViewport.UPDATE_ONCE
 	call_deferred("_focus_first")
 
 ## Sayfa başlığı: geri tuşu, başlık, alt yazı ve isteğe göre kredi/elmas.
@@ -358,7 +377,7 @@ func _show_home() -> void:
 	_clear_page()
 	_panel_wrap.visible = false
 	_shade.visible = false
-	_world_view.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE if _world_ready else SubViewport.UPDATE_DISABLED
+	_world_view.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE if _world_ready and not _phone_static else SubViewport.UPDATE_DISABLED
 	_home.visible = true
 	_version.visible = true
 	_home.call("refresh")
@@ -1163,7 +1182,7 @@ func _graphics_options(parent: Control) -> void:
 			if is_instance_valid(_page_back):
 				_page_back.focus_neighbor_bottom = _page_back.get_path_to(buttons[i])
 			GraphicsQuality.configure_viewport(_world_view, i)
-			_world_view.render_target_update_mode = SubViewport.UPDATE_ONCE
+			_world_view.render_target_update_mode = SubViewport.UPDATE_DISABLED if _phone_static else SubViewport.UPDATE_ONCE
 		)
 	# Android TV's focus search differs from desktop. Do not let it infer
 	# an adjacent quality button when the user presses UP for GERİ.
