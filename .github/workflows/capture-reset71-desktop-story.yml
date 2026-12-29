@@ -22,7 +22,7 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq xvfb libgl1-mesa-dri ffmpeg fonts-dejavu-core
           mkdir -p output
-          git diff --exit-code aeec2ed7d3a69ccf2c53fd76c97b47f2dac65279 -- godot
+          test "$(git rev-parse HEAD:godot)" = 938b3bc3bfa692a2bd1752c1bf1a3c978e4613a5
           godot --headless --path godot --import > "$RUNNER_TEMP/import.log" 2>&1
       - name: Run the existing playable scene and record simulated player inputs
         run: |
