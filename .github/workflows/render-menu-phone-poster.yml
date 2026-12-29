@@ -1,0 +1,54 @@
+name: Render actual existing menu city at native phone ratio
+on:
+  push:
+    branches: [candidate/reset-night-menu-actual-poster-render]
+    paths: ['.github/workflows/render-menu-phone-poster.yml']
+permissions:
+  contents: write
+jobs:
+  render:
+    if: github.repository == 'FatihKoc81/RESET-NIGHT' && github.ref == 'refs/heads/candidate/reset-night-menu-actual-poster-render'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+      - name: Genuine Godot engine rendering, actual existing outpost
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 https://github.com/godotengine/godot-builds/releases/download/4.6.3-stable/Godot_v4.6.3-stable_linux.x86_64.zip -o "$RUNNER_TEMP/godot.zip"
+          unzip -oq "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/gd"
+          sudo ln -sf "$RUNNER_TEMP/gd/Godot_v4.6.3-stable_linux.x86_64" /usr/local/bin/godot
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb libgl1-mesa-dri
+          godot --headless --path godot --import > "$RUNNER_TEMP/import.log" 2>&1
+          if grep -E 'SCRIPT ERROR|Parse Error' "$RUNNER_TEMP/import.log"; then exit 1; fi
+          mkdir -p output
+          XDG_DATA_HOME="$RUNNER_TEMP/poster-profile" RN_TEST=1 RN_MENU_POSTER="$PWD/output/phone_menu_actual.png" LIBGL_ALWAYS_SOFTWARE=1 timeout 600 xvfb-run -a -s '-screen 0 1280x720x24' godot --path godot --resolution 1280x576 --audio-driver Dummy --script res://scripts/validate_menu_phone_poster.gd > "$RUNNER_TEMP/render.log" 2>&1
+          cat "$RUNNER_TEMP/render.log" | tail -60
+          grep -F 'REAL MENU POSTER CAPTURE PASS 1280x576' "$RUNNER_TEMP/render.log"
+          if grep -E 'SCRIPT ERROR|Parse Error|SHADER ERROR|Program linking failed' "$RUNNER_TEMP/render.log"; then exit 1; fi
+          test -s output/phone_menu_actual.png
+          sha256sum output/phone_menu_actual.png > output/SHA256SUMS
+          cp "$RUNNER_TEMP/render.log" output/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reset-night-real-menu-phone-background
+          path: output/*
+          retention-days: 7
+      - name: Preserve only actual menu render on dedicated source branch
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/candidate/reset-night-menu-actual-poster-render
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git ls-remote origin refs/heads/candidate/reset-night-menu-actual-poster-render | cut -f1)" = "$GITHUB_SHA"
+          dst=godot/assets/ui/menu/home/phone_menu_actual.png
+          test ! -e "$dst"
+          cp output/phone_menu_actual.png "$dst"
+          sha="$(sha256sum "$dst" | cut -d' ' -f1)"
+          git add "$dst"
+          test "$(git diff --cached --name-only)" = "$dst"
+          git -c user.name='FK GAME CI' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "Actual existing main-menu outpost background render (sha256 $sha)"
+          git push origin HEAD:refs/heads/candidate/reset-night-menu-actual-poster-render
+          git rev-parse HEAD
