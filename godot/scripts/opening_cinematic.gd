@@ -1,74 +1,67 @@
 extends Control
-## RESET NIGHT: animasyonlu 3B şehir açılışı.
-## Önceki sahibin sabit anonsu ve mevcut ses yatağı dosyaları aynen korunur.
-## Kapalı test/menü davranışları ve ilk bölümün anons tekrar engeli korunur.
+## Real 3D 19:00 city cinematic, pre-rendered frame-by-frame from
+## city_opening_3d.gd. Video playback avoids heavy live rendering on Android.
+## The owner's existing announcement and bed remain separate, byte-identical
+## and start on the same frame; the first chapter replay gate is preserved.
 const MENU_SCENE := "res://scenes/ui/MainMenu3D.tscn"
-const STREET := preload("res://scripts/city_opening_3d.gd")
-const Clock := preload("res://scripts/purge_clock.gd")
+const VIDEO := "res://assets/video/reset_night_city_19.ogv"
 const BED := "res://assets/audio/intro_bed.ogg"
 const ACILIS_ANONSU_PATH := "res://assets/audio/acilis_anonsu.wav"
+const Clock := preload("res://scripts/purge_clock.gd")
 const LENGTH := 22.0
-const ANONS_END := 16.4
+const ANONS_END := 16.95
 const HANDOFF := 1.3
+const PLAYBACK_TIMEOUT := 28.0
 var _layer: CanvasLayer
 var _back: ColorRect
-var _world: SubViewportContainer
-var _view: SubViewport
-var _street: Node3D
-var _overlay: Control
-var _shade: ColorRect
-var _top: Label
-var _headline: Label
-var _sub: Label
-var _clock: Label
+var _video: VideoStreamPlayer
 var _anons: AudioStreamPlayer
 var _bed: AudioStreamPlayer
 var _skip: Button
-var _time := 0.0
-var _leaving := false
-var _last_logged_phase := ""
+var _time:=0.0
+var _started_ms:=0
+var _leaving:=false
+var _last_logged_phase:=""
+var _video_started:=false
+# Real-time progress, measured from actual video timestamp rather than scene delta.
+var _last_video_pos:=0.0
+var _max_video_drift:=0.0
 
-func _ready() -> void:
-	get_tree().quit_on_go_back = false
+func _ready()->void:
+	get_tree().quit_on_go_back=false
 	DisplayServer.screen_set_orientation(DisplayServer.SCREEN_LANDSCAPE)
-	mouse_filter = Control.MOUSE_FILTER_STOP
-	_layer = CanvasLayer.new()
-	_layer.layer = 20
+	mouse_filter=Control.MOUSE_FILTER_STOP
+	_layer=CanvasLayer.new()
+	_layer.layer=20
 	add_child(_layer)
-	_back = ColorRect.new()
-	_back.color = Color.BLACK
+	_back=ColorRect.new()
+	_back.color=Color.BLACK
 	_back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_back.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	_layer.add_child(_back)
-	_world=SubViewportContainer.new()
-	_world.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_world.stretch=true
-	_world.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	_layer.add_child(_world)
-	_view=SubViewport.new()
-	_view.name="OpeningCityViewport"
-	_view.size=Vector2i(1280,720)
-	_view.own_world_3d=true
-	_view.render_target_update_mode=SubViewport.UPDATE_ALWAYS
-	_view.gui_disable_input=true
-	_view.msaa_3d=Viewport.MSAA_DISABLED
-	_view.scaling_3d_scale=.85
-	_world.add_child(_view)
-	_street=Node3D.new()
-	_street.set_script(STREET)
-	_view.add_child(_street)
-	_create_overlay()
-	_skip = Button.new()
-	_skip.text = "ATLA  ›"
-	preload("res://scripts/arayuz.gd").style(_skip, "celik", 22)
-	_skip.anchor_left = 1.0
-	_skip.anchor_right = 1.0
-	_skip.offset_left = -150
-	_skip.offset_right = -20
-	_skip.offset_top = 16
-	_skip.offset_bottom = 60
-	_skip.modulate.a = 0.0
-	_skip.pressed.connect(_finish)
+	# Native 20:9 phones fill the display; 16:9 TVs retain all overlay text.
+	var frame:=AspectRatioContainer.new()
+	frame.ratio=20.0/9.0
+	frame.stretch_mode=AspectRatioContainer.STRETCH_FIT
+	frame.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_layer.add_child(frame)
+	_video=VideoStreamPlayer.new()
+	_video.expand=true
+	_video.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	_video.stream=load(VIDEO) as VideoStream
+	frame.add_child(_video)
+	_skip=Button.new()
+	_skip.text="ATLA  ›"
+	preload("res://scripts/arayuz.gd").style(_skip,"celik",22)
+	_skip.anchor_left=1.0
+	_skip.anchor_right=1.0
+	_skip.offset_left=-150
+	_skip.offset_right=-20
+	_skip.offset_top=16
+	_skip.offset_bottom=60
+	_skip.modulate.a=0.0
+	_skip.pressed.connect(func():_finish("skip"))
 	_layer.add_child(_skip)
 	_anons=AudioStreamPlayer.new()
 	_anons.stream=load(ACILIS_ANONSU_PATH) as AudioStream
@@ -79,132 +72,74 @@ func _ready() -> void:
 	_bed.volume_db=0.0
 	add_child(_bed)
 	Engine.set_meta("rn_anons_heard",false)
+	_started_ms=Time.get_ticks_msec()
+	if _video.stream==null:
+		call_deferred("_finish","stream_missing")
+		return
+	# Same-frame start of pre-rendered animation and the two original audio channels.
+	_video.play()
 	if _anons.stream!=null: _anons.play()
 	if _bed.stream!=null: _bed.play()
-	_set_timeline(0.0)
+	_video_started=true
+	print("RN_CINEMATIC START source=godot_render_19 length=22.0 audio=original")
 
-func _label(size:int, color:Color, align:=HORIZONTAL_ALIGNMENT_LEFT, title:=false) -> Label:
-	var l:=Label.new()
-	l.add_theme_font_override("font",load("res://assets/fonts/Anton-Regular.ttf" if title else "res://assets/fonts/BarlowCondensed-SemiBold.ttf") as Font)
-	l.add_theme_font_size_override("font_size",size)
-	l.add_theme_color_override("font_color",color)
-	l.add_theme_color_override("font_outline_color",Color(.008,.012,.02,.96))
-	l.add_theme_constant_override("outline_size",5 if size>30 else 3)
-	l.horizontal_alignment=align
-	l.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
-	l.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	return l
-
-func _create_overlay() -> void:
-	_overlay=Control.new()
-	_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_overlay.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	_layer.add_child(_overlay)
-	_shade=ColorRect.new()
-	_shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_shade.color=Color(0,0,0,.0)
-	_shade.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	_overlay.add_child(_shade)
-	var topbar:=ColorRect.new()
-	topbar.color=Color(.018,.023,.031,.81)
-	topbar.anchor_right=1
-	topbar.offset_bottom=76
-	topbar.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	_overlay.add_child(topbar)
-	var mark:=ColorRect.new()
-	mark.color=Color("#bd372f")
-	mark.position=Vector2(28,20);mark.size=Vector2(10,37)
-	mark.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	_overlay.add_child(mark)
-	_top=_label(23,Color("#f6e5d3"))
-	_top.position=Vector2(48,8);_top.size=Vector2(620,62)
-	_overlay.add_child(_top)
-	_clock=_label(32,Color("#ffffff"),HORIZONTAL_ALIGNMENT_RIGHT,true)
-	_clock.anchor_left=1;_clock.anchor_right=1
-	_clock.offset_left=-365;_clock.offset_right=-172
-	_clock.offset_top=9;_clock.offset_bottom=65
-	_overlay.add_child(_clock)
-	var lower:=ColorRect.new()
-	lower.color=Color(.018,.023,.031,.74)
-	lower.anchor_top=1;lower.anchor_bottom=1;lower.anchor_right=1
-	lower.offset_top=-126
-	lower.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	_overlay.add_child(lower)
-	_headline=_label(38,Color("#f8f3e8"))
-	_headline.anchor_top=1;_headline.anchor_bottom=1;_headline.anchor_right=1
-	_headline.offset_left=35;_headline.offset_right=-35
-	_headline.offset_top=-122;_headline.offset_bottom=-64
-	_overlay.add_child(_headline)
-	_sub=_label(23,Color("#edd2bd"))
-	_sub.anchor_top=1;_sub.anchor_bottom=1;_sub.anchor_right=1
-	_sub.offset_left=35;_sub.offset_right=-35
-	_sub.offset_top=-60;_sub.offset_bottom=-16
-	_overlay.add_child(_sub)
-
-func _set_timeline(t:float) -> void:
-	_time=clampf(t,0.0,LENGTH)
-	_street.seek(_time)
-	var phase:String=_street.phase
-	_top.text="RESET NIGHT   /   KURGUSAL ŞEHİR YAYINI"
-	_shade.color=Color(0,0,0,0.0)
-	match phase:
-		"LIFE":
-			_clock.text=Clock.before_start(6)
-			_headline.text="AKŞAMIN SON SAKİN DAKİKALARI"
-			_sub.text="Mahallede dükkanlar açık. Sokaklar hâlâ hareketli."
-		"CLOSING":
-			_clock.text=Clock.before_start(2 if _time<6.0 else 1)
-			_headline.text="ŞEHİR KEPENKLERİNİ KAPATIYOR"
-			_sub.text="Işıklar sönüyor. Alışveriş bitiyor. Son insanlar evlerine dönüyor."
-		"NIGHT":
-			_clock.text=Clock.START_LABEL
-			_top.text="RESET NIGHT   /   KURGUSAL ACİL DURUM YAYINI"
-			_headline.text="ARINMA GECESİ BAŞLADI"
-			_sub.text="Sokaklar boşaldı. Normal hayat %s’ye kadar durdu." % Clock.END_LABEL
-			_shade.color=Color(.07,.008,.012,.045)
-		"DAWN":
-			_clock.text="YARIN"
-			_headline.text="ŞAFAKTA HAYAT YENİDEN BAŞLAYACAK"
-			_sub.text="Sabah %s • Işıklar ve kepenkler yeniden açılacak." % Clock.END_LABEL
-			_shade.color=Color(.97,.65,.34,.045)
-		_:
-			_clock.text=Clock.START_LABEL
-			_headline.text="RESET NIGHT   •   BÖLÜM 1"
-			_sub.text="%s • Şafakta şehir tekrar uyanacak." % Clock.WINDOW_LABEL
-			_shade.color=Color(.01,.014,.02,.20)
-
-	# Native test evidence derives from the actual on-screen label and live phase.
+func _phase_at(position:float)->void:
+	var phase:="LIFE"
+	var label:=Clock.before_start(6)
+	if position>=19.1:
+		phase="TITLE";label=Clock.START_LABEL
+	elif position>=16.5:
+		phase="DAWN";label="YARIN"
+	elif position>=8.7:
+		phase="NIGHT";label=Clock.START_LABEL
+	elif position>=3.1:
+		phase="CLOSING";label=Clock.before_start(2 if position<6.0 else 1)
 	if _last_logged_phase!=phase:
 		_last_logged_phase=phase
-		print("RN_OPENING phase=%s clock=%s" % [phase,_clock.text])
+		print("RN_OPENING phase=%s clock=%s source=actual_video pos=%.3f" % [phase,label,position])
 
-func _process(delta:float) -> void:
-	if _leaving: return
-	_set_timeline(_time+delta)
+func _process(delta:float)->void:
+	if _leaving:return
+	_time=float(Time.get_ticks_msec()-_started_ms)/1000.0
 	if _time>1.0 and _skip.modulate.a<1.0:
 		_skip.modulate.a=minf(1.0,_skip.modulate.a+delta*2.0)
-	if _time>=LENGTH-HANDOFF:
-		_finish()
+	var pos:=_video.stream_position
+	_last_video_pos=maxf(_last_video_pos,pos)
+	# Log real media position and track actual sync drift (during playback only).
+	if _video.is_playing():
+		_phase_at(pos)
+		if _time>1.5:
+			_max_video_drift=maxf(_max_video_drift,absf(_time-pos))
+	if _last_video_pos>=LENGTH-HANDOFF:
+		_finish("natural")
+	elif _time>=PLAYBACK_TIMEOUT:
+		_finish("timeout")
+	elif _video_started and not _video.is_playing() and _time>2.0:
+		_finish("stream_ended")
 
-func _unhandled_input(event:InputEvent) -> void:
-	if _time<1.0 or _leaving: return
+func _unhandled_input(event:InputEvent)->void:
+	if _time<1.0 or _leaving:return
 	var tap:=event is InputEventScreenTouch and (event as InputEventScreenTouch).pressed
 	if tap or event.is_action_pressed("ui_accept") or event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
-		_finish()
+		_finish("skip")
 
-func _notification(what:int) -> void:
+func _notification(what:int)->void:
 	if what==NOTIFICATION_WM_GO_BACK_REQUEST and not _leaving and get_tree().current_scene==self:
-		_finish()
+		_finish("skip")
 
-func _finish() -> void:
-	if _leaving: return
+func _finish(reason:="skip")->void:
+	if _leaving:return
 	_leaving=true
 	_skip.visible=false
+	# Input cannot fall through to menu during the fade.
 	_back.mouse_filter=Control.MOUSE_FILTER_STOP
-	var heard:=_anons.get_playback_position()>=ANONS_END or (_time>=ANONS_END and not _anons.playing)
+	var audio_length:=_anons.stream.get_length() if _anons.stream!=null else ANONS_END
+	var audio_position:=_anons.get_playback_position()
+	var heard:=audio_position>=audio_length-.12 or (_time>=audio_length and not _anons.playing)
 	Engine.set_meta("rn_anons_heard",heard)
-	if not heard: _anons.stop()
+	if not heard:_anons.stop()
+	print("RN_CINEMATIC END reason=%s elapsed=%.3f video=%.3f max_drift=%.3f heard=%d" % [reason,_time,_last_video_pos,_max_video_drift,int(heard)])
 	var packed:=load(MENU_SCENE) as PackedScene
 	if packed==null:
 		get_tree().change_scene_to_file(MENU_SCENE)
@@ -215,8 +150,13 @@ func _finish() -> void:
 	tree.current_scene=menu
 	var tween:=create_tween()
 	tween.set_parallel(true)
-	tween.tween_property(_world,"modulate:a",0.0,HANDOFF)
-	tween.tween_property(_overlay,"modulate:a",0.0,HANDOFF)
-	tween.tween_property(_back,"modulate:a",0.0,HANDOFF*.60)
+	tween.tween_property(_video,"modulate:a",0.0,HANDOFF)
+	tween.tween_property(_back,"modulate:a",0.0,HANDOFF*.6)
 	tween.tween_property(_bed,"volume_db",-40.0,HANDOFF+1.5)
-	tween.chain().tween_callback(queue_free)
+	tween.chain().tween_callback(_cleanup_intro)
+
+func _cleanup_intro()->void:
+	_video.stop()
+	_anons.stop()
+	_bed.stop()
+	queue_free()
