@@ -56,10 +56,11 @@ jobs:
           grep -Fx 'const VERSION_NAME := "1.32.0-test"' godot/scripts/main_menu_3d.gd
           godot --headless --path godot --import > "$RUNNER_TEMP/import.log" 2>&1
           if grep -E 'SCRIPT ERROR|Parse Error' "$RUNNER_TEMP/import.log"; then exit 1; fi
-          for test in years harbor scenes son_hat ekran; do
+          for test in years harbor scenes son_hat tuslar ekran; do
             XDG_DATA_HOME="$RUNNER_TEMP/profile-$test" RN_TEST=1 timeout 300 godot --headless --fixed-fps 60 --path godot --script "res://scripts/validate_$test.gd" > "$RUNNER_TEMP/test-$test.log" 2>&1 || { tail -100 "$RUNNER_TEMP/test-$test.log"; exit 1; }
             tail -20 "$RUNNER_TEMP/test-$test.log"
           done
+          grep -F "LAYOUT RESULT checks=15 failures=0" "$RUNNER_TEMP/test-tuslar.log"
           grep -F "SON HAT RESULT checks=41 failures=0" "$RUNNER_TEMP/test-son_hat.log"
           XDG_DATA_HOME="$RUNNER_TEMP/profile-local" RN_TEST=1 timeout 300 godot --headless --fixed-fps 60 --path godot --script res://scripts/validate_local_gamepad.gd > "$RUNNER_TEMP/test-local.log" 2>&1 || { tail -100 "$RUNNER_TEMP/test-local.log"; exit 1; }
           cat "$RUNNER_TEMP/test-local.log"
@@ -107,7 +108,7 @@ jobs:
         with:
           name: RESET-NIGHT-1.32.0-Test71
           path: output/*
-          compression-level: 0
+          compression-level: 1
           retention-days: 7
           if-no-files-found: error
 
@@ -149,10 +150,29 @@ jobs:
           ev=output/evidence
           adb shell getprop ro.build.version.sdk | tee "$ev/sdk.txt"
           adb shell getprop ro.product.cpu.abilist | tee "$ev/emulator-abi.txt"
-          adb install old.apk
+          adb wait-for-device
+          for i in $(seq 1 30); do
+            if adb shell pm path android 2>/dev/null | grep -q 'package:'; then break; fi
+            sleep 2
+          done
+          sleep 16
+          adb shell df -h /data
+          install_apk() {
+            for i in 1 2 3; do
+              adb wait-for-device
+              if adb push "$1" /data/local/tmp/rn-test.apk && adb shell pm install -r /data/local/tmp/rn-test.apk | tee -a "$ev/install.txt" | grep -F Success; then
+                adb shell rm -f /data/local/tmp/rn-test.apk
+                return 0
+              fi
+              adb shell df -h /data
+              sleep 10
+            done
+            return 1
+          }
+          install_apk old.apk
           adb shell "run-as $pkg sh -c 'mkdir -p files; echo permanent-lineage > files/upgrade-proof'"
           adb shell dumpsys package "$pkg" | grep -E 'userId=|firstInstallTime=' > "$ev/before.txt"
-          adb install -r output/RESET-NIGHT-Test.apk
+          install_apk output/RESET-NIGHT-Test.apk
           adb shell run-as "$pkg" cat files/upgrade-proof | grep -F permanent-lineage
           adb shell dumpsys package "$pkg" | grep -F 'versionCode=71'
           adb shell dumpsys package "$pkg" | grep -E 'userId=|firstInstallTime=' > "$ev/after.txt"
@@ -203,7 +223,7 @@ jobs:
           profile: ${{ matrix.profile }}
           arch: x86_64
           disable-animations: true
-          disk-size: 4G
+          disk-size: 7G
           ram-size: 4096M
           emulator-options: -cores 4 -no-window -gpu lavapipe -no-boot-anim -no-snapshot-save -noaudio
           script: bash "$RUNNER_TEMP/qa.sh" "${{ matrix.form }}"

@@ -683,7 +683,7 @@ func _screens(part: int) -> void:
 func _radio_test() -> void:
 	var profile := root.get_node("PlayerProfile")
 	var quality := preload("res://scripts/graphics_quality.gd")
-	quality.save_quality(quality.HIGH)
+	quality.save_quality(quality.HIGH if OS.get_environment("RN_GRAPHICS") != "medium" else quality.MEDIUM)
 	profile.equip_item("durbunlu")
 	change_scene_to_file("res://scenes/ui/MainMenu3D.tscn")
 	await scene_changed
@@ -693,6 +693,13 @@ func _radio_test() -> void:
 	await shot("01-gozcu")
 	current_scene._show_controls()
 	await shot("02-ayar")
+	current_scene._show_editor()
+	await frames(2)
+	current_scene._touch_editor._next()
+	current_scene._touch_editor._take(Vector2(110,265),1)
+	await shot("02-tuslar")
+	if OS.get_environment("RN_VIEWS") == "menu":
+		return
 	await _night(1, false)
 	var p: Node3D = get_first_node_in_group("player")
 	var d := get_first_node_in_group("director")
@@ -726,6 +733,8 @@ func _radio_test() -> void:
 	d.wave = d.plan.waves.size()
 	d.wave_active = false
 	d._show_extract_beacon()
+	d._subtitle.text = "DENİZ:  Yolcular güvertede. İskeleye dön, feribotu koru."
+	d._subtitle_timer = 5.0
 	d.hold_left = float(d.plan.hold) * 0.25
 	d._phase_timer = 0.01
 	await frames(8)

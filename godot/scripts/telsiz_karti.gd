@@ -31,7 +31,24 @@ func _split() -> void:
 	_speaker = text.substr(0, at).replace(" (telsiz)", "").replace(" (kaptan)", "") if at > 0 else ""
 	_line.text = text.substr(at + 3) if at > 0 else text
 	_line.size = Vector2(WIDE - 58.0, 0)
+	if is_inside_tree():
+		_place_clear_of_trigger()
 	queue_redraw()
+
+func _place_clear_of_trigger() -> void:
+	var hud := get_tree().get_first_node_in_group("hud")
+	if hud == null or not hud.touch_mode:
+		return
+	var b: Control = hud._fire_left
+	if not is_instance_valid(b):
+		return
+	position.x = 14.0 + hud.inset_left
+	position.y = 206
+	if b.visible and b.get_global_rect().grow(5).intersects(Rect2(position,Vector2(WIDE,94))):
+		if b.get_global_rect().end.x < 240.0:
+			position.x = b.get_global_rect().end.x + 14.0
+		else:
+			position.y = b.get_global_rect().end.y + 12.0
 
 func _process(_delta: float) -> void:
 	if modulate.a > 0.01:

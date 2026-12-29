@@ -48,6 +48,15 @@ func _ready() -> void:
 	box.alignment = BoxContainer.ALIGNMENT_END
 	box.add_theme_constant_override("separation", 1)
 	root.add_child(box)
+	var fit := func() -> void:
+		var safe := preload("res://scripts/tus_duzeni.gd").safe(root.size)
+		var narrow: bool = root.size.x - safe.y * 2.0 < 1470.0
+		box.offset_left = -103 if narrow else 204
+		box.offset_right = box.offset_left + 206
+		box.offset_top = -198 if narrow else -134
+		box.offset_bottom = box.offset_top + 80
+	root.resized.connect(fit)
+	fit.call()
 	_info = Label.new()
 	_info.add_theme_font_size_override("font_size", 14)
 	_info.add_theme_color_override("font_color", Color("#ffcf8a"))

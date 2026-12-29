@@ -497,7 +497,7 @@ func _story_process(delta: float) -> void:
 		if is_instance_valid(b) and not bool(b.get("dead")):
 			boss = b
 	if is_instance_valid(_boss_root):
-		_boss_root.visible = boss != null
+		_boss_root.visible = boss != null and stage != Stage.EXTRACT and not finished
 		if boss != null:
 			_boss_root.set("title", str(boss.get("display_name")))
 			_boss_root.set("ratio", clampf(float(boss.get("health")) / maxf(1.0, float(boss.get("max_health"))), 0.0, 1.0))

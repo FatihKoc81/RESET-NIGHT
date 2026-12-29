@@ -17,6 +17,8 @@ var resume_button: Button
 var search_target: Node3D
 var touch_mode:= true
 var _root: Control
+const BUTTONS := preload("res://scripts/tus_duzeni.gd")
+var _buttons_cfg := BUTTONS.read()
 var _bat: TOUCH_BUTTON
 var _gun: TOUCH_BUTTON
 var _molotov: TOUCH_BUTTON
@@ -124,39 +126,21 @@ func _make_button(icon_name: String, method_name: String) -> TOUCH_BUTTON:
 	return button
 
 ## Telefonun kamera deliği ve yuvarlak köşeleri.
-func _update_insets(view: Vector2) -> void:
-	inset_left = 0.0
-	inset_right = 0.0
-	if not OS.has_feature("mobile"):
-		return
-	var window:= Vector2(DisplayServer.window_get_size())
-	if window.x <= 0.0:
-		return
-	var safe:= Rect2(DisplayServer.get_display_safe_area())
-	inset_left = clampf(safe.position.x / window.x * view.x, 0.0, 64.0)
-	inset_right = clampf((window.x - safe.end.x) / window.x * view.x, 0.0, 64.0)
-
 func _layout_hud() -> void:
 	var view:= _root.size
 	if view.x <= 0.0 or view.y <= 0.0:
 		return
-	_update_insets(view)
+	var safe := BUTTONS.safe(view)
+	inset_left = safe.x
+	inset_right = safe.y
 	var margin:= clampf(view.y * 0.03, 14.0, 26.0)
 	var s:= clampf(view.y / 720.0, 0.8, 1.25)
 	# Sağ alt köşe: baş parmağın yayı üstünde ateş, çevresinde öbürleri.
 	var c:= Vector2(view.x - margin - inset_right, view.y - margin)
-	_gun.place(c + Vector2(-128, -132) * s, 60.0 * s)
-	_aim.place(c + Vector2(-50, -248) * s, 38.0 * s)
-	_crouch.place(c + Vector2(-38, -44) * s, 35.0 * s)
-	_roll.place(c + Vector2(-138, -28) * s, 33.0 * s)
-	_reload.place(c + Vector2(-230, -66) * s, 32.0 * s)
-	_bat.place(c + Vector2(-242, -158) * s, 36.0 * s)
-	_molotov.place(c + Vector2(-164, -244) * s, 34.0 * s)
-	_medkit.place(c + Vector2(-254, -246) * s, 32.0 * s)
-	_scan.place(c + Vector2(-34, -334) * s, 29.0 * s)
-	_light.place(c + Vector2(-112, -328) * s, 29.0 * s)
-	_fire_left.place(Vector2(margin + inset_left + 48.0 * s, view.y * 0.47), 41.0 * s)
-	_search.place(Vector2(view.x * 0.5 + 118.0 * s, view.y * 0.6), 37.0 * s)
+	var slots := BUTTONS.layout(_buttons_cfg,view,safe)
+	var controls := [_gun,_aim,_crouch,_roll,_reload,_bat,_molotov,_medkit,_scan,_light,_fire_left,_search]
+	for i in controls.size():
+		BUTTONS.place(controls[i],slots[BUTTONS.KEYS[i]])
 	var top:= margin + 22.0 * s
 	_pause.place(Vector2(c.x - 24.0 * s, top), 25.0 * s)
 	_bag.place(Vector2(c.x - 86.0 * s, top), 25.0 * s)

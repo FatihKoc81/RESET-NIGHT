@@ -24,6 +24,7 @@ const VERSION_NAME := "1.32.0-test"
 const GraphicsQuality := preload("res://scripts/graphics_quality.gd")
 const PORT := 2456
 
+var _touch_editor: Control
 var _body: VBoxContainer
 var _header: HBoxContainer
 var _notice: Label
@@ -207,6 +208,10 @@ func _layout_menu() -> void:
 
 ## Boş sayfa açar; yalnız ana ekranda arkadaki 3B sahne canlı kalır, sayfalarda son karesi durur.
 func _clear_page() -> void:
+	if is_instance_valid(_touch_editor):
+		_touch_editor.hide()
+		_touch_editor.queue_free()
+		_touch_editor = null
 	for child in _body.get_children() + _header.get_children():
 		child.get_parent().remove_child(child)
 		child.queue_free()
@@ -1098,7 +1103,20 @@ func _show_controls() -> void:
 	_switch(cols[1], "kos", "Görünmez joystick", "Yalnızca parmağın ekrandayken göster.", m.floating_stick, func(v: bool) -> void: m.set_option("floating_stick", v))
 	_switch(cols[1], "ates", "Soldaki ateş tuşu", "İkinci ateş tuşunu göster.", m.left_trigger, func(v: bool) -> void: m.set_option("left_trigger", v))
 	_switch(cols[1], "titresim", "Kamera hareketini azalt", "Sarsıntıyı ve koşu sırasında açının değişimini azalt.", m.low_motion, func(v: bool) -> void: m.set_option("low_motion", v))
-	_button(cols[1], "AYARLARA DÖN", _show_settings, "celik", Vector2(0, 58), "geri")
+	var tools := UI.line(10)
+	cols[1].add_child(tools)
+	_button(tools, "TUŞ DÜZENİ", _show_editor, "kizil", Vector2(0, 58), "parmak")
+	_button(tools, "AYARLARA DÖN", _show_settings, "celik", Vector2(0, 58), "geri")
+
+func _show_editor() -> void:
+	_clear_page()
+	_panel_wrap.visible = false
+	_back_action = _show_controls
+	var editor := preload("res://scripts/tus_editor.gd").new()
+	_touch_editor = editor
+	editor.name = "TusEditor"
+	editor.finished.connect(_show_controls)
+	add_child(editor)
 
 func _graphics_options(parent: Control) -> void:
 	var choices := UI.line(8)

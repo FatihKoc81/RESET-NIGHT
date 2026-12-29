@@ -35,6 +35,10 @@ func _run() -> void:
 		await _look(page)
 	current_scene._show_controls()
 	await _look("Nişan ve hareket")
+	current_scene._show_editor()
+	await _look("Tuş düzeni")
+	current_scene._touch_editor._next()
+	await _look("Dört parmak")
 	for gun in ["durbunlu", "tufek", "makineli", "kalas", "standard", "breach", "pistol", "bat"]:
 		current_scene._show_weapons(gun)
 		await _look("silah " + gun)
