@@ -1,0 +1,76 @@
+name: Publish Test76 only after both native upgrades
+on:
+  push:
+    branches: [candidate/reset-night-1325-intro76-release]
+    paths: ['.github/workflows/release-city-opening-verified-1325.yml']
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: reset-night-intro76-immutable-release
+  cancel-in-progress: false
+jobs:
+  release-test:
+    if: github.repository == 'FatihKoc81/RESET-NIGHT' && github.ref == 'refs/heads/candidate/reset-night-1325-intro76-release' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Require the exact source, build, render and native upgrades
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo=FatihKoc81/RESET-NIGHT
+          source=486b481250c8fa9df93573e16cc7efa056a4f3a2
+          run=52552615526
+          test "$(gh api repos/$repo/compare/$source...$GITHUB_SHA --jq '[.files[].filename]|sort|join(",")')" = ".github/workflows/release-city-opening-verified-1325.yml"
+          test "$(gh api repos/$repo/actions/runs/$run --jq .head_sha)" = "$source"
+          # Google-API phone runner had a separate Pixel Launcher system ANR.
+          # Exact APK build, visual and TV jobs passed; independently require
+          # the complete Android 14 AOSP early-touch native retest.
+          test "$(gh api repos/$repo/actions/runs/$run --jq .conclusion)" = failure
+          for job in 162598634089 162598634742 162601147935; do
+            test "$(gh api repos/$repo/actions/jobs/$job --jq .conclusion)" = success
+          done
+          retry=52557378536
+          retry_source=595adc79e764a3371a622361e4637b0efa6b2f2b
+          test "$(gh api repos/$repo/compare/$source...$retry_source --jq '[.files[].filename]|sort|join(",")')" = ".github/workflows/qa-city-opening-exact-aosp-early-tap-1325.yml"
+          test "$(gh api repos/$repo/actions/runs/$retry --jq .head_sha)" = "$retry_source"
+          test "$(gh api repos/$repo/actions/runs/$retry --jq .conclusion)" = success
+          test "$(gh api repos/$repo/actions/jobs/162615304527 --jq .conclusion)" = success
+          gh api repos/$repo/actions/runs/$run/artifacts --jq '.artifacts[]|select(.id==18157807428 and .name=="RESET-NIGHT-1.32.5-Test76" and .digest=="sha256:c47e34e65569efd9a5235ac346c0d2d8b916dcf36064c113a0058250e7496e6d" and .expired==false)|.id' | grep -Fx 18157807428
+      - uses: actions/download-artifact@v4
+        with:
+          name: RESET-NIGHT-1.32.5-Test76
+          run-id: '52552615526'
+          github-token: ${{ github.token }}
+          path: output
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools build-tools;36.1.0'
+      - name: Check the immutable, original-signed, native-tested APK
+        run: |
+          set -euo pipefail
+          apk=output/RESET-NIGHT-Test.apk
+          test "$(stat -c%s "$apk")" = 428623329
+          echo '35716a3f1f2033518ef6ecebf3f9ef2a4430f746936685731dd297990192bce3  output/RESET-NIGHT-Test.apk' | sha256sum -c -
+          jq -e '.packageName=="com.fatihkoc.resetnight.godot3d.internet" and .versionCode==76 and .versionName=="1.32.5-test" and .sha256=="35716a3f1f2033518ef6ecebf3f9ef2a4430f746936685731dd297990192bce3" and .bytes==428623329' output/update.json
+          "$ANDROID_HOME/build-tools/36.1.0/apksigner" verify --print-certs "$apk" | grep -Fi ed07f2a4d97f5479b03bf59721273798a79b8c51e17ac3db9063a9f5834d4051
+          "$ANDROID_HOME/build-tools/36.1.0/aapt" dump badging "$apk" | grep -F "package: name='com.fatihkoc.resetnight.godot3d.internet' versionCode='76' versionName='1.32.5-test'"
+      - name: Publish only the isolated prerelease and verify public SHA
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo=FatihKoc81/RESET-NIGHT
+          tag=android-test-permanent-1.32.5-v76
+          if gh api repos/$repo/git/ref/tags/$tag >/dev/null 2>tagcheck.err; then exit 1; else grep -q 'HTTP 404' tagcheck.err; fi
+          cp output/RESET-NIGHT-Test.apk 'RESET NIGHT_.apk'
+          gh release create "$tag" 'RESET NIGHT_.apk' --repo "$repo" --target 486b481250c8fa9df93573e16cc7efa056a4f3a2 --title 'RESET NIGHT_ 1.32.5 Test76 — 19:00–07:00 Şehrin kapanışı' --notes 'Önceki gerçek anons ve ses dosyaları korunarak gerçek Godot motoru 20:9 24fps önceden render edilmiş şehir açılışı: açık dükkanlar, kapanan kepenkler, boşalan sokaklar, 19:00 gece başlangıcı ve 07:00 şafak. Bütün oyun saati ve takvim 12 saatlik yeni dönemle uyumlu. Telefon için daha hafif aynı 20:9/24fps görüntü, TV master korunur. Medya kaynakları menüden önce kapatılır. Telefon menüsünde gerçek 3B motor arka planı sabit görüntü ve canlı UI olarak sunulur; TV canlı 3B, oynanış 3B korunur. Gerçek Godot render ve Android 14 AOSP telefon/Android TV emülatörü upgrade, doğal medya süre/senkron, 90 saniye menü kararlılığı, gerçek görev başlangıcı ve gerçek ATLA/yeniden açma testi. Google API Pixel emülatöründe sistem Pixel Launcher yanıt vermedi; exact APK bağımsız Android 14 AOSP telefon ve Android TV testini geçti. Fiziksel telefon FPS ve görsel değerlendirmesi bekliyor. Yalnız Test sürümü, Google Play ve stable feed değişmedi.' --prerelease --latest=false
+          url="$(gh api repos/$repo/releases/tags/$tag --jq '.assets[]|select(.digest=="sha256:35716a3f1f2033518ef6ecebf3f9ef2a4430f746936685731dd297990192bce3" and .size==428623329)|.browser_download_url')"
+          test -n "$url"
+          printf '%s\n' "$url" | tee public-url.txt
+          status="$(curl --proto '=https' --proto-redir '=https' -fLsS --retry 4 --retry-all-errors --max-time 240 -o verified.apk -w '%{http_code}' "$url")"
+          test "$status" = 200
+          echo '35716a3f1f2033518ef6ecebf3f9ef2a4430f746936685731dd297990192bce3  verified.apk' | sha256sum -c -
+          printf '%s\n' "HTTP $status • exact Test76 bytes and immutable link verified"
