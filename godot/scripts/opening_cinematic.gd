@@ -4,6 +4,7 @@ extends Control
 ## Kapalı test/menü davranışları ve ilk bölümün anons tekrar engeli korunur.
 const MENU_SCENE := "res://scenes/ui/MainMenu3D.tscn"
 const STREET := preload("res://scripts/city_opening_3d.gd")
+const Clock := preload("res://scripts/purge_clock.gd")
 const BED := "res://assets/audio/intro_bed.ogg"
 const ACILIS_ANONSU_PATH := "res://assets/audio/acilis_anonsu.wav"
 const LENGTH := 22.0
@@ -25,6 +26,7 @@ var _bed: AudioStreamPlayer
 var _skip: Button
 var _time := 0.0
 var _leaving := false
+var _last_logged_phase := ""
 
 func _ready() -> void:
 	get_tree().quit_on_go_back = false
@@ -50,6 +52,7 @@ func _ready() -> void:
 	_view.render_target_update_mode=SubViewport.UPDATE_ALWAYS
 	_view.gui_disable_input=true
 	_view.msaa_3d=Viewport.MSAA_DISABLED
+	_view.scaling_3d_scale=.85
 	_world.add_child(_view)
 	_street=Node3D.new()
 	_street.set_script(STREET)
@@ -146,29 +149,34 @@ func _set_timeline(t:float) -> void:
 	_shade.color=Color(0,0,0,0.0)
 	match phase:
 		"LIFE":
-			_clock.text="19:54"
+			_clock.text=Clock.before_start(6)
 			_headline.text="AKŞAMIN SON SAKİN DAKİKALARI"
 			_sub.text="Mahallede dükkanlar açık. Sokaklar hâlâ hareketli."
 		"CLOSING":
-			_clock.text="19:58" if _time<6.0 else "19:59"
+			_clock.text=Clock.before_start(2 if _time<6.0 else 1)
 			_headline.text="ŞEHİR KEPENKLERİNİ KAPATIYOR"
 			_sub.text="Işıklar sönüyor. Alışveriş bitiyor. Son insanlar evlerine dönüyor."
 		"NIGHT":
-			_clock.text="20:00"
+			_clock.text=Clock.START_LABEL
 			_top.text="RESET NIGHT   /   KURGUSAL ACİL DURUM YAYINI"
 			_headline.text="ARINMA GECESİ BAŞLADI"
-			_sub.text="Sokaklar boşaldı. Normal hayat şafağa kadar durdu."
+			_sub.text="Sokaklar boşaldı. Normal hayat %s’ye kadar durdu." % Clock.END_LABEL
 			_shade.color=Color(.07,.008,.012,.045)
 		"DAWN":
 			_clock.text="YARIN"
 			_headline.text="ŞAFAKTA HAYAT YENİDEN BAŞLAYACAK"
-			_sub.text="Sabah 07:00 • Işıklar ve kepenkler yeniden açılacak."
+			_sub.text="Sabah %s • Işıklar ve kepenkler yeniden açılacak." % Clock.END_LABEL
 			_shade.color=Color(.97,.65,.34,.045)
 		_:
-			_clock.text="20:00"
+			_clock.text=Clock.START_LABEL
 			_headline.text="RESET NIGHT   •   BÖLÜM 1"
-			_sub.text="Bu geceyi atlat. Şafakta şehir tekrar uyanacak."
+			_sub.text="%s • Şafakta şehir tekrar uyanacak." % Clock.WINDOW_LABEL
 			_shade.color=Color(.01,.014,.02,.20)
+
+	# Native test evidence derives from the actual on-screen label and live phase.
+	if _last_logged_phase!=phase:
+		_last_logged_phase=phase
+		print("RN_OPENING phase=%s clock=%s" % [phase,_clock.text])
 
 func _process(delta:float) -> void:
 	if _leaving: return

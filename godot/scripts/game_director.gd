@@ -7,6 +7,7 @@ const FONTS:= preload("res://scripts/ui_fonts.gd")
 
 
 const NIGHT_LENGTH:= 420.0
+const Clock:= preload("res://scripts/purge_clock.gd")
 const SUPPLY_CACHE_GOAL:= 3
 const SUPPLY_CACHE_REWARD:= 750
 const SAVE_PATH:= "user://save_game.dat"
@@ -641,12 +642,18 @@ func tick(delta: float) -> void:
 		_outpost_tick(delta)
 	_render_status(delta)
 
+func _mission_clock_minute() -> int:
+	var dawn_progress:float=-1.0
+	if stage==Stage.EXTRACT:
+		dawn_progress=1.0-clampf(hold_left/maxf(1.0,float(plan.hold)),0.0,1.0)
+	return Clock.mission_minute(elapsed,NIGHT_LENGTH,dawn_progress,finished and won)
+
 func _render_status(delta: float) -> void:
 	_early_light()
 	var secs := ceili(hold_left)
-	var minutes := (20*60 + mini(659, floori(elapsed*660.0/NIGHT_LENGTH))) % 1440
+	var minutes:= _mission_clock_minute()
 	if is_instance_valid(_timer_label):
-		_timer_label.text = ("ŞAFAĞA  %02d" % secs) if stage == Stage.EXTRACT else ("GECE  %02d:%02d" % [minutes / 60, minutes % 60])
+		_timer_label.text = ("%s  •  ŞAFAĞA %02d" % [Clock.minute_label(minutes),secs]) if stage == Stage.EXTRACT else ("GECE  %s" % Clock.minute_label(minutes))
 		_stats_label.text = "%d İMHA" % kills
 	if _flash_alpha > 0.0:
 		_flash_alpha = maxf(0.0, _flash_alpha - delta * 0.9)
@@ -1082,11 +1089,13 @@ func _end(victory: bool) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	skip_intro()
 	if victory:
+		if is_instance_valid(_timer_label):
+			_timer_label.text="ŞAFAK  "+Clock.END_LABEL
 		_apply_dawn()
 		if is_instance_valid(_siren):
 			_siren.volume_db = -12.0
 			_siren.play()
-		_subtitle.text = "ULUSAL YAYIN:  Arınma Gecesi sona ermiştir. Tüm vatandaşlar normal hayatlarına dönebilir."
+		_subtitle.text = "ULUSAL YAYIN %s: Arınma Gecesi sona ermiştir. Tüm vatandaşlar normal hayatlarına dönebilir." % Clock.END_LABEL
 		_subtitle.modulate.a = 1.0
 		_subtitle_timer = 999.0
 		_lines.clear()
@@ -1228,7 +1237,8 @@ func _build_ui() -> void:
 	_timer_label.offset_right = 170.0
 	_timer_label.offset_top = 40.0
 	_timer_label.offset_bottom = 70.0
-	_timer_label.text = "GECE  20:00"
+	_timer_label.text = "GECE  " + Clock.START_LABEL
+	print("RN_CAMPAIGN_CLOCK start=%s end=%s" % [Clock.START_LABEL,Clock.END_LABEL])
 
 	_stats_label = _make_label(root, 16, Color(0.95, 0.93, 0.9, 0.72))
 	_stats_label.anchor_left = 0.5
@@ -1408,7 +1418,7 @@ func _build_broadcast(root: Control) -> void:
 	_broadcast_live.anchor_bottom = 0.12
 	_broadcast_live.offset_top = 80.0
 	_broadcast_live.offset_bottom = 102.0
-	_broadcast_live.text = "ULUSAL YAYIN  •  CANLI  •  %s  20.00" % plan.date
+	_broadcast_live.text = "ULUSAL YAYIN  •  CANLI  •  %s  %s" % [plan.date,Clock.WINDOW_LABEL]
 	_broadcast_body = _make_label(_broadcast_root, 24, Color("#e9eef6"))
 	_broadcast_body.add_theme_constant_override("outline_size", 0)
 	_broadcast_body.add_theme_constant_override("line_spacing", 4)

@@ -54,6 +54,12 @@ func _material(color: Color, tex := "", metal := 0.0, rough := .88, glow := 0.0,
 		var path := TEX + tex + ".jpg"
 		if ResourceLoader.exists(path):
 			m.albedo_texture = load(path) as Texture2D
+			if tex.ends_with("_alb"):
+				var normal_path:=TEX+tex.trim_suffix("_alb")+"_nor.jpg"
+				if ResourceLoader.exists(normal_path):
+					m.normal_enabled=true
+					m.normal_texture=load(normal_path) as Texture2D
+					m.normal_scale=.70
 	if glow > 0.0:
 		m.emission_enabled = true
 		m.emission = color
@@ -136,13 +142,13 @@ func _make_street() -> void:
 	var dark := _material(Color("#323b43"),"siyah_boya_alb",.12,.75)
 	var trim := _material(Color("#9b9990"),"beton_acik_alb")
 	var curb := _material(Color("#b8b1a2"),"beton_alb")
-	_box(self,Vector3(0,-.18,6.8),Vector3(65,.30,10.0),asphalt)
-	_box(self,Vector3(0,.0,.9),Vector3(65,.16,3.8),pavement)
-	_box(self,Vector3(0,.045,2.78),Vector3(65,.15,.16),curb)
-	_box(self,Vector3(0,-.005,12.05),Vector3(65,.22,2.4),pavement)
+	_box(self,Vector3(0,-.18,6.8),Vector3(132,.30,10.0),asphalt)
+	_box(self,Vector3(0,.0,.9),Vector3(132,.16,3.8),pavement)
+	_box(self,Vector3(0,.045,2.78),Vector3(132,.15,.16),curb)
+	_box(self,Vector3(0,-.005,12.05),Vector3(132,.22,2.4),pavement)
 	# Painted road and zebra crossing. Repetition establishes normal commuter life.
-	for i in range(22):
-		_box(self,Vector3(-30+i*2.8,.001,7.0),Vector3(1.4,.022,.11),_material(Color("#b8b6aa")))
+	for i in range(44):
+		_box(self,Vector3(-61+i*2.8,.001,7.0),Vector3(1.4,.022,.11),_material(Color("#b8b6aa")))
 	for j in range(8):
 		_box(self,Vector3(-1.7+j*.48,.006,6.8),Vector3(.30,.018,7.9),_material(Color("#c1bab0")))
 	for i in range(SHOP_NAMES.size()):
@@ -165,7 +171,7 @@ func _make_street() -> void:
 		var x:float=-17.0+i*6.6
 		_pole(self,Vector3(x,2.65,2.66),.10,5.3,dark,.075)
 		_box(self,Vector3(x,5.08,3.25),Vector3(.13,.16,1.22),dark)
-		var lampmat := _material(Color("#ffe6b1"),"",.15,.35,.68).duplicate() as StandardMaterial3D
+		var lampmat := _material(Color("#dcbb88"),"",.15,.35,.46).duplicate() as StandardMaterial3D
 		var lamp := _box(self,Vector3(x,4.99,3.82),Vector3(.58,.11,.43),lampmat)
 		var lamp_light := OmniLight3D.new()
 		lamp_light.position=Vector3(x,4.65,3.76)
@@ -183,13 +189,31 @@ func _make_street() -> void:
 	for x in [-17.45,-5.3,6.9,18.9]:
 		_box(self,Vector3(x,.35,1.90),Vector3(.75,.70,.75),trim)
 		_pole(self,Vector3(x,1.4,1.9),.10,1.8,_material(Color("#5e4934"),"kabuk_alb"))
-		for j in range(4):
+		for j in range(11):
 			var foliage := SphereMesh.new()
-			foliage.radial_segments=9; foliage.rings=5
-			foliage.radius=.65
-			foliage.height=1.4
-			var leaf := _mesh(self,foliage,Vector3(x+sin(float(j)*2.1)*.36,2.5+float(j%2)*.31,1.9+cos(float(j)*2.1)*.34),_material(Color("#637450")))
-			leaf.scale=Vector3(.9,1.25,.8)
+			foliage.radial_segments=7; foliage.rings=4
+			foliage.radius=.32+_rng.randf_range(.03,.17)
+			foliage.height=.64+_rng.randf_range(.08,.4)
+			var leaf:=_mesh(self,foliage,Vector3(x+sin(float(j)*2.1)*.52,2.30+float(j%4)*.22,1.9+cos(float(j)*2.1)*.46),_material(Color("#485b40").lerp(Color("#78845a"),_rng.randf_range(0,.6))))
+			leaf.scale=Vector3(.88,1.18,.82)
+			leaf.rotation_degrees=Vector3(_rng.randf_range(-20,20),_rng.randf_range(0,360),_rng.randf_range(-20,20))
+	# The block continues beyond the animated storefronts, so the road never
+	# ends in a featureless void when the camera looks along it at night.
+	for index in range(8):
+		var side:float=-1.0 if index<4 else 1.0
+		var xx:float=side*(21.9+float(index%4)*6.2)
+		var bh:float=6.4+float(index%3)*1.8
+		var facade:=_material(Color("#827f77").lerp(Color("#4d565d"),float(index%3)*.28),"c_Brownstone_Facade_Flr_2_alb",0,.9,0,Vector3(1,2,1))
+		_box(self,Vector3(xx,bh*.5,-2.5),Vector3(5.9,bh,5.0),facade)
+		_box(self,Vector3(xx,bh+.10,-2.5),Vector3(6.2,.23,5.24),dark)
+		for floor in range(2):
+			for k in [-1,0,1]:
+				var wx:float=xx+float(k)*1.62
+				var wy:float=3.1+float(floor)*2.0
+				var glass:=_material(Color("#826f59"),"",.10,.55,.30).duplicate() as StandardMaterial3D
+				_box(self,Vector3(wx,wy,.055),Vector3(.90,1.17,.11),dark)
+				_box(self,Vector3(wx,wy,.12),Vector3(.72,.98,.04),glass)
+				apartment_windows.append(glass)
 	_make_civilians()
 	_make_vehicles()
 
@@ -214,7 +238,7 @@ func _make_shop(x: float, index: int) -> void:
 	_box(root,Vector3(0,3.97,.38),Vector3(4.65,.47,.10),sign_back)
 	var label := _sign(root,Vector3(0,3.97,.45),SHOP_NAMES[index],Color("#ffdfaf"),35)
 	# Glazed doors and shop interior. Warm display window has distinct dynamic material.
-	var glowmat := _material(Color("#d9ae75"),"",.08,.60,1.2).duplicate() as StandardMaterial3D
+	var glowmat := _material(Color("#ad8557"),"",.08,.60,.45).duplicate() as StandardMaterial3D
 	_box(root,Vector3(-1.17,1.75,.205),Vector3(2.14,2.82,.055),glowmat)
 	_box(root,Vector3(1.18,1.75,.205),Vector3(2.14,2.82,.055),glowmat)
 	for xx in [-2.28,-1.15,0.0,1.16,2.28]:
@@ -309,7 +333,7 @@ func seek(seconds: float) -> void:
 	light.light_energy = lerpf(1.15,.13,night)
 	accent.light_energy = lerpf(.25,.33,night)
 	environment.ambient_light_color = Color("#d5d7d5").lerp(Color("#7488ad"),night)
-	environment.ambient_light_energy = lerpf(.72,.31,night)
+	environment.ambient_light_energy = lerpf(.63,.34,night)
 	environment.fog_light_color = Color("#aeb0ae").lerp(Color("#394c63"),night)
 	environment.fog_density = lerpf(.010,.020,night)
 	shutter_count=0
@@ -325,8 +349,8 @@ func seek(seconds: float) -> void:
 			_set_slat(slats[k],visible_fraction)
 			if visible_fraction>.99: shutter_count+=1
 		var lit := 1.0-_smooth((p-.44)/.52)
-		shop.warm.emission_energy_multiplier=lerpf(.0,1.10,lit)
-		shop.warm.albedo_color=Color("#332d30").lerp(Color("#d9ae75"),lit)
+		shop.warm.emission_energy_multiplier=lerpf(.0,.48,lit)
+		shop.warm.albedo_color=Color("#332d30").lerp(Color("#ad8557"),lit)
 		shop.sign.modulate=Color("#4f535b").lerp(Color("#ffdfaf"),lit)
 		shop.lamp.light_energy=lit*.84
 		if lit>.5: shops_lit+=1
@@ -337,7 +361,7 @@ func seek(seconds: float) -> void:
 		mat.emission_energy_multiplier=lit
 	for i in range(street_lamps.size()):
 		var lamp:=street_lamps[i]
-		var strength:=night*lerpf(.8,1.15,float(i%3)/2.0)
+		var strength:=night*lerpf(.95,1.45,float(i%3)/2.0)
 		lamp.light.light_energy=strength
 		lamp.mat.emission_energy_multiplier=.15+strength
 	street_people=0

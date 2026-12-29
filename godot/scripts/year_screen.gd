@@ -1,4 +1,5 @@
 extends Control
+const Clock := preload("res://scripts/purge_clock.gd")
 ## Bölüm seçme ekranı: her kart bir yılın 20 Temmuz gecesi. Yana kaydırılır, kolla da gezilir.
 
 signal chosen(chapter: int)
@@ -118,7 +119,7 @@ func _ready() -> void:
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(shade)
 	_title = Label.new()
-	_title.text = "ARINMA GECESİ   •   20 TEMMUZ"
+	_title.text = "ARINMA GECESİ   •   20 TEMMUZ   •   " + Clock.WINDOW_LABEL
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	FONTS.make_title(_title, 38)
 	_title.add_theme_color_override("font_color", Color("#f4ebe4"))
