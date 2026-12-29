@@ -1,4 +1,4 @@
-name: RESET NIGHT 1.32.0 Test71 • Android build and upgrade checks
+name: RESET NIGHT_ • Test71 • Verify signed phone and TV app name
 on:
   push:
     branches: [ candidate/reset-night-1320-test71 ]
@@ -84,7 +84,10 @@ jobs:
           "$SDK/aapt" dump xmltree output/RESET-NIGHT-Test.apk AndroidManifest.xml | grep 'screenOrientation'
           "$SDK/aapt" dump xmltree output/RESET-NIGHT-Test.apk AndroidManifest.xml | grep -E 'screenOrientation.*0x6'
           "$SDK/aapt" dump xmltree output/RESET-NIGHT-Test.apk AndroidManifest.xml | grep -E 'enableOnBackInvokedCallback.*(false|0x0)'
-          "$SDK/aapt" dump badging output/RESET-NIGHT-Test.apk | grep "application-label:'RESET NIGHT Test'"
+          "$SDK/aapt" dump badging output/RESET-NIGHT-Test.apk | grep -F "application-label:'RESET NIGHT_'"
+          "$SDK/aapt" dump badging output/RESET-NIGHT-Test.apk | grep -E '^application:|^launchable-activity:|^leanback-launchable-activity:'
+          sha256sum output/RESET-NIGHT-Test.apk
+          stat -c %s output/RESET-NIGHT-Test.apk
           python3 - <<'PY'
           import zipfile
           with zipfile.ZipFile('output/RESET-NIGHT-Test.apk') as z:
