@@ -1,0 +1,76 @@
+name: Render real 19:00 city cinematic into Android-compatible video
+on:
+  push:
+    branches: [candidate/reset-night-city-cine-19-render]
+    paths: ['.github/workflows/render-city-opening-19-video.yml']
+permissions:
+  contents: write
+jobs:
+  render:
+    if: github.repository == 'FatihKoc81/RESET-NIGHT' && github.ref == 'refs/heads/candidate/reset-night-city-cine-19-render'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+      - name: Official Godot and software renderer
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 https://github.com/godotengine/godot-builds/releases/download/4.6.3-stable/Godot_v4.6.3-stable_linux.x86_64.zip -o "$RUNNER_TEMP/godot.zip"
+          unzip -oq "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/gd"
+          sudo ln -sf "$RUNNER_TEMP/gd/Godot_v4.6.3-stable_linux.x86_64" /usr/local/bin/godot
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb libgl1-mesa-dri ffmpeg tesseract-ocr
+      - name: Render the real Godot entry scene, every frame
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: |
+          set -euo pipefail
+          godot --headless --path godot --import > "$RUNNER_TEMP/import.log" 2>&1
+          if grep -E 'SCRIPT ERROR|Parse Error' "$RUNNER_TEMP/import.log"; then exit 1; fi
+          mkdir -p output
+          XDG_DATA_HOME="$RUNNER_TEMP/movie-profile" RN_TEST=1 timeout 1100 xvfb-run -a -s '-screen 0 1280x720x24' godot --path godot --resolution 1280x576 --write-movie "$RUNNER_TEMP/real-city.avi" --fixed-fps 24 --audio-driver Dummy --script res://scripts/validate_city_opening_movie.gd > "$RUNNER_TEMP/render.log" 2>&1
+          cat "$RUNNER_TEMP/render.log" | tail -60
+          grep -F "REAL CITY MOVIE CAPTURE COMPLETE 528 FRAMES" "$RUNNER_TEMP/render.log"
+          grep -F "RN_OPENING phase=NIGHT clock=19:00" "$RUNNER_TEMP/render.log"
+          if grep -E 'SCRIPT ERROR|Parse Error|Program linking failed|SHADER ERROR' "$RUNNER_TEMP/render.log"; then exit 1; fi
+          test -s "$RUNNER_TEMP/real-city.avi"
+          ffprobe -v error -select_streams v:0 -show_entries stream=width,height,nb_frames,duration -of json "$RUNNER_TEMP/real-city.avi"
+          ffmpeg -hide_banner -loglevel error -y -ss 0.08 -i "$RUNNER_TEMP/real-city.avi" -an -vf 'fps=24,scale=1280:576:flags=lanczos' -c:v libtheora -q:v 8 -pix_fmt yuv420p -t 22 output/reset_night_city_19.ogv
+          ffmpeg -hide_banner -loglevel error -y -ss 11 -i output/reset_night_city_19.ogv -frames:v 1 output/19-00.png
+          ffmpeg -hide_banner -loglevel error -y -ss 18.1 -i output/reset_night_city_19.ogv -frames:v 1 output/07-00.png
+          tesseract output/19-00.png stdout --psm 11 2>/dev/null > output/19-00.txt
+          tesseract output/07-00.png stdout --psm 11 2>/dev/null > output/07-00.txt
+          cat output/19-00.txt output/07-00.txt
+          grep -E '19.?00' output/19-00.txt
+          grep -E '07.?00' output/07-00.txt
+          cp "$RUNNER_TEMP/render.log" output/
+          ffprobe -v error -show_entries format=duration:stream=codec_name,codec_type,width,height -of json output/reset_night_city_19.ogv > output/metadata.json
+          python - <<'PY'
+          import json
+          x=json.load(open('output/metadata.json'))
+          assert 20.6<float(x['format']['duration'])<22.5,x
+          assert len(x['streams'])==1 and x['streams'][0]['codec_name']=='theora',x
+          PY
+          sha256sum output/reset_night_city_19.ogv > output/SHA256SUMS
+      - name: Preserve verified real cutscene as source asset in this separate render branch
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/candidate/reset-night-city-cine-19-render
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git ls-remote origin refs/heads/candidate/reset-night-city-cine-19-render | cut -f1)" = "$GITHUB_SHA"
+          test ! -e godot/assets/video/reset_night_city_19.ogv
+          cp output/reset_night_city_19.ogv godot/assets/video/reset_night_city_19.ogv
+          sha="$(sha256sum godot/assets/video/reset_night_city_19.ogv | cut -d' ' -f1)"
+          git add godot/assets/video/reset_night_city_19.ogv
+          test "$(git diff --cached --name-only)" = godot/assets/video/reset_night_city_19.ogv
+          git -c user.name='FK GAME CI' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "Add real 19:00 cinematic render (sha256 $sha)"
+          git push origin HEAD:refs/heads/candidate/reset-night-city-cine-19-render
+          git rev-parse HEAD | tee output/rendered-source-commit.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reset-night-real-city-19-00-video
+          path: output/*
+          retention-days: 7
+          if-no-files-found: error
