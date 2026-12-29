@@ -1,0 +1,83 @@
+name: RESET NIGHT Test71 genuine gameplay Story capture
+on:
+  push:
+    branches: [capture/reset-night-test71-story]
+    paths: ['.github/workflows/capture-reset71-story.yml']
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - name: Fetch exact published Test71 APK
+        run: |
+          set -euo pipefail
+          mkdir -p output
+          curl -fsSL --retry 5 --retry-all-errors 'https://github.com/FatihKoc81/RESET-NIGHT/releases/download/android-test-permanent-1.32.0-v71/RESET.NIGHT_.apk' -o game.apk
+          echo '59cf01e71920f8754d548a9404ab7260f586a9d2281e2a9be644fd1609e2ed42  game.apk' | sha256sum --check --strict
+          sudo chmod a+rw /dev/kvm
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg fonts-dejavu-core tesseract-ocr
+          cat > "$RUNNER_TEMP/capture.sh" <<'SH'
+          set -euo pipefail
+          pkg=com.fatihkoc.resetnight.godot3d.internet
+          adb wait-for-device
+          adb shell wm size 720x1600
+          adb shell wm density 320
+          adb shell settings put secure immersive_mode_confirmations confirmed || true
+          adb install -r game.apk
+          adb shell dumpsys package "$pkg" | grep -F 'versionCode=71'
+          adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p "$pkg"
+          for i in $(seq 1 35); do
+            adb exec-out screencap -p > output/menu.png
+            tesseract output/menu.png stdout --psm 11 2>/dev/null | python3 -c 'import sys,unicodedata;print("".join(c for c in unicodedata.normalize("NFD",sys.stdin.read().upper()) if unicodedata.category(c)!="Mn"))' > output/menu.txt
+            if grep -Ei 'OYUNA|YUNA|H.KAYE' output/menu.txt; then break; fi
+            sleep 4
+          done
+          grep -Ei 'OYUNA|YUNA|H.KAYE' output/menu.txt
+          adb shell input keyevent KEYCODE_DPAD_CENTER
+          sleep 6
+          adb exec-out screencap -p > output/briefing.png
+          adb shell input keyevent KEYCODE_DPAD_CENTER
+          sleep 30
+          adb shell dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity' | grep -F "$pkg"
+          adb exec-out screencap -p > output/game-before.png
+          adb shell screenrecord --size 1600x720 --bit-rate 12000000 --time-limit 20 /sdcard/reset71-game.mp4 &
+          record_pid=$!
+          sleep 2
+          adb shell input swipe 177 575 177 438 3500
+          adb shell input swipe 1180 400 1020 420 1000
+          adb shell input swipe 177 575 240 467 3500
+          adb shell input swipe 1180 400 1300 370 1000
+          adb shell input swipe 177 575 177 445 3500
+          wait "$record_pid"
+          adb pull /sdcard/reset71-game.mp4 output/raw-gameplay.mp4
+          adb exec-out screencap -p > output/game-after.png
+          ffprobe -v error -show_entries stream=width,height,codec_name -show_entries format=duration -of json output/raw-gameplay.mp4 | tee output/raw-probe.json
+          SH
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 34
+          target: google_apis
+          profile: pixel_3
+          arch: x86_64
+          disable-animations: true
+          disk-size: 7G
+          ram-size: 4096M
+          emulator-options: -cores 4 -no-window -gpu lavapipe -no-boot-anim -no-snapshot-save -noaudio
+          script: bash "$RUNNER_TEMP/capture.sh"
+      - name: Produce portrait clip, no generated footage or audio
+        run: |
+          set -euo pipefail
+          ffmpeg -hide_banner -y -ss 0.5 -i output/raw-gameplay.mp4 -t 18 -an -filter_complex "[0:v]split=2[a][b];[a]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=36:4,eq=brightness=-0.27:saturation=0.55[bg];[b]scale=1080:-2:flags=lanczos[play];[bg][play]overlay=(W-w)/2:(H-h)/2,drawbox=x=0:y=0:w=iw:h=355:color=black@0.55:t=fill,drawbox=x=75:y=356:w=930:h=4:color=0xA83232:t=fill,drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:text='FK GAME':fontcolor=0xC4CBD3:fontsize=42:x=(w-tw)/2:y=155,drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:text='RESET NIGHT':fontcolor=white:fontsize=94:x=(w-tw)/2:y=230,drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:text='GECEYE HAZIR OL':fontcolor=white:fontsize=52:x=(w-tw)/2:y=550,drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf:text='Gerçek Test71 oynanış görüntüsü':fontcolor=0xCFD5DD:fontsize=30:x=(w-tw)/2:y=624,drawbox=x=60:y=1300:w=960:h=325:color=black@0.65:t=fill,drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:text='GOOGLE PLAY':fontcolor=white:fontsize=57:x=(w-tw)/2:y=1350,drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf:text='Mevcut kapalı test sürümünü indir':fontcolor=0xCFD5DD:fontsize=33:x=(w-tw)/2:y=1434,drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf:text='Bağlantı hikâyenin altında':fontcolor=0xB8C0CA:fontsize=28:x=(w-tw)/2:y=1503,format=yuv420p[v]" -map '[v]' -r 30 -c:v libx264 -preset fast -crf 20 -movflags +faststart output/RESET-NIGHT-FK-GAME-Story.mp4
+          ffprobe -v error -show_entries stream=width,height,codec_name -show_entries format=duration -of json output/RESET-NIGHT-FK-GAME-Story.mp4 | tee output/story-probe.json
+          ffmpeg -hide_banner -loglevel error -ss 3 -i output/RESET-NIGHT-FK-GAME-Story.mp4 -frames:v 1 output/story-preview.jpg
+          printf '%s\n' 'https://play.google.com/apps/testing/com.fatihkoc.resetnight.godot3d' > output/Google-Play-link.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: RESET-NIGHT-Test71-Story
+          path: output/
+          retention-days: 7
+          if-no-files-found: error
