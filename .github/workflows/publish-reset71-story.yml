@@ -1,0 +1,37 @@
+name: Publish exact RESET NIGHT Test71 Story MP4 download
+on:
+  push:
+    branches: [capture/reset-night-test71-story]
+    paths: ['.github/workflows/publish-reset71-story.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    if: github.repository == 'FatihKoc81/RESET-NIGHT' && github.ref == 'refs/heads/capture/reset-night-test71-story'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Download successful native Android Story artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: RESET-NIGHT-Test71-Story
+          run-id: 52533028905
+          github-token: ${{ github.token }}
+          repository: FatihKoc81/RESET-NIGHT
+          path: downloaded
+      - name: Publish only verified MP4 to separate non-latest media prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: FatihKoc81/RESET-NIGHT
+        run: |
+          set -euo pipefail
+          media=downloaded/RESET-NIGHT-FK-GAME-Story.mp4
+          echo "0f26f50bb6abd2ce9304b8dd2f54033fc5a527f4c8fc00b705ae7ffa37045fe2  $media" | sha256sum --check --strict
+          tag=media-reset-night-test71-story
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release already exists; no overwrite permitted"
+            exit 1
+          fi
+          gh release create "$tag" "$media" --target aeec2ed7d3a69ccf2c53fd76c97b47f2dac65279 --title "RESET NIGHT • FK GAME • 18-second Story" --notes "Verified native Android Test71 gameplay Story, 1080x1920 H.264 MP4, no audio. Media-only download; APK, stable release, and Google Play unchanged." --prerelease --latest=false
+          gh release view "$tag" --json url,assets,isPrerelease
