@@ -1,4 +1,4 @@
-name: RESET NIGHT • Scene inputs for validation
+name: RESET NIGHT • Reference gameplay
 on:
   push:
     branches: [ candidate/reset-night-1320-test71 ]
@@ -6,16 +6,29 @@ on:
 permissions:
   contents: read
 jobs:
-  scene:
+  views:
     runs-on: ubuntu-24.04
-    timeout-minutes: 8
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Install Godot 4.6.3 for validation
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 https://github.com/godotengine/godot-builds/releases/download/4.6.3-stable/Godot_v4.6.3-stable_linux.x86_64.zip -o "$RUNNER_TEMP/godot.zip"
+          unzip -oq "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/gd"
+          sudo ln -sf "$RUNNER_TEMP/gd/Godot_v4.6.3-stable_linux.x86_64" /usr/local/bin/godot
+          godot --version
+      - run: |
+          set -euo pipefail
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb libgl1-mesa-dri
+          mkdir -p shots
+          godot --headless --path godot --import > "$RUNNER_TEMP/import.log" 2>&1
+          LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s "-screen 0 1600x720x24" godot --audio-driver Dummy --path godot --resolution 1600x720 --fixed-fps 12 --script res://scripts/validate_shots.gd -- "$PWD/shots" normal 1,4
       - uses: actions/upload-artifact@v4
         with:
-          name: reset-scene-inputs
-          path: godot/assets/
+          name: reset-reference
+          path: shots/
           retention-days: 1
           if-no-files-found: error
