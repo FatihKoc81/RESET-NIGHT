@@ -1,0 +1,216 @@
+name: RESET NIGHT 1.32.0 Test71 • Android build and upgrade checks
+on:
+  push:
+    branches: [ candidate/reset-night-1320-test71 ]
+    paths: ['.github/workflows/build-son-hat-132.yml']
+permissions:
+  contents: read
+concurrency:
+  group: reset-night-son-hat-132
+  cancel-in-progress: true
+jobs:
+  build:
+    if: github.repository == 'FatihKoc81/RESET-NIGHT' && github.ref == 'refs/heads/candidate/reset-night-1320-test71'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install Godot 4.6.3
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 https://github.com/godotengine/godot-builds/releases/download/4.6.3-stable/Godot_v4.6.3-stable_linux.x86_64.zip -o "$RUNNER_TEMP/godot.zip"
+          unzip -oq "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/gd"
+          sudo ln -sf "$RUNNER_TEMP/gd/Godot_v4.6.3-stable_linux.x86_64" /usr/local/bin/godot
+          godot --version
+      - name: Install SDK used by Godot 4.6.3 Gradle
+        uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: 11076708
+          accept-android-sdk-licenses: true
+          packages: "platform-tools platforms;android-36 build-tools;36.1.0 ndk;29.0.14206865"
+      - name: Restore existing verified Internet signer, never generate
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.android/resetnight-debug.keystore
+          key: reset-night-godot-pkcs12-debug-v4
+      - name: Require same pre-existing certificate
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s ~/.android/resetnight-debug.keystore
+          keytool -exportcert -keystore ~/.android/resetnight-debug.keystore -storetype PKCS12 -storepass resetnight-ci-debug -alias resetnightdebug -file "$RUNNER_TEMP/cert.der" >/dev/null
+          echo 'ed07f2a4d97f5479b03bf59721273798a79b8c51e17ac3db9063a9f5834d4051  '"$RUNNER_TEMP/cert.der" | sha256sum -c -
+          cp ~/.android/resetnight-debug.keystore godot/resetnight-debug.keystore
+      - name: Validate campaigns, new mechanics, UI and gamepads
+        run: |
+          set -euo pipefail
+          grep -Fx 'const VERSION_NAME := "1.32.0-test"' godot/scripts/main_menu_3d.gd
+          godot --headless --path godot --import > "$RUNNER_TEMP/import.log" 2>&1
+          if grep -E 'SCRIPT ERROR|Parse Error' "$RUNNER_TEMP/import.log"; then exit 1; fi
+          for test in years harbor scenes son_hat ekran; do
+            XDG_DATA_HOME="$RUNNER_TEMP/profile-$test" RN_TEST=1 timeout 300 godot --headless --fixed-fps 60 --path godot --script "res://scripts/validate_$test.gd" > "$RUNNER_TEMP/test-$test.log" 2>&1 || { tail -100 "$RUNNER_TEMP/test-$test.log"; exit 1; }
+            tail -20 "$RUNNER_TEMP/test-$test.log"
+          done
+          grep -F "SON HAT RESULT checks=41 failures=0" "$RUNNER_TEMP/test-son_hat.log"
+          XDG_DATA_HOME="$RUNNER_TEMP/profile-local" RN_TEST=1 timeout 300 godot --headless --fixed-fps 60 --path godot --script res://scripts/validate_local_gamepad.gd > "$RUNNER_TEMP/test-local.log" 2>&1 || { tail -100 "$RUNNER_TEMP/test-local.log"; exit 1; }
+          cat "$RUNNER_TEMP/test-local.log"
+          grep -F "GAMEPAD PLUS RESULT failures=0" "$RUNNER_TEMP/test-local.log"
+          XDG_DATA_HOME="$RUNNER_TEMP/profile-quality" RN_TEST=1 timeout 300 godot --headless --fixed-fps 60 --path godot --script res://scripts/validate_graphics_gamepad.gd > "$RUNNER_TEMP/test-quality.log" 2>&1 || { tail -100 "$RUNNER_TEMP/test-quality.log"; exit 1; }
+          cat "$RUNNER_TEMP/test-quality.log"
+          grep -F "GRAPHICS/PAD RESULT failures=0" "$RUNNER_TEMP/test-quality.log"
+      - name: Export same-signed Internet APK and metadata
+        run: |
+          set -euo pipefail
+          chmod +x godot/build_android.sh
+          GODOT_BIN=godot ANDROID_HOME="$ANDROID_HOME" RUNNER_TEMP="$RUNNER_TEMP" godot/build_android.sh > "$RUNNER_TEMP/build.log" 2>&1 || { tail -180 "$RUNNER_TEMP/build.log"; exit 1; }
+          mkdir -p output
+          cp RESET-NIGHT-GODOT.apk output/RESET-NIGHT-Test.apk
+          SDK="$ANDROID_HOME/build-tools/36.1.0"
+          "$SDK/apksigner" verify --print-certs output/RESET-NIGHT-Test.apk | grep -Fi 'ed07f2a4d97f5479b03bf59721273798a79b8c51e17ac3db9063a9f5834d4051'
+          python3 tools/make_update_metadata.py output/RESET-NIGHT-Test.apk "$SDK/aapt" com.fatihkoc.resetnight.godot3d.internet
+          jq -e '.versionCode==71 and .versionName=="1.32.0-test"' output/update.json
+          "$SDK/aapt" dump badging output/RESET-NIGHT-Test.apk | grep -E '^package:|^sdkVersion:|^targetSdkVersion:|^native-code:'
+          "$SDK/aapt" dump permissions output/RESET-NIGHT-Test.apk | grep 'android.permission.REQUEST_INSTALL_PACKAGES'
+          "$SDK/aapt" dump xmltree output/RESET-NIGHT-Test.apk AndroidManifest.xml | grep 'screenOrientation'
+          "$SDK/aapt" dump xmltree output/RESET-NIGHT-Test.apk AndroidManifest.xml | grep -E 'screenOrientation.*0x6'
+          "$SDK/aapt" dump xmltree output/RESET-NIGHT-Test.apk AndroidManifest.xml | grep -E 'enableOnBackInvokedCallback.*(false|0x0)'
+          "$SDK/aapt" dump badging output/RESET-NIGHT-Test.apk | grep "application-label:'RESET NIGHT Test'"
+          python3 - <<'PY'
+          import zipfile
+          with zipfile.ZipFile('output/RESET-NIGHT-Test.apk') as z:
+              assert any(b'ResetUpdater' in z.read(n) for n in z.namelist() if n.startswith('classes') and n.endswith('.dex'))
+              import struct
+              abis={n.split('/')[1] for n in z.namelist() if n.startswith('lib/') and n.endswith('.so')}
+              assert abis=={'armeabi-v7a','arm64-v8a','x86_64'},abis
+              for abi,klass,machine in [('armeabi-v7a',1,40),('arm64-v8a',2,183),('x86_64',2,62)]:
+                  names=[n for n in z.namelist() if n.startswith('lib/'+abi+'/') and n.endswith('.so')]
+                  assert any(n.endswith('/libgodot_android.so') for n in names),names
+                  for n in names:
+                      data=z.read(n)[:20];assert data[:4]==b'\x7fELF' and data[4]==klass and struct.unpack_from('<H',data,18)[0]==machine,(abi,n)
+              print('Exact three genuine native ABIs including ARM32, engine binary present')
+          PY
+      - name: Verify actual phone icon and TV launcher banner resources
+        run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check pillow==11.3.0
+          python tools/verify_logo64.py output/RESET-NIGHT-Test.apk "$ANDROID_HOME/build-tools/36.1.0/aapt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RESET-NIGHT-1.32.0-Test71
+          path: output/*
+          compression-level: 0
+          retention-days: 7
+          if-no-files-found: error
+
+  android:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - api: 34
+            target: google_apis
+            profile: pixel_3
+            form: phone
+          - api: 36
+            target: android-tv
+            profile: tv_720p
+            form: tv
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: RESET-NIGHT-1.32.0-Test71
+          path: output
+      - name: Upgrade from Test70 and launch the signed APK
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 5 --retry-all-errors 'https://github.com/FatihKoc81/RESET-NIGHT/releases/download/android-test-permanent-1.31.11-v70/RESET-NIGHT-1.31.11-Test.apk' -o old.apk
+          echo 'fb07b20ac1308c167c028fbc0cc206545462c14edda9ea80d3dcc9804556719a  old.apk' | sha256sum --check --strict
+          echo "$(jq -r .sha256 output/update.json)  output/RESET-NIGHT-Test.apk" | sha256sum -c -
+          sudo chmod a+rw /dev/kvm
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq tesseract-ocr
+          mkdir -p output/evidence
+          cat > "$RUNNER_TEMP/qa.sh" <<'SH'
+          set -euo pipefail
+          pkg=com.fatihkoc.resetnight.godot3d.internet
+          form="$1"
+          ev=output/evidence
+          adb shell getprop ro.build.version.sdk | tee "$ev/sdk.txt"
+          adb shell getprop ro.product.cpu.abilist | tee "$ev/emulator-abi.txt"
+          adb install old.apk
+          adb shell "run-as $pkg sh -c 'mkdir -p files; echo permanent-lineage > files/upgrade-proof'"
+          adb shell dumpsys package "$pkg" | grep -E 'userId=|firstInstallTime=' > "$ev/before.txt"
+          adb install -r output/RESET-NIGHT-Test.apk
+          adb shell run-as "$pkg" cat files/upgrade-proof | grep -F permanent-lineage
+          adb shell dumpsys package "$pkg" | grep -F 'versionCode=71'
+          adb shell dumpsys package "$pkg" | grep -E 'userId=|firstInstallTime=' > "$ev/after.txt"
+          diff -u "$ev/before.txt" "$ev/after.txt"
+          adb shell settings put secure immersive_mode_confirmations confirmed || true
+          if [ "$form" = tv ]; then
+            adb shell wm size 1280x720
+            adb shell wm density 160
+            adb shell pm list features | grep -F 'android.software.leanback'
+            category=android.intent.category.LEANBACK_LAUNCHER
+          else
+            adb shell wm size 720x1600
+            adb shell wm density 320
+            category=android.intent.category.LAUNCHER
+          fi
+          sleep 8
+          adb logcat -c
+          adb shell am start -W -a android.intent.action.MAIN -c "$category" -p "$pkg" | tee "$ev/launch.txt"
+          grep -F 'Status: ok' "$ev/launch.txt"
+          for i in $(seq 1 35); do
+            adb exec-out screencap -p > "$ev/menu.png"
+            tesseract "$ev/menu.png" stdout --psm 11 2>/dev/null | python3 -c 'import sys,unicodedata;print("".join(c for c in unicodedata.normalize("NFD",sys.stdin.read().upper()) if unicodedata.category(c)!="Mn"))' > "$ev/menu-ocr.txt"
+            if grep -Ei 'OYUNA|YUNA|H.KAYE' "$ev/menu-ocr.txt"; then break; fi
+            sleep 4
+          done
+          grep -Ei 'OYUNA|YUNA|H.KAYE' "$ev/menu-ocr.txt"
+          pid=$(adb shell pidof "$pkg" | tr -d '\r' | awk '{print $1}')
+          test -n "$pid"
+          adb shell dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity' | grep -F "$pkg"
+          adb logcat -d --pid="$pid" -s godot Godot AndroidRuntime libc DEBUG > "$ev/app-pid.log"
+          if grep -E 'FATAL EXCEPTION|SIGSEGV|Parse Error|SCRIPT ERROR|Program linking failed|GL_MAX_FRAGMENT_UNIFORM_VECTORS' "$ev/app-pid.log"; then exit 1; fi
+          sleep 5
+          adb shell input keyevent KEYCODE_DPAD_CENTER
+          sleep 6
+          adb exec-out screencap -p > "$ev/briefing.png"
+          adb shell input keyevent KEYCODE_DPAD_CENTER
+          sleep 30
+          adb exec-out screencap -p > "$ev/game.png"
+          adb shell pidof "$pkg" | grep -F "$pid"
+          adb logcat -d --pid="$pid" -s godot Godot AndroidRuntime libc DEBUG > "$ev/app-pid.log"
+          if grep -E 'FATAL EXCEPTION|SIGSEGV|Parse Error|SCRIPT ERROR|Program linking failed|SHADER ERROR' "$ev/app-pid.log"; then exit 1; fi
+          echo "PASS Test70 to Test71 preserves data and process on Android $form"
+          SH
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: ${{ matrix.api }}
+          target: ${{ matrix.target }}
+          profile: ${{ matrix.profile }}
+          arch: x86_64
+          disable-animations: true
+          disk-size: 4G
+          ram-size: 4096M
+          emulator-options: -cores 4 -no-window -gpu lavapipe -no-boot-anim -no-snapshot-save -noaudio
+          script: bash "$RUNNER_TEMP/qa.sh" "${{ matrix.form }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reset71-upgrade-${{ matrix.form }}-${{ matrix.api }}
+          path: output/evidence/*
+          if-no-files-found: warn
+          retention-days: 2

@@ -100,7 +100,7 @@ func _run() -> void:
 		check(not friend.dead, "Respawn")
 		d.stage = 2
 		p.global_position = d.extract_pos
-		d.tick(27.0)
+		d.tick(float(d.plan.hold) + 1.0)
 		await create_timer(1.0).timeout
 	else:
 		await process_frame
