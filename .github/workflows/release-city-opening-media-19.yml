@@ -1,0 +1,64 @@
+name: Publish actual 19–07 city cinematic preview only
+on:
+  push:
+    branches: [candidate/reset-night-city-19-media-release]
+    paths: ['.github/workflows/release-city-opening-media-19.yml']
+permissions:
+  contents: write
+concurrency:
+  group: reset-night-19-city-preview
+  cancel-in-progress: false
+jobs:
+  media:
+    if: github.repository == 'FatihKoc81/RESET-NIGHT' && github.ref == 'refs/heads/candidate/reset-night-city-19-media-release' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify original 19-07 render and both original audio assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git diff --name-only 00253c27da848ddefafabc56d652590cff473982 HEAD)" = .github/workflows/release-city-opening-media-19.yml
+          echo '9ea9fc613abca4e8d748807a62edb4592d13a3904a2ad022d832a20f86a0e700  godot/assets/video/reset_night_city_19.ogv' | sha256sum -c -
+          echo '6428d92fa8609ab9ebc279a705b69fb209c36aa9e6ca526f85fb7ba696a88edd  godot/assets/audio/acilis_anonsu.wav' | sha256sum -c -
+          echo '0e6d6245826c10ed89d6ffc9d6d314be5d725a7068ecd3aa4138399f8a4311f3  godot/assets/audio/intro_bed.ogg' | sha256sum -c -
+      - name: Render phone-compatible preview from the genuine 19–07 animation
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+          mkdir -p output
+          f=output/RESET-NIGHT-19-07-Gercek-Acilis.mp4
+          ffmpeg -hide_banner -loglevel error -y -i godot/assets/video/reset_night_city_19.ogv -i godot/assets/audio/acilis_anonsu.wav -i godot/assets/audio/intro_bed.ogg -filter_complex '[1:a][2:a]amix=inputs=2:duration=longest:normalize=0[audio]' -map 0:v -map '[audio]' -c:v libx264 -preset fast -crf 19 -pix_fmt yuv420p -c:a aac -b:a 160k -shortest -movflags +faststart "$f"
+          ffprobe -v error -show_entries format=duration,size:stream=codec_name,width,height,r_frame_rate -of json "$f" > output/preview-metadata.json
+          python3 - <<'PY'
+          import json
+          x=json.load(open('output/preview-metadata.json'))
+          assert 21.5<float(x['format']['duration'])<22.1,x
+          assert len(x['streams'])==2 and x['streams'][0]['codec_name']=='h264' and x['streams'][0]['width']==1280 and x['streams'][0]['height']==576 and x['streams'][0]['r_frame_rate']=='24/1' and x['streams'][1]['codec_name']=='aac',x
+          PY
+          sha256sum "$f" | tee output/SHA256SUMS
+          cat output/preview-metadata.json
+      - name: Publish only the isolated media preview; verify actual full public download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo=FatihKoc81/RESET-NIGHT
+          tag=media-city-opening-19-07-v1
+          if gh api repos/$repo/git/ref/tags/$tag >/dev/null 2>tagcheck.err; then exit 1; else grep -q 'HTTP 404' tagcheck.err; fi
+          f=output/RESET-NIGHT-19-07-Gercek-Acilis.mp4
+          sha="$(sha256sum "$f" | cut -d' ' -f1)"
+          size="$(stat -c%s "$f")"
+          gh release create "$tag" "$f" --repo "$repo" --target 00253c27da848ddefafabc56d652590cff473982 --title 'RESET NIGHT — 19:00–07:00 Gerçek Açılış (Video)' --notes 'Gerçek Godot oyun motoru sahnesinin 20:9, 24 kare/saniye sinematik görüntüsü. Mevcut anons ve ses altyapısı korunmuştur. Sadece MP4 önizleme: APK, Google Play veya stable güncelleme değildir.' --prerelease --latest=false
+          url="$(gh api repos/$repo/releases/tags/$tag --jq ".assets[]|select(.digest==\"sha256:$sha\" and .size==$size)|.browser_download_url")"
+          test -n "$url"
+          status="$(curl --proto '=https' --proto-redir '=https' -fLsS --retry 4 --retry-all-errors --max-time 180 -o verified.mp4 -w '%{http_code}' "$url")"
+          test "$status" = 200
+          echo "$sha  verified.mp4" | sha256sum -c -
+          printf '%s\n' "MEDIA_PUBLIC_URL=$url" "SHA256=$sha" "SIZE=$size" "HTTP=$status"
