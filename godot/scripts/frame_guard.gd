@@ -8,21 +8,22 @@ const LOW := 38.0
 const HIGH := 57.0
 const STEP := 0.06
 const FLOOR := 0.48
-const CEILING := 0.88
+const CEILING := 0.60
 const STEADY := 54.0
 const WINDOW := 2.0
 
-# Bu telefonda akıcı kalan en yüksek düzey; yeni geceye geçince unutulmaz.
-static var _top := CEILING
-
-var _base := 0.72
+# User selection is the strict ceiling. Adaptive changes never exceed it.
+var _limit:=CEILING
 var _time := 0.0
 var _frames := 0
 var _good := 0
 var _wait := 4.0
 
+func configure(limit:float)->void:
+	_limit=clampf(limit,FLOOR,1.0)
+	_good=0
+
 func _ready() -> void:
-	_base = float(ProjectSettings.get_setting_with_override("rendering/scaling_3d/scale"))
 	process_mode = Node.PROCESS_MODE_ALWAYS
 
 func _process(delta: float) -> void:
@@ -43,20 +44,15 @@ func _process(delta: float) -> void:
 
 ## Ölçülen kare hızına göre bir sonraki 3B çözünürlük oranı.
 func next_scale(fps: float, now: float) -> float:
-	if fps < LOW and now > FLOOR:
-		_good = -6
-		if now > _base + 0.001:
-			_top = maxf(_base, now - STEP)
-		return maxf(FLOOR, now - (STEP * 2.0 if fps < 25.0 else STEP))
-	if fps < STEADY and now > _base + 0.001:
-		_good = 0
-		_top = maxf(_base, now - STEP)
-		return _top
-	if fps <= HIGH:
-		_good = 0
+	now=clampf(now,FLOOR,_limit)
+	if fps<LOW and now>FLOOR:
+		_good=-6
+		return maxf(FLOOR,now-(STEP*2.0 if fps<25.0 else STEP))
+	if fps<=HIGH:
+		_good=0
 		return now
-	_good += 1
-	if _good >= 5 and now < maxf(_base, _top):
-		_good = 0
-		return minf(maxf(_base, _top), now + STEP)
+	_good+=1
+	if _good>=5 and now<_limit:
+		_good=0
+		return minf(_limit,now+STEP)
 	return now

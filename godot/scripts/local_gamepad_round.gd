@@ -63,6 +63,7 @@ func _build_views() -> void:
 	canvas.add_child(panel)
 	for i in range(2):
 		var vp := SubViewport.new()
+		preload("res://scripts/resolution_settings.gd").apply(vp)
 		vp.world_3d = get_viewport().world_3d
 		vp.own_world_3d = false
 		vp.audio_listener_enable_3d = false

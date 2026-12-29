@@ -4,6 +4,7 @@ extends RefCounted
 ## ışıklar sahneyi baştan çizer. Bu yüzden: dev bina modellerini sokak ışıklarından ayırır,
 ## uzaktaki ışıkları söndürür, gölgeleri ucuzlatır, küre/silindir ve partikül sayısını azaltır.
 
+const Resolution := preload("res://scripts/resolution_settings.gd")
 const BUILDING_LAYER := 2
 const LIGHT_FADE_BEGIN := 20.0
 const LIGHT_FADE_BEGIN_MOBILE := 15.0
@@ -16,6 +17,9 @@ static func apply(root: Node) -> void:
 	if root == null:
 		return
 	var mobile := is_mobile()
+	var viewport:=root.get_viewport()
+	Resolution.apply(viewport)
+	print("RN_RENDER_SETTINGS preset=%d scale=%.2f viewport=%s"%[Resolution.selected(),viewport.scaling_3d_scale,viewport.get_visible_rect().size])
 	for node in root.find_children("*", "MeshInstance3D", true, false):
 		_tune_mesh(node as MeshInstance3D)
 	for node in root.find_children("*", "Light3D", true, false):
@@ -27,6 +31,7 @@ static func apply(root: Node) -> void:
 		if root.get_node_or_null("KareBekcisi") == null:
 			var guard := preload("res://scripts/frame_guard.gd").new()
 			guard.name = "KareBekcisi"
+			guard.configure(Resolution.scale())
 			root.add_child(guard)
 
 static func is_building(mesh_instance: MeshInstance3D) -> bool:

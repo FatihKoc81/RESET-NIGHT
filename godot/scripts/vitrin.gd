@@ -22,6 +22,7 @@ func _init() -> void:
 	stretch = true
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_view = SubViewport.new()
+	preload("res://scripts/resolution_settings.gd").apply(_view)
 	_view.transparent_bg = true
 	_view.own_world_3d = true
 	_view.msaa_3d = Viewport.MSAA_4X

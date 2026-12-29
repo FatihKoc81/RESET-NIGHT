@@ -20,7 +20,8 @@ const CHARACTERS := [
 	{"id": "scout", "name": "İZCİ", "model": "raider_punk_f", "slot": Rect2(157, 133, 92, 63), "story": "Sokakları ezbere bilir, çeteden kaçıp geldi."},
 ]
 const CARS := [["polis", "POLİS ARACI"], ["devriye", "DEVRİYE KAMYONETİ"], ["polis_suv", "MÜDAHALE ARACI"], ["sedan", "SEDAN"], ["taksi", "TAKSİ"], ["station", "STATION"], ["minivan", "MİNİBÜS"], ["hatchback", "HATCHBACK"]]
-const VERSION_NAME := "1.31.6-test"
+const VERSION_NAME := "1.31.7-test"
+const Resolution := preload("res://scripts/resolution_settings.gd")
 const PORT := 2456
 
 var _body: VBoxContainer
@@ -81,6 +82,7 @@ func _build_shell() -> void:
 	_world_view = SubViewport.new()
 	_world_view.own_world_3d = true
 	_world_view.msaa_3d = Viewport.MSAA_DISABLED
+	Resolution.apply(_world_view)
 	_world.add_child(_world_view)
 	var outpost := Node3D.new()
 	outpost.set_script(OUTPOST)
@@ -230,6 +232,7 @@ func _page(title: String, subtitle := "", back := Callable(), money := true) -> 
 	button.pressed.connect(back)
 	UI.style(button)
 	UI.set_icon(button, "geri", 22)
+	button.name="pageBack"
 	_header.add_child(button)
 	var mark := Control.new()
 	mark.custom_minimum_size = Vector2(16, 40)
@@ -1020,6 +1023,8 @@ func _show_settings() -> void:
 	row.add_child(left)
 	var box := UI.column(14)
 	left.add_child(box)
+	_section(box, "ÇÖZÜNÜRLÜK")
+	_resolution_options(box)
 	_section(box, "SES")
 	_slider(box, "ses", "Genel ses", 0.0, 1.0, float(_settings.get_value("audio", "master", 0.8)), _set_master_volume)
 	_slider(box, "muzik", "Müzik", 0.0, 1.0, float(_settings.get_value("audio", "music", 0.8)), _set_music_volume)
@@ -1046,6 +1051,46 @@ func _show_settings() -> void:
 	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	tools.add_child(gap)
 	_button(tools, "OYUNDAN ÇIK", _exit_game, "kizil", Vector2(0, 58), "cikis")
+
+func _resolution_options(parent:Control)->void:
+	var choices:=UI.line(8)
+	parent.add_child(choices)
+	var current:=Resolution.selected()
+	var selection:=UI.text("Seçili: "+Resolution.NAMES[current],19,UI.GOLD,false,HORIZONTAL_ALIGNMENT_LEFT,false)
+	selection.name="resolutionSelection"
+	var buttons:Array[Button]=[]
+	for i in range(Resolution.NAMES.size()):
+		var button:=Button.new()
+		button.name="resolutionQuality%d"%i
+		button.text=Resolution.NAMES[i]
+		button.custom_minimum_size=Vector2(0,52)
+		button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		button.tooltip_text="3B iç çözünürlük, arayüz tam ekran ve net kalır."
+		UI.style(button,"altin" if i==current else "celik")
+		choices.add_child(button)
+		buttons.append(button)
+		button.pressed.connect(func()->void:
+			if not Resolution.save(i):
+				_say("Çözünürlük ayarı kaydedilemedi.")
+				return
+			for j in range(buttons.size()):
+				UI.style(buttons[j],"altin" if i==j else "celik")
+			selection.text="Seçili: "+Resolution.NAMES[i]
+			buttons[i].grab_focus()
+			Resolution.apply(_world_view)
+			_world_view.render_target_update_mode=SubViewport.UPDATE_ONCE
+			print("RN_RESOLUTION_SELECTED value=%d scale=%.2f"%[i,_world_view.scaling_3d_scale])
+		)
+	var back_button:=_header.get_node_or_null("pageBack") as Button
+	for j in range(buttons.size()):
+		if is_instance_valid(back_button):
+			buttons[j].focus_neighbor_top=buttons[j].get_path_to(back_button)
+		if j>0: buttons[j].focus_neighbor_left=buttons[j].get_path_to(buttons[j-1])
+		if j<buttons.size()-1: buttons[j].focus_neighbor_right=buttons[j].get_path_to(buttons[j+1])
+	if is_instance_valid(back_button): back_button.focus_neighbor_bottom=back_button.get_path_to(buttons[current])
+	parent.add_child(selection)
+	parent.add_child(UI.text("3B iç çözünürlük. Arayüz değişmez; akıcılık için otomatik azalabilir.",16,UI.INK,false,HORIZONTAL_ALIGNMENT_LEFT,true))
+	_focus=buttons[current]
 
 func _slider(parent: Control, icon: String, caption: String, low: float, high: float, value: float, action: Callable) -> void:
 	var line := UI.line(16)
