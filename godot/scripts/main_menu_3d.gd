@@ -20,7 +20,7 @@ const CHARACTERS := [
 	{"id": "scout", "name": "İZCİ", "model": "raider_punk_f", "slot": Rect2(157, 133, 92, 63), "story": "Sokakları ezbere bilir, çeteden kaçıp geldi."},
 ]
 const CARS := [["polis", "POLİS ARACI"], ["devriye", "DEVRİYE KAMYONETİ"], ["polis_suv", "MÜDAHALE ARACI"], ["sedan", "SEDAN"], ["taksi", "TAKSİ"], ["station", "STATION"], ["minivan", "MİNİBÜS"], ["hatchback", "HATCHBACK"]]
-const VERSION_NAME := "1.32.3-test"
+const VERSION_NAME := "1.32.4-test"
 const GraphicsQuality := preload("res://scripts/graphics_quality.gd")
 const PORT := 2456
 
@@ -41,6 +41,7 @@ var _panel_wrap: MarginContainer
 var _version: Label
 var _world: SubViewportContainer
 var _world_view: SubViewport
+var _world_ready:=false
 var _shade: TextureRect
 var _home: Control
 var _years: Control
@@ -89,9 +90,11 @@ func _build_shell() -> void:
 	_world_view.own_world_3d = true
 	GraphicsQuality.configure_viewport(_world_view, GraphicsQuality.quality())
 	_world.add_child(_world_view)
-	var outpost := Node3D.new()
-	outpost.set_script(OUTPOST)
-	_world_view.add_child(outpost)
+	if OS.has_feature("android"):
+		_world_view.render_target_update_mode=SubViewport.UPDATE_DISABLED
+		call_deferred("_mount_outpost")
+	else:
+		_mount_outpost()
 
 	# Sayfaların arkasındaki karartma: ortası biraz açık, kenarları koyu.
 	var ramp := Gradient.new()
@@ -332,6 +335,20 @@ func _button(parent: Control, caption: String, action: Callable, kind := "celik"
 func _section(parent: Control, caption: String) -> void:
 	parent.add_child(PARCA.Baslik.new(caption))
 
+
+func _mount_outpost() -> void:
+	if OS.has_feature("android"):
+		await get_tree().process_frame
+		await get_tree().process_frame
+	if not is_instance_valid(_world_view): return
+	var outpost := Node3D.new()
+	outpost.set_script(OUTPOST)
+	outpost.presentation_ready.connect(func():
+		_world_ready=true
+		_world_view.render_target_update_mode=SubViewport.UPDATE_WHEN_VISIBLE if _home==null or _home.visible else SubViewport.UPDATE_ONCE
+	)
+	_world_view.add_child(outpost)
+
 func _show_home() -> void:
 	if LocalGamepad.joining:
 		LocalGamepad.stop()
@@ -341,7 +358,7 @@ func _show_home() -> void:
 	_clear_page()
 	_panel_wrap.visible = false
 	_shade.visible = false
-	_world_view.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
+	_world_view.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE if _world_ready else SubViewport.UPDATE_DISABLED
 	_home.visible = true
 	_version.visible = true
 	_home.call("refresh")

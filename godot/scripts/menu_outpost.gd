@@ -3,6 +3,8 @@ extends Node3D
 ## aynı pişmiş haritadan gelir (gercek_harita.gd); üstüne arama ışıkları, polis aracı, yanan varil,
 ## bayraklar, nöbetçiler ve hafif kamera salınımı eklenir.
 
+signal presentation_ready
+
 const HUMAN_MODEL := preload("res://scripts/human_model.gd")
 const GERCEK := preload("res://scripts/gercek_harita.gd")
 const EFEKT := preload("res://scripts/efekt.gd")
@@ -16,33 +18,50 @@ var _police: Array[OmniLight3D] = []
 var _fire: OmniLight3D
 
 func _ready() -> void:
+	set_process(false)
+	var staged:=OS.has_feature("android")
 	_environment()
+	if staged: await get_tree().process_frame
 	var map := GERCEK.new()
 	add_child(map)
-	map.build("karakol", 0.75, false)
+	if staged:
+		await map.build_staged("karakol",0.75,false)
+	else:
+		map.build("karakol", 0.75, false)
 	if map.hacim != null:
 		map.hacim.kul(80)
 	map.lamps(self, 16)
+	if staged: await get_tree().process_frame
 	var glow := preload("res://scripts/parilti.gd").new()
 	add_child(glow)
 	glow.build("karakol", "clear", 10.0)
+	if staged: await get_tree().process_frame
 	_searchlight(Vector3(-19.5, 8.7, 9.5), 0.0)
 	_searchlight(Vector3(19.5, 8.7, 9.5), 2.2)
 	_flag(Vector3(-9.0, 4.0, 12.46), Color("#a3171c"), 0)
 	_flag(Vector3(6.9, 4.0, 12.46), Color("#173a9a"), 1)
+	if staged: await get_tree().process_frame
 	_car("polis", Vector3(-7.6, -0.03, 18.6), 28.0, true)
 	_car("devriye", Vector3(8.6, -0.03, 18.2), 208.0, false)
+	if staged: await get_tree().process_frame
 	_barrel(Vector3(5.2, 0, 20.6))
 	_soldier(Vector3(-2.2, 0, 17.6), PI - 0.25)
+	if staged: await get_tree().process_frame
 	_soldier(Vector3(3.0, 0, 16.6), PI + 0.3)
+	if staged: await get_tree().process_frame
 	_soldier(Vector3(-4.4, 0, 14.4), PI)
+	if staged: await get_tree().process_frame
 	_patrol(Vector3(-1.5, 0, 9.0), Vector3(2.4, 0, 13.6), 0.0)
+	if staged: await get_tree().process_frame
 	_patrol(Vector3(11.5, 0, 15.8), Vector3(5.8, 0, 16.0), 1.7)
 	_camera = Camera3D.new()
 	_camera.fov = 52.0
 	_camera.far = 300.0
 	add_child(_camera)
 	_camera.make_current()
+	set_process(true)
+	presentation_ready.emit()
+	if staged: print("RN_MENU_WORLD_READY staged=1")
 
 func _process(delta: float) -> void:
 	_t += delta

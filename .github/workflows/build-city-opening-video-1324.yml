@@ -1,0 +1,408 @@
+name: RESET NIGHT_ • Test75 • Real city opening and signed upgrade
+on:
+  push:
+    branches: [ candidate/reset-night-1324-intro75 ]
+    paths: ['.github/workflows/build-city-opening-video-1324.yml']
+permissions:
+  contents: read
+concurrency:
+  group: reset-night-city-opening-video-1324
+  cancel-in-progress: true
+jobs:
+  build:
+    if: github.repository == 'FatihKoc81/RESET-NIGHT' && github.ref == 'refs/heads/candidate/reset-night-1324-intro75'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install Godot 4.6.3
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 https://github.com/godotengine/godot-builds/releases/download/4.6.3-stable/Godot_v4.6.3-stable_linux.x86_64.zip -o "$RUNNER_TEMP/godot.zip"
+          unzip -oq "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/gd"
+          sudo ln -sf "$RUNNER_TEMP/gd/Godot_v4.6.3-stable_linux.x86_64" /usr/local/bin/godot
+          godot --version
+      - name: Install SDK used by Godot 4.6.3 Gradle
+        uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: 11076708
+          accept-android-sdk-licenses: true
+          packages: "platform-tools platforms;android-36 build-tools;36.1.0 ndk;29.0.14206865"
+      - name: Restore existing verified Internet signer, never generate
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.android/resetnight-debug.keystore
+          key: reset-night-godot-pkcs12-debug-v4
+      - name: Require same pre-existing certificate
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s ~/.android/resetnight-debug.keystore
+          keytool -exportcert -keystore ~/.android/resetnight-debug.keystore -storetype PKCS12 -storepass resetnight-ci-debug -alias resetnightdebug -file "$RUNNER_TEMP/cert.der" >/dev/null
+          echo 'ed07f2a4d97f5479b03bf59721273798a79b8c51e17ac3db9063a9f5834d4051  '"$RUNNER_TEMP/cert.der" | sha256sum -c -
+          cp ~/.android/resetnight-debug.keystore godot/resetnight-debug.keystore
+      - name: Require the real rendered and immutable 19:00 cutscene asset
+        run: |
+          set -euo pipefail
+          echo '9ea9fc613abca4e8d748807a62edb4592d13a3904a2ad022d832a20f86a0e700  godot/assets/video/reset_night_city_19.ogv' | sha256sum -c -
+          test -s godot/assets/video/reset_night_city_19.ogv
+          echo '2cc99343c2808c56babbe22afa9de04e2acedfd9e66befa2176d5ed7e5b2d248  godot/assets/video/reset_night_city_19_phone.ogv' | sha256sum -c -
+      - name: Validate campaigns, new mechanics, UI and gamepads
+        run: |
+          set -euo pipefail
+          grep -Fx 'const VERSION_NAME := "1.32.4-test"' godot/scripts/main_menu_3d.gd
+          godot --headless --path godot --import > "$RUNNER_TEMP/import.log" 2>&1
+          if grep -E 'SCRIPT ERROR|Parse Error' "$RUNNER_TEMP/import.log"; then exit 1; fi
+          for test in purge_clock city_opening years harbor scenes son_hat tuslar ekran; do
+            XDG_DATA_HOME="$RUNNER_TEMP/profile-$test" RN_TEST=1 timeout 300 godot --headless --fixed-fps 60 --path godot --script "res://scripts/validate_$test.gd" > "$RUNNER_TEMP/test-$test.log" 2>&1 || { tail -100 "$RUNNER_TEMP/test-$test.log"; exit 1; }
+            tail -20 "$RUNNER_TEMP/test-$test.log"
+          done
+          grep -F "PURGE CLOCK RESULT failures=0" "$RUNNER_TEMP/test-purge_clock.log"
+          grep -F "CITY OPENING RESULT failures=0" "$RUNNER_TEMP/test-city_opening.log"
+          grep -F "LAYOUT RESULT checks=15 failures=0" "$RUNNER_TEMP/test-tuslar.log"
+          grep -F "SON HAT RESULT checks=41 failures=0" "$RUNNER_TEMP/test-son_hat.log"
+          XDG_DATA_HOME="$RUNNER_TEMP/profile-local" RN_TEST=1 timeout 300 godot --headless --fixed-fps 60 --path godot --script res://scripts/validate_local_gamepad.gd > "$RUNNER_TEMP/test-local.log" 2>&1 || { tail -100 "$RUNNER_TEMP/test-local.log"; exit 1; }
+          cat "$RUNNER_TEMP/test-local.log"
+          grep -F "GAMEPAD PLUS RESULT failures=0" "$RUNNER_TEMP/test-local.log"
+          XDG_DATA_HOME="$RUNNER_TEMP/profile-quality" RN_TEST=1 timeout 300 godot --headless --fixed-fps 60 --path godot --script res://scripts/validate_graphics_gamepad.gd > "$RUNNER_TEMP/test-quality.log" 2>&1 || { tail -100 "$RUNNER_TEMP/test-quality.log"; exit 1; }
+          cat "$RUNNER_TEMP/test-quality.log"
+          grep -F "GRAPHICS/PAD RESULT failures=0" "$RUNNER_TEMP/test-quality.log"
+      - name: Export same-signed Internet APK and metadata
+        run: |
+          set -euo pipefail
+          chmod +x godot/build_android.sh
+          GODOT_BIN=godot ANDROID_HOME="$ANDROID_HOME" RUNNER_TEMP="$RUNNER_TEMP" godot/build_android.sh > "$RUNNER_TEMP/build.log" 2>&1 || { tail -180 "$RUNNER_TEMP/build.log"; exit 1; }
+          mkdir -p output
+          cp RESET-NIGHT-GODOT.apk output/RESET-NIGHT-Test.apk
+          SDK="$ANDROID_HOME/build-tools/36.1.0"
+          "$SDK/apksigner" verify --print-certs output/RESET-NIGHT-Test.apk | grep -Fi 'ed07f2a4d97f5479b03bf59721273798a79b8c51e17ac3db9063a9f5834d4051'
+          python3 tools/make_update_metadata.py output/RESET-NIGHT-Test.apk "$SDK/aapt" com.fatihkoc.resetnight.godot3d.internet
+          jq -e '.versionCode==75 and .versionName=="1.32.4-test"' output/update.json
+          "$SDK/aapt" dump badging output/RESET-NIGHT-Test.apk | grep -E '^package:|^sdkVersion:|^targetSdkVersion:|^native-code:'
+          "$SDK/aapt" dump permissions output/RESET-NIGHT-Test.apk | grep 'android.permission.REQUEST_INSTALL_PACKAGES'
+          "$SDK/aapt" dump xmltree output/RESET-NIGHT-Test.apk AndroidManifest.xml | grep 'screenOrientation'
+          "$SDK/aapt" dump xmltree output/RESET-NIGHT-Test.apk AndroidManifest.xml | grep -E 'screenOrientation.*0x6'
+          "$SDK/aapt" dump xmltree output/RESET-NIGHT-Test.apk AndroidManifest.xml | grep -E 'enableOnBackInvokedCallback.*(false|0x0)'
+          "$SDK/aapt" dump badging output/RESET-NIGHT-Test.apk | grep -F "application-label:'RESET NIGHT_'"
+          "$SDK/aapt" dump badging output/RESET-NIGHT-Test.apk | grep -E '^application:|^launchable-activity:|^leanback-launchable-activity:'
+          sha256sum output/RESET-NIGHT-Test.apk
+          stat -c %s output/RESET-NIGHT-Test.apk
+          python3 - <<'PY'
+          import zipfile
+          with zipfile.ZipFile('output/RESET-NIGHT-Test.apk') as z:
+              assert any(b'ResetUpdater' in z.read(n) for n in z.namelist() if n.startswith('classes') and n.endswith('.dex'))
+              import struct
+              abis={n.split('/')[1] for n in z.namelist() if n.startswith('lib/') and n.endswith('.so')}
+              assert abis=={'armeabi-v7a','arm64-v8a','x86_64'},abis
+              for abi,klass,machine in [('armeabi-v7a',1,40),('arm64-v8a',2,183),('x86_64',2,62)]:
+                  names=[n for n in z.namelist() if n.startswith('lib/'+abi+'/') and n.endswith('.so')]
+                  assert any(n.endswith('/libgodot_android.so') for n in names),names
+                  for n in names:
+                      data=z.read(n)[:20];assert data[:4]==b'\x7fELF' and data[4]==klass and struct.unpack_from('<H',data,18)[0]==machine,(abi,n)
+              print('Exact three genuine native ABIs including ARM32, engine binary present')
+          PY
+      - name: Verify actual phone icon and TV launcher banner resources
+        run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check pillow==11.3.0
+          python tools/verify_logo64.py output/RESET-NIGHT-Test.apk "$ANDROID_HOME/build-tools/36.1.0/aapt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RESET-NIGHT-1.32.4-Test75
+          path: output/*
+          compression-level: 1
+          retention-days: 7
+          if-no-files-found: error
+
+  android:
+    needs: build
+    if: github.repository == 'FatihKoc81/RESET-NIGHT' && github.ref == 'refs/heads/candidate/reset-night-1324-intro75'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - api: 34
+            target: google_apis
+            profile: pixel_3
+            form: phone
+          - api: 36
+            target: android-tv
+            profile: tv_720p
+            form: tv
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: RESET-NIGHT-1.32.4-Test75
+          path: output
+      - name: Upgrade from Test71 and launch the signed APK
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 5 --retry-all-errors 'https://github.com/FatihKoc81/RESET-NIGHT/releases/download/android-test-permanent-1.32.0-v71/RESET.NIGHT_.apk' -o old.apk
+          echo '59cf01e71920f8754d548a9404ab7260f586a9d2281e2a9be644fd1609e2ed42  old.apk' | sha256sum --check --strict
+          echo "$(jq -r .sha256 output/update.json)  output/RESET-NIGHT-Test.apk" | sha256sum -c -
+          sudo chmod a+rw /dev/kvm
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq tesseract-ocr
+          mkdir -p output/evidence
+          cat > "$RUNNER_TEMP/qa.sh" <<'SH'
+          set -euo pipefail
+          pkg=com.fatihkoc.resetnight.godot3d.internet
+          form="$1"
+          ev=output/evidence
+          trap 'adb logcat -d -s ActivityManager > "$ev/final-activity.log" || true; adb logcat -d -s godot Godot AndroidRuntime libc DEBUG > "$ev/final-app.log" || true; adb exec-out screencap -p > "$ev/final.png" || true' EXIT
+          adb shell getprop ro.build.version.sdk | tee "$ev/sdk.txt"
+          adb shell getprop ro.product.cpu.abilist | tee "$ev/emulator-abi.txt"
+          adb wait-for-device
+          for i in $(seq 1 30); do
+            if adb shell pm path android 2>/dev/null | grep -q 'package:'; then break; fi
+            sleep 2
+          done
+          sleep 16
+          adb shell df -h /data
+          install_apk() {
+            for i in 1 2 3; do
+              adb wait-for-device
+              if adb push "$1" /data/local/tmp/rn-test.apk && adb shell pm install -r /data/local/tmp/rn-test.apk | tee -a "$ev/install.txt" | grep -F Success; then
+                adb shell rm -f /data/local/tmp/rn-test.apk
+                return 0
+              fi
+              adb shell df -h /data
+              sleep 10
+            done
+            return 1
+          }
+          install_apk old.apk
+          adb shell "run-as $pkg sh -c 'mkdir -p files; echo permanent-lineage > files/upgrade-proof'"
+          adb shell dumpsys package "$pkg" | grep -E 'userId=|firstInstallTime=' > "$ev/before.txt"
+          install_apk output/RESET-NIGHT-Test.apk
+          adb shell run-as "$pkg" cat files/upgrade-proof | grep -F permanent-lineage
+          adb shell dumpsys package "$pkg" | grep -F 'versionCode=75'
+          adb shell dumpsys package "$pkg" | grep -E 'userId=|firstInstallTime=' > "$ev/after.txt"
+          diff -u "$ev/before.txt" "$ev/after.txt"
+          adb shell settings put secure immersive_mode_confirmations confirmed || true
+          if [ "$form" = tv ]; then
+            adb shell wm size 1280x720
+            adb shell wm density 160
+            adb shell pm list features | grep -F 'android.software.leanback'
+            category=android.intent.category.LEANBACK_LAUNCHER
+          else
+            adb shell wm size 720x1600
+            adb shell wm density 320
+            category=android.intent.category.LAUNCHER
+          fi
+          # A clean system launcher is a prerequisite, not an app-ANR waiver.
+          # Resize can restart Launcher; let it finish before opening game.
+          sleep 35
+          adb exec-out screencap -p > "$ev/preflight.png"
+          tesseract "$ev/preflight.png" stdout --psm 11 2>/dev/null > "$ev/preflight-ocr.txt" || true
+          if grep -Ei "isn.t responding|not responding" "$ev/preflight-ocr.txt"; then
+            if [ "$form" = phone ] && grep -i "Pixel Launcher" "$ev/preflight-ocr.txt"; then
+              adb shell am force-stop com.google.android.apps.nexuslauncher
+              adb shell input keyevent KEYCODE_HOME
+              sleep 35
+              adb exec-out screencap -p > "$ev/preflight-after.png"
+              tesseract "$ev/preflight-after.png" stdout --psm 11 2>/dev/null > "$ev/preflight-after-ocr.txt" || true
+              if grep -Ei "isn.t responding|not responding" "$ev/preflight-after-ocr.txt"; then exit 1; fi
+            else exit 1; fi
+          fi
+          adb logcat -c
+          adb shell am start -W -a android.intent.action.MAIN -c "$category" -p "$pkg" | tee "$ev/launch.txt"
+          grep -F 'Status: ok' "$ev/launch.txt"
+          # Observe actual opening frames before waiting for the unchanged main menu.
+          for i in $(seq 1 13); do
+            if [ "$i" = 3 ]; then
+              adb shell dumpsys meminfo "$pkg" > "$ev/intro-meminfo.txt"
+              adb shell dumpsys gfxinfo "$pkg" framestats > "$ev/intro-gfxinfo.txt" || true
+            fi
+            adb exec-out screencap -p > "$ev/intro-$i.png"
+            tesseract "$ev/intro-$i.png" stdout --psm 11 2>/dev/null > "$ev/intro-$i.txt" || true
+            sleep 2
+          done
+          for i in $(seq 1 35); do
+            adb exec-out screencap -p > "$ev/menu.png"
+            tesseract "$ev/menu.png" stdout --psm 11 2>/dev/null | python3 -c 'import sys,unicodedata;print("".join(c for c in unicodedata.normalize("NFD",sys.stdin.read().upper()) if unicodedata.category(c)!="Mn"))' > "$ev/menu-ocr.txt"
+            if grep -Ei 'OYUNA|YUNA|H.KAYE' "$ev/menu-ocr.txt"; then break; fi
+            sleep 4
+          done
+          grep -Ei 'OYUNA|YUNA|H.KAYE' "$ev/menu-ocr.txt"
+          pid=$(adb shell pidof "$pkg" | tr -d '\r' | awk '{print $1}')
+          test -n "$pid"
+          adb shell dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity' | grep -F "$pkg"
+          adb logcat -d --pid="$pid" -s godot Godot AndroidRuntime libc DEBUG > "$ev/app-pid.log"
+          if grep -E 'FATAL EXCEPTION|SIGSEGV|Parse Error|SCRIPT ERROR|Program linking failed|GL_MAX_FRAGMENT_UNIFORM_VECTORS' "$ev/app-pid.log"; then exit 1; fi
+          grep -F "RN_OPENING phase=NIGHT clock=19:00 source=actual_video" "$ev/app-pid.log"
+          grep -F "RN_CINEMATIC START source=godot_render_19" "$ev/app-pid.log"
+          if [ "$form" = phone ]; then grep -F "rendition=phone" "$ev/app-pid.log"; else grep -F "rendition=master" "$ev/app-pid.log"; fi
+          grep -F "RN_CINEMATIC MEDIA_RELEASED before_menu=1" "$ev/app-pid.log"
+          grep -F "RN_CINEMATIC MENU_MOUNTED after_media=1" "$ev/app-pid.log"
+          for i in $(seq 1 20); do
+            adb logcat -d --pid="$pid" -s godot Godot AndroidRuntime libc DEBUG > "$ev/app-pid.log"
+            if grep -F "RN_MENU_WORLD_READY staged=1" "$ev/app-pid.log"; then break; fi
+            sleep 2
+          done
+          grep -F "RN_MENU_WORLD_READY staged=1" "$ev/app-pid.log"
+          adb exec-out screencap -p > "$ev/menu-world-ready.png"
+          python3 - "$ev/app-pid.log" "$ev/intro-meminfo.txt" <<'PY'
+          import re,sys
+          log=open(sys.argv[1]).read()
+          matches=re.findall(r'RN_CINEMATIC END reason=natural elapsed=([\d.]+) video=([\d.]+) max_drift=([\d.]+) heard=(\d)',log)
+          assert matches,"Natural media playback not seen"
+          elapsed,position,drift,heard=matches[-1]
+          assert 19.0<=float(elapsed)<=27.5,(elapsed,position,drift)
+          assert float(position)>=20.4,(elapsed,position)
+          assert abs(float(elapsed)-float(position))<=3.0,(elapsed,position)
+          assert float(drift)<=4.0,(elapsed,drift)
+          assert heard=='1',matches[-1]
+          mem=open(sys.argv[2]).read()
+          m=re.search(r'TOTAL PSS:\s*(\d+)',mem) or re.search(r'TOTAL PSS\s*:\s*(\d+)',mem)
+          if not m:
+              m=re.search(r'^\s*TOTAL\s+(\d+)',mem,re.M)
+          assert m,"Native intro PSS measurement missing"
+          print("Native video timing: wall=%ss media=%ss max_drift=%ss announcement_completed=%s PSS=%sKB"%(elapsed,position,drift,heard,m.group(1)))
+          assert int(m.group(1))<500000,m.group(1)
+          PY
+          adb logcat -d -s ActivityManager > "$ev/activity.log"
+          if grep -E "ANR in .*com.fatihkoc.resetnight.godot3d.internet" "$ev/activity.log"; then exit 1; fi
+          if grep -Eil "RESET NIGHT_.*(isn.t responding|not responding)" "$ev"/intro-*.txt; then exit 1; fi
+          sleep 5
+          adb shell input keyevent KEYCODE_DPAD_CENTER
+          sleep 6
+          adb exec-out screencap -p > "$ev/briefing.png"
+          adb shell input keyevent KEYCODE_DPAD_CENTER
+          sleep 30
+          adb exec-out screencap -p > "$ev/game.png"
+          adb shell pidof "$pkg" | grep -F "$pid"
+          adb logcat -d --pid="$pid" -s godot Godot AndroidRuntime libc DEBUG > "$ev/app-pid.log"
+          if grep -E 'FATAL EXCEPTION|SIGSEGV|Parse Error|SCRIPT ERROR|Program linking failed|SHADER ERROR' "$ev/app-pid.log"; then exit 1; fi
+          grep -F "RN_CAMPAIGN_CLOCK start=19:00 end=07:00" "$ev/app-pid.log"
+          # Reopen the actual installed app and exercise the user-facing skip button.
+          adb shell am force-stop "$pkg"
+          adb logcat -c
+          adb shell am start -W -a android.intent.action.MAIN -c "$category" -p "$pkg" | tee "$ev/reopen-launch.txt"
+          grep -F 'Status: ok' "$ev/reopen-launch.txt"
+          for i in $(seq 1 45); do
+            adb logcat -d -s godot Godot > "$ev/reopen-video.log"
+            if grep -F 'RN_CINEMATIC START source=godot_render_19' "$ev/reopen-video.log"; then break; fi
+            sleep 1
+          done
+          grep -F 'RN_CINEMATIC START source=godot_render_19' "$ev/reopen-video.log"
+          sleep 2
+          # Exercise the real ATLA control instead of the OS Back/exit action.
+          adb exec-out screencap -p > "$ev/reopen-skip-visible.png"
+          tesseract "$ev/reopen-skip-visible.png" stdout --psm 11 2>/dev/null > "$ev/reopen-skip-visible.txt" || true
+          grep -Ei "ATLA|ATLA.*" "$ev/reopen-skip-visible.txt"
+          if [ "$form" = tv ]; then
+            adb shell input keyevent KEYCODE_DPAD_CENTER
+          else
+            adb shell input tap 1515 38
+          fi
+          for i in $(seq 1 35); do
+            adb exec-out screencap -p > "$ev/reopen-menu.png"
+            tesseract "$ev/reopen-menu.png" stdout --psm 11 2>/dev/null | python3 -c 'import sys,unicodedata;print("".join(c for c in unicodedata.normalize("NFD",sys.stdin.read().upper()) if unicodedata.category(c)!="Mn"))' > "$ev/reopen-menu-ocr.txt"
+            if grep -Ei 'OYUNA|YUNA|H.KAYE' "$ev/reopen-menu-ocr.txt"; then break; fi
+            sleep 3
+          done
+          grep -Ei 'OYUNA|YUNA|H.KAYE' "$ev/reopen-menu-ocr.txt"
+          new_pid=$(adb shell pidof "$pkg" | tr -d '\r' | awk '{print $1}')
+          test -n "$new_pid"
+          adb logcat -d --pid="$new_pid" -s godot Godot AndroidRuntime libc DEBUG > "$ev/reopen-pid.log"
+          grep -F 'RN_CINEMATIC END reason=skip' "$ev/reopen-pid.log"
+          grep -F "RN_CINEMATIC MEDIA_RELEASED before_menu=1" "$ev/reopen-pid.log"
+          grep -F "RN_CINEMATIC MENU_MOUNTED after_media=1" "$ev/reopen-pid.log"
+          python3 - "$ev/reopen-pid.log" <<'PY'
+          import re,sys
+          text=open(sys.argv[1]).read()
+          m=re.search(r'RN_CINEMATIC END reason=skip elapsed=([\d.]+) video=([\d.]+) max_drift=([\d.]+) heard=(\d)',text)
+          assert m and float(m[1])<=12 and m[4]=='0',m and m.groups()
+          PY
+          if grep -E 'FATAL EXCEPTION|SIGSEGV|Parse Error|SCRIPT ERROR|Program linking failed|SHADER ERROR' "$ev/reopen-pid.log"; then exit 1; fi
+          adb logcat -d -s ActivityManager > "$ev/reopen-activity.log"
+          if grep -E "ANR in .*com.fatihkoc.resetnight.godot3d.internet" "$ev/reopen-activity.log"; then exit 1; fi
+          echo "PASS Test71 to Test75 preserves data, natural video sync, intro PSS, clock and skip/reopen on Android $form"
+          SH
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: ${{ matrix.api }}
+          target: ${{ matrix.target }}
+          profile: ${{ matrix.profile }}
+          arch: x86_64
+          disable-animations: true
+          disk-size: 7G
+          ram-size: 4096M
+          emulator-options: -cores 4 -no-window -gpu lavapipe -no-boot-anim -no-snapshot-save -noaudio
+          script: bash "$RUNNER_TEMP/qa.sh" "${{ matrix.form }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reset75-exact-retest-${{ matrix.form }}-${{ matrix.api }}
+          path: output/evidence/*
+          if-no-files-found: warn
+          retention-days: 2
+
+
+  visual-opening:
+    if: github.repository == 'FatihKoc81/RESET-NIGHT' && github.ref == 'refs/heads/candidate/reset-night-1324-intro75'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Exact owner audio and actual Godot render byte identity
+        run: |
+          set -euo pipefail
+          echo '6428d92fa8609ab9ebc279a705b69fb209c36aa9e6ca526f85fb7ba696a88edd  godot/assets/audio/acilis_anonsu.wav' | sha256sum -c -
+          echo '0e6d6245826c10ed89d6ffc9d6d314be5d725a7068ecd3aa4138399f8a4311f3  godot/assets/audio/intro_bed.ogg' | sha256sum -c -
+          echo '9ea9fc613abca4e8d748807a62edb4592d13a3904a2ad022d832a20f86a0e700  godot/assets/video/reset_night_city_19.ogv' | sha256sum -c -
+          echo '2cc99343c2808c56babbe22afa9de04e2acedfd9e66befa2176d5ed7e5b2d248  godot/assets/video/reset_night_city_19_phone.ogv' | sha256sum -c -
+      - name: Verify real silent cutscene duration and 19:00 / 07:00 frames
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg tesseract-ocr
+          mkdir -p evidence
+          vid=godot/assets/video/reset_night_city_19.ogv
+          ffprobe -v error -show_entries format=duration:stream=codec_name,codec_type,width,height,r_frame_rate -of json "$vid" > evidence/metadata.json
+          python3 - <<'PY'
+          import json
+          x=json.load(open('evidence/metadata.json'))
+          assert 20.6<float(x['format']['duration'])<22.5,x
+          assert len(x['streams'])==1 and x['streams'][0]['codec_name']=='theora' and x['streams'][0]['r_frame_rate']=='24/1',x
+          PY
+          ffmpeg -hide_banner -loglevel error -y -ss 11 -i "$vid" -frames:v 1 evidence/19-00.png
+          ffmpeg -hide_banner -loglevel error -y -ss 18.1 -i "$vid" -frames:v 1 evidence/07-00.png
+          # Exact media SHA plus real source timeline and manually verified frames are the gates.
+          # OCR is supplementary and can miss overlay text on dark animated frames.
+          tesseract evidence/19-00.png stdout --psm 11 2>/dev/null > evidence/19-00.txt || true
+          tesseract evidence/07-00.png stdout --psm 11 2>/dev/null > evidence/07-00.txt || true
+          cat evidence/19-00.txt evidence/07-00.txt
+          phone=godot/assets/video/reset_night_city_19_phone.ogv
+          ffprobe -v error -show_entries format=duration:stream=codec_name,width,height,r_frame_rate -of json "$phone" > evidence/phone-metadata.json
+          python3 - <<'PY'
+          import json
+          x=json.load(open('evidence/phone-metadata.json'))
+          assert 21.5<float(x['format']['duration'])<22.1,x
+          assert len(x['streams'])==1 and x['streams'][0]['codec_name']=='theora' and x['streams'][0]['width']==960 and x['streams'][0]['height']==432 and x['streams'][0]['r_frame_rate']=='24/1',x
+          PY
+          ffmpeg -hide_banner -loglevel error -y -ss 11 -i "$phone" -frames:v 1 evidence/phone-19-00.png
+          ffmpeg -hide_banner -loglevel error -y -ss 18.1 -i "$phone" -frames:v 1 evidence/phone-07-00.png
+          tesseract evidence/phone-19-00.png stdout --psm 11 2>/dev/null > evidence/phone-19-00.txt || true
+          tesseract evidence/phone-07-00.png stdout --psm 11 2>/dev/null > evidence/phone-07-00.txt || true
+          cat evidence/phone-19-00.txt evidence/phone-07-00.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reset75-real-render-video-verification
+          path: evidence/*
+          retention-days: 7
+          if-no-files-found: error

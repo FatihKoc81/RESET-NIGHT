@@ -3,8 +3,16 @@ extends SceneTree
 ## player path and skip/late audio replay behavior. Native gates measure time.
 const Clock:=preload("res://scripts/purge_clock.gd")
 const STREET:=preload("res://scripts/city_opening_3d.gd")
+const REAL_MAP:=preload("res://scripts/gercek_harita.gd")
 func _initialize()->void:
 	call_deferred("_test")
+
+func _wait_menu(intro:Node)->void:
+	var deadline:=Time.get_ticks_msec()+45000
+	while current_scene==intro and Time.get_ticks_msec()<deadline:
+		await process_frame
+	assert(current_scene!=intro and current_scene.scene_file_path.ends_with("MainMenu3D.tscn"))
+	for i in range(5):await process_frame
 
 func _test()->void:
 	var view:=SubViewport.new()
@@ -30,6 +38,13 @@ func _test()->void:
 	assert(street.phase=="TITLE" and street.shutter_count==108 and street.street_people==0)
 	view.queue_free()
 	await process_frame
+	# Exercise the exact menu-only staged map builder used on Android.
+	var map:=REAL_MAP.new()
+	root.add_child(map)
+	await map.build_staged("karakol",.75,false)
+	assert(map.find_children("*","MeshInstance3D",true,false).size()>0)
+	map.queue_free()
+	await process_frame
 	var intro:Node=(load("res://scenes/ui/OpeningCinematic.tscn") as PackedScene).instantiate()
 	root.add_child(intro)
 	current_scene=intro
@@ -37,14 +52,15 @@ func _test()->void:
 	intro.set_process(false)
 	var video:VideoStreamPlayer=intro.get("_video")
 	assert(video.stream!=null and video.stream.resource_path=="res://assets/video/reset_night_city_19.ogv")
+	assert(ResourceLoader.exists("res://assets/video/reset_night_city_19_phone.ogv"))
+	assert(Engine.max_physics_steps_per_frame==32)
 	assert(intro.get("_anons").stream.resource_path=="res://assets/audio/acilis_anonsu.wav")
 	assert(intro.get("_anons").volume_db==0.0 and intro.get("_bed").volume_db==0.0)
 	assert(intro.get("_bed").stream.resource_path=="res://assets/audio/intro_bed.ogg")
 	assert(intro.get("_video_started"))
 	intro.set("_time",1.2)
 	intro.get("_skip").pressed.emit()
-	await process_frame
-	assert(current_scene!=intro and current_scene.scene_file_path.ends_with("MainMenu3D.tscn"))
+	await _wait_menu(intro)
 	assert(not Engine.get_meta("rn_anons_heard",false))
 	for i in range(190): await process_frame
 	assert(not is_instance_valid(intro))
@@ -59,7 +75,7 @@ func _test()->void:
 	late.set("_last_video_pos",20.7)
 	late.get("_anons").stop() # Fixture of the completed exact announcement.
 	late._finish("natural")
-	await process_frame
+	await _wait_menu(late)
 	assert(Engine.get_meta("rn_anons_heard",false))
 	assert(current_scene.scene_file_path.ends_with("MainMenu3D.tscn"))
 	for i in range(190):await process_frame

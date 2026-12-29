@@ -275,6 +275,54 @@ func build(ad: String, wet: float, rain: bool) -> void:
 				cache[key] = _material(key, wet, rain)
 			mi.set_surface_override_material(s, cache[key])
 
+
+## Menu-only asynchronous loading: gameplay build() remains unchanged.
+## Keep the UI/event loop alive between texture/material batches on phones.
+func build_staged(ad: String, wet: float, rain: bool) -> void:
+	map_name = ad
+	name = "GercekHarita"
+	if HACIM.var_mi(ad):
+		hacim = HACIM.new()
+		if hacim.yukle(ad):
+			add_child(hacim)
+			hacim.kubbe()
+		else:
+			hacim.free()
+			hacim = null
+	await get_tree().process_frame
+	var path := DIR + ad + ".glb"
+	var err := ResourceLoader.load_threaded_request(path, "PackedScene", true)
+	var status := ResourceLoader.load_threaded_get_status(path)
+	if err == OK or status == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+		while status == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			await get_tree().process_frame
+			status = ResourceLoader.load_threaded_get_status(path)
+	var packed: PackedScene
+	if status == ResourceLoader.THREAD_LOAD_LOADED:
+		packed = ResourceLoader.load_threaded_get(path) as PackedScene
+	else:
+		packed = load(path) as PackedScene
+	if packed == null:
+		return
+	var scene := packed.instantiate() as Node3D
+	add_child(scene)
+	await get_tree().process_frame
+	var cache := {}
+	var batch_started := Time.get_ticks_msec()
+	for node in scene.find_children("*", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		mi.layers = 1 << (LAYER - 1)
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		for surface in range(mi.mesh.get_surface_count()):
+			var key := mi.mesh.surface_get_material(surface).resource_name
+			if not cache.has(key):
+				cache[key] = _material(key, wet, rain)
+			mi.set_surface_override_material(surface, cache[key])
+			if Time.get_ticks_msec() - batch_started > 10:
+				await get_tree().process_frame
+				batch_started = Time.get_ticks_msec()
+
 ## Birbirinin aynısı olan dokular bir kez yüklenir (bellek ve APK boyu).
 const ORTAK := {
 	"bitki_alb": "leke_alb",

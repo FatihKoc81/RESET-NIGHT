@@ -13,6 +13,13 @@ public final class ResetUpdater extends GodotPlugin {
         Activity activity = getActivity();
         if (activity != null) activity.runOnUiThread(() -> activity.setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE));
     }
+    @UsedByGodot public boolean isTelevision() {
+        Activity activity = getActivity();
+        if (activity == null) return false;
+        android.content.pm.PackageManager pm = activity.getPackageManager();
+        int type = activity.getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_TYPE_MASK;
+        return type == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION || pm.hasSystemFeature("android.software.leanback") || pm.hasSystemFeature("android.hardware.type.television");
+    }
     @UsedByGodot public void check() {
         Activity activity = getActivity();
         if (activity == null) return;
