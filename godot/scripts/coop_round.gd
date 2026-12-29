@@ -195,6 +195,13 @@ func perform(id: int, kind: int, angle: Vector2, weapon: String, focused: bool) 
 				m.set_life(minf(100.0,m.health+45.0))
 		4:
 			_search_near_members(id)
+		5:
+			if m.scan_wait > 0.0:
+				return
+			m.scan_wait = 20.0
+			var origin := m.position + Vector3.UP * 1.42 + yaw.x * 0.24
+			var q := PhysicsRayQueryParameters3D.create(origin, origin - aim.z * 90.0, 3)
+			player.order_focus(m.get_world_3d().direct_space_state.intersect_ray(q))
 
 func _search_near_members(manual_id: int = 0) -> void:
 	for box in crates:
@@ -212,6 +219,7 @@ func _stats() -> PackedFloat32Array:
 		director.score,director.kills,int(director.boss_down),int(director.rush_sent),int(director.intro_active),director.task_mask,director.rushes])
 	for box in crates:
 		data.append(1.0 if box.searched else (clampf(box.search_progress/box.search_time,.01,.99) if box.searching else 0.0))
+	data.append_array(director.lifeline.pack())
 	return data
 
 func _send_world() -> void:
@@ -264,6 +272,8 @@ func apply_stats(s: PackedFloat32Array) -> void:
 			box._distribute_loot(player)
 		box.searching = f>0 and f<1
 		box.search_progress = f * box.search_time
+	if s.size() >= 22 + crates.size():
+		director.lifeline.unpack(s.slice(16 + crates.size()))
 	if director.stage == 2:
 		director._show_extract_beacon()
 		director._update_hold_bar(director._in_zone)
@@ -351,6 +361,8 @@ func _smooth_foes(delta: float) -> void:
 
 func receive_cue(event: String, number: int, pos: Vector3) -> void:
 	match event:
+		"focus":
+			player.show_marker(pos)
 		"hurt":
 			director.on_player_hit(number)
 			director.show_attack_direction(pos-player.position)

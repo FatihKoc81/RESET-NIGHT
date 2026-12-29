@@ -27,6 +27,13 @@ var _cooldown := 1.0
 var _burst := 0
 var _enemy: Node3D
 var _shot_flash := 0.0
+var priority: Node3D
+var priority_left := 0.0
+
+func mark(foe: Node3D) -> void:
+	priority = foe
+	priority_left = 5.0
+	_scan = 0.0
 var health := MAX_HEALTH
 var downed := false
 var _down_left := 0.0
@@ -80,6 +87,7 @@ func _physics_process(delta: float) -> void:
 			_recover()
 		return
 	_cooldown -= delta
+	priority_left = maxf(0.0, priority_left - delta)
 	_scan -= delta
 	if _scan <= 0.0:
 		_scan = 0.3
@@ -137,18 +145,30 @@ func _pick_enemy() -> Node3D:
 		if enemy == null or not is_instance_valid(enemy) or bool(enemy.get("dead")):
 			continue
 		var d := global_position.distance_to(enemy.global_position)
-		if d >= best_d:
+		# Fener sönükken çömelmiş oyuncunun gizliliğini devriyelere ateş açarak bozma.
+		var marked := priority_left > 0.0 and is_instance_valid(priority) and enemy == priority
+		if not marked and _player.crouched and not _player.flashlight_on and not enemy.hunting and d > 3.0 and enemy.get("_alert") == 0.0:
+			continue
+		if d >= RANGE or (d >= best_d and not marked):
 			continue
 		var q := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 1.4, enemy.global_position + Vector3.UP * 1.1)
 		q.exclude = [get_rid(), (enemy as CollisionObject3D).get_rid()]
 		q.collision_mask = 1
 		if not space.intersect_ray(q).is_empty():
 			continue
+		if marked:
+			return enemy
 		best = enemy
 		best_d = d
 	return best
 
 func _fire() -> void:
+	var line := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 1.35, _enemy.global_position + Vector3.UP * 1.1, 1)
+	line.exclude = [get_rid()]
+	if _enemy.dead or not get_world_3d().direct_space_state.intersect_ray(line).is_empty():
+		_enemy = null
+		_cooldown = 0.16
+		return
 	if _burst <= 0:
 		_burst = randi_range(2, 3)
 	_burst -= 1

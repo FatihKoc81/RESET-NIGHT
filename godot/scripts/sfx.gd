@@ -150,10 +150,17 @@ func play_at(sound: String, where: Vector3, volume_db:= 0.0, max_distance:= 45.0
 	if scene == null:
 		return
 	var eye:= get_viewport().get_camera_3d()
+	var occluded := false
 	if eye != null:
 		var far:= eye.global_position.distance_to(where)
 		if far > max_distance:
 			return
+		if far > 3.0 and sound in ["step", "sniper", "tufek", "makineli", "kalas", "shotgun", "pistol", "radio"]:
+			var q := PhysicsRayQueryParameters3D.create(eye.global_position, where + Vector3.UP * (0.65 if sound == "step" else 0.0), 1)
+			var listener := get_tree().get_first_node_in_group("player") as CollisionObject3D
+			if listener != null:
+				q.exclude = [listener.get_rid()]
+			occluded = not eye.get_world_3d().direct_space_state.intersect_ray(q).is_empty()
 		if far > 20.0 and sound in ["tufek", "makineli", "kalas", "pistol", "shotgun", "sniper"]:
 			sound = "far_shot"
 	var p: AudioStreamPlayer3D = null
@@ -172,7 +179,9 @@ func play_at(sound: String, where: Vector3, volume_db:= 0.0, max_distance:= 45.0
 		_point = (_point + 1) % _points.size()
 		p = _points[_point]
 	p.stream = stream(sound)
-	p.volume_db = volume_db + _gain(sound)
+	p.volume_db = volume_db + _gain(sound) - (6.0 if occluded else 0.0)
+	p.attenuation_filter_cutoff_hz = 1650.0 if occluded else 12000.0
+	p.attenuation_filter_db = -18.0 if occluded else -8.0
 	p.max_distance = max_distance
 	p.unit_size = 7.0
 	var wobble:= _jitter(sound, 0.07)

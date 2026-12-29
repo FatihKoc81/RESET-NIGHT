@@ -1,4 +1,4 @@
-name: RESET NIGHT • Reference gameplay
+name: RESET NIGHT • Son Hat • gameplay checks
 on:
   push:
     branches: [ candidate/reset-night-1320-test71 ]
@@ -25,10 +25,10 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y -qq xvfb libgl1-mesa-dri
           mkdir -p shots
           godot --headless --path godot --import > "$RUNNER_TEMP/import.log" 2>&1
-          LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s "-screen 0 1600x720x24" godot --audio-driver Dummy --path godot --resolution 1600x720 --fixed-fps 12 --script res://scripts/validate_shots.gd -- "$PWD/shots" normal 1,4
+          LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s "-screen 0 1600x720x24" godot --audio-driver Dummy --path godot --resolution 1600x720 --fixed-fps 10 --script res://scripts/validate_shots.gd -- "$PWD/shots" hat 1,4
       - uses: actions/upload-artifact@v4
         with:
-          name: reset-reference
+          name: reset-132-shots
           path: shots/
           retention-days: 1
           if-no-files-found: error

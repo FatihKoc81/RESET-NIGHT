@@ -14,7 +14,7 @@ void vertex() {
 	vec3 eye = CAMERA_POSITION_WORLD;
 	vec3 at = mod(VERTEX + drift * TIME - eye, box) - box * 0.5 + eye;
 	vec3 along = normalize(drift);
-	vec3 side = normalize(cross(along, at - eye));
+	vec3 side = normalize(cross(along, at - eye) + vec3(0.000001));
 	at += side * (UV.x - 0.5) * 0.016 + along * (UV.y - 0.5) * 0.62;
 	float far = distance(at, eye);
 	fade = smoothstep(0.7, 2.2, far) * (1.0 - smoothstep(8.0, 11.0, far)) * step(0.02, at.y);
@@ -22,7 +22,7 @@ void vertex() {
 }
 void fragment() {
 	ALBEDO = vec3(0.52, 0.62, 0.78);
-	ALPHA = fade * 0.26 * smoothstep(0.0, 0.3, UV.y) * (1.0 - smoothstep(0.7, 1.0, UV.y));
+	ALPHA = fade * 0.31 * (1.0 - smoothstep(0.18, 0.50, abs(UV.x - 0.5))) * smoothstep(0.0, 0.3, UV.y) * (1.0 - smoothstep(0.7, 1.0, UV.y));
 }
 """
 
@@ -122,7 +122,7 @@ func _process(delta: float) -> void:
 	if _flash > 0.0:
 		_flash = maxf(0.0, _flash - delta * 2.1)
 		# İki kısa çakış: ilki sönerken ikincisi parlar.
-		var beat := _flash * (1.0 if fmod(_flash * 5.0, 1.0) > 0.35 else 0.35)
+		var beat := (0.24 if MobileInputManager.low_motion else 1.0) * _flash * (1.0 if fmod(_flash * 5.0, 1.0) > 0.35 else 0.35)
 		_moon.light_energy = _moon_base + beat * 1.4
 		_env.ambient_light_energy = _ambient_base + beat * 0.5
 		var baked: Node = get_parent().get("gercek")

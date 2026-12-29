@@ -14,6 +14,7 @@ var invulnerable := 0.0
 var bat_wait := 0.0
 var fire_wait := 0.0
 var heal_wait := 0.0
+var scan_wait := 0.0
 var respawn_left := 0.0
 var destination: Vector3
 var heading := 0.0
@@ -61,6 +62,7 @@ func _physics_process(delta: float) -> void:
 	bat_wait = maxf(0,bat_wait-delta)
 	fire_wait = maxf(0,fire_wait-delta)
 	heal_wait = maxf(0,heal_wait-delta)
+	scan_wait = maxf(0,scan_wait-delta)
 	if dead:
 		return
 	var old := position

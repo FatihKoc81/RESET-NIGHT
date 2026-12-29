@@ -20,7 +20,7 @@ const CHARACTERS := [
 	{"id": "scout", "name": "İZCİ", "model": "raider_punk_f", "slot": Rect2(157, 133, 92, 63), "story": "Sokakları ezbere bilir, çeteden kaçıp geldi."},
 ]
 const CARS := [["polis", "POLİS ARACI"], ["devriye", "DEVRİYE KAMYONETİ"], ["polis_suv", "MÜDAHALE ARACI"], ["sedan", "SEDAN"], ["taksi", "TAKSİ"], ["station", "STATION"], ["minivan", "MİNİBÜS"], ["hatchback", "HATCHBACK"]]
-const VERSION_NAME := "1.31.11-test"
+const VERSION_NAME := "1.32.0-test"
 const GraphicsQuality := preload("res://scripts/graphics_quality.gd")
 const PORT := 2456
 
@@ -739,11 +739,11 @@ func _show_weapons(selected := "", back := Callable()) -> void:
 	else:
 		var total := float(data.damage) * int(data.pellets)
 		var rate := 60.0 / float(data.interval)
-		var spare: int = int(data.reserve) + (0 if ARSENAL.is_primary(selected) else 8 * PlayerProfile.upgrade_level("ammo"))
+		var spare: int = int(data.reserve) + (int(data.mag) if ARSENAL.is_primary(selected) else 8) * PlayerProfile.upgrade_level("ammo")
 		info.add_child(PARCA.meter("HASAR", sqrt(total / 125.0), "%s%s" % [str(snappedf(float(data.damage), 0.5)).trim_suffix(".0"), " x %d" % int(data.pellets) if int(data.pellets) > 1 else ""]))
 		info.add_child(PARCA.meter("ATIŞ HIZI", sqrt(rate / 860.0), "%d / dk" % roundi(rate), "altin"))
 		info.add_child(PARCA.meter("İSABET", clampf(1.0 - float(data.spread) * 11.0, 0.12, 1.0), "%d" % roundi(clampf(1.0 - float(data.spread) * 11.0, 0.12, 1.0) * 100.0), "yesil"))
-		info.add_child(PARCA.meter("MENZİL", float(data.range) / 75.0, "%d m" % int(data.range), "mavi"))
+		info.add_child(PARCA.meter("MENZİL", float(data.range) / 90.0, "%d m" % int(data.range), "mavi"))
 		var ammo := UI.line(10)
 		info.add_child(ammo)
 		ammo.add_child(PARCA.fact("sarjor", str(data.mag), "şarjör"))
@@ -759,7 +759,7 @@ func _show_weapons(selected := "", back := Callable()) -> void:
 func _weapon_card(parent: Control, id: String) -> void:
 	var bat := id == "bat"
 	var item: Array = PlayerProfile.GEAR.get(id, ["melee", "Çivili sopa", "", 0, 0])
-	var card := PARCA.Secim.new(Vector2(320, 72), id == _weapon, func() -> void: _show_weapons(id))
+	var card := PARCA.Secim.new(Vector2(320, 62), id == _weapon, func() -> void: _show_weapons(id))
 	card.text = str(item[1])
 	parent.add_child(card)
 	card.body.add_child(UI.picture(UI.gun_icon("sopa" if bat else str(ARSENAL.gun(id).model)), Vector2(108, 42), Color("#e9e5e0")))
@@ -1064,6 +1064,7 @@ func _show_settings() -> void:
 	var gamepad := _button(tools, "Gamepad Plus", _show_gamepad_plus, "celik", Vector2(0, 58), "oynat")
 	gamepad.name = "gamepadPlus"
 	gamepad.tooltip_text = "Aynı cihazda iki ayrı oyun koluyla birlikte oyna."
+	_button(tools, "NİŞAN VE HAREKET", _show_controls, "celik", Vector2(0, 52), "nisan")
 	_button(tools, "KAYITLI OYUNA DEVAM ET", _continue_game, "celik", Vector2(0, 58), "oynat")
 	_button(tools, "GÜNCELLEMELERİ DENETLE", _check_for_updates, "celik", Vector2(0, 58), "ileri")
 	# Yalnız test sürümünde: sahip ileri yılları kazanmadan da deneyebilsin.
@@ -1074,6 +1075,30 @@ func _show_settings() -> void:
 	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	tools.add_child(gap)
 	_button(tools, "OYUNDAN ÇIK", _exit_game, "kizil", Vector2(0, 58), "cikis")
+
+func _show_controls() -> void:
+	_page("NİŞAN VE HAREKET", "Bu ayarlar cihazına kaydedilir.", _show_settings, false)
+	var row := UI.line(18)
+	_body.add_child(row)
+	var cols := []
+	for i in 2:
+		var panel := UI.make_card("", 24, 22)
+		panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(panel)
+		var col := UI.column(20)
+		panel.add_child(col)
+		cols.append(col)
+	var m := MobileInputManager
+	_section(cols[0], "HASSAS NİŞAN")
+	_slider(cols[0], "nisan", "Nişan hassasiyeti", 0.25, 2.0, m.aim_scale, func(v: float) -> void: m.set_scale("aim_scale", v))
+	_switch(cols[0], "oto", "Nişan yardımı", "Serbest atışta yakındaki görünür hedefe yönel.", m.assist, func(v: bool) -> void: m.set_option("assist", v))
+	_switch(cols[0], "parmak", "Jiroskop", "Nişan alırken telefonu eğ. Sensör gerekir.", m.gyro_aim, func(v: bool) -> void: m.set_option("gyro_aim", v))
+	_slider(cols[0], "parmak", "Jiroskop hızı", 0.25, 2.0, m.gyro_scale, func(v: float) -> void: m.set_scale("gyro_scale", v))
+	_section(cols[1], "EKRAN VE HAREKET")
+	_switch(cols[1], "kos", "Görünmez joystick", "Yalnızca parmağın ekrandayken göster.", m.floating_stick, func(v: bool) -> void: m.set_option("floating_stick", v))
+	_switch(cols[1], "ates", "Soldaki ateş tuşu", "İkinci ateş tuşunu göster.", m.left_trigger, func(v: bool) -> void: m.set_option("left_trigger", v))
+	_switch(cols[1], "titresim", "Kamera hareketini azalt", "Sarsıntıyı ve koşu sırasında açının değişimini azalt.", m.low_motion, func(v: bool) -> void: m.set_option("low_motion", v))
+	_button(cols[1], "AYARLARA DÖN", _show_settings, "celik", Vector2(0, 58), "geri")
 
 func _graphics_options(parent: Control) -> void:
 	var choices := UI.line(8)

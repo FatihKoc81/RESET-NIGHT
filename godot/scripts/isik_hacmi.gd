@@ -225,6 +225,8 @@ const KUBBE := """
 shader_type spatial;
 render_mode unshaded, cull_disabled, shadows_disabled, skip_vertex_transform;
 uniform sampler2D gok : source_color, filter_linear, repeat_enable;
+uniform sampler2D sunrise : source_color, filter_linear, repeat_enable;
+uniform float dawn_phase = 0.0;
 uniform float guc = 1.0;
 varying vec3 yon;
 varying vec4 pus;
@@ -238,7 +240,13 @@ void vertex() {
 void fragment() {
 	vec3 d = normalize(yon);
 	vec2 uv = vec2(atan(d.x, -d.z) * 0.15915494 + 0.5, acos(clamp(d.y, -1.0, 1.0)) * 0.31830989);
-	ALBEDO = textureLod(gok, uv, 0.0).rgb * guc;
+	vec3 sky = textureLod(gok, uv, 0.0).rgb;
+	if (dawn_phase > 0.0) {
+		// Önce ufuk ısınır, ardından gökyüzünün üstü aydınlanır.
+		float t = smoothstep(0.0, 1.0, dawn_phase + (0.5-d.y)*dawn_phase*(1.0-dawn_phase));
+		sky = mix(sky, textureLod(sunrise, uv, 0.0).rgb, t);
+	}
+	ALBEDO = sky * guc;
 	FOG = pus;
 }
 """
@@ -347,12 +355,15 @@ func _param(ad: String, deger: Variant) -> void:
 func ek_isik(renk: Vector3) -> void:
 	_param("ek_isik", renk)
 
-func safak() -> void:
-	_taban = Vector3(0.30, 0.215, 0.165)
+func safak_orani(t: float) -> void:
+	_taban = PUS_TABAN.lerp(Vector3(0.30, 0.215, 0.165), t * t)
 	_param("pus_taban", _taban)
-	ek_isik(Vector3(0.62, 0.50, 0.44))
 	if _kubbe != null:
-		_kubbe.set_shader_parameter("gok", load(DIR + "gok_safak.jpg"))
+		_kubbe.set_shader_parameter("dawn_phase", t)
+
+func safak() -> void:
+	safak_orani(1.0)
+	ek_isik(Vector3(0.62, 0.50, 0.44))
 
 func kubbe() -> void:
 	if _kubbe_golge == null:
@@ -361,6 +372,7 @@ func kubbe() -> void:
 	_kubbe = ShaderMaterial.new()
 	_kubbe.shader = _kubbe_golge
 	_kubbe.set_shader_parameter("gok", load(DIR + "gok_gece.jpg"))
+	_kubbe.set_shader_parameter("sunrise", load(DIR + "gok_safak.jpg"))
 	# En son çizilir: binaların arkasında kalan gök hiç hesaplanmaz.
 	_kubbe.render_priority = 100
 	bagla(_kubbe)

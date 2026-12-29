@@ -1,5 +1,5 @@
 extends RefCounted
-## Silahların tek listesi. Ana silah (tüfek, makineli, taramalı) basılı tutunca atar; ikinci silah
+## İlk altı anahtarın sırası ağ paketleri için sabit. Dürbünlü tüfek tek tek atar. İkinci silah
 ## pompalı ya da tabancadır. Görünüş, tutuş noktaları ve sesler de buradadır.
 
 const GUNS := {
@@ -8,9 +8,10 @@ const GUNS := {
 	"kalas": {"name": "AĞIR TÜFEK", "short": "AĞIR", "auto": true, "pellets": 1, "damage": 18.5, "interval": 0.125, "spread": 0.014, "bloom": 0.006, "range": 70.0, "mag": 30, "reserve": 90, "reload": 2.4, "kick": 0.46, "sound": "kalas", "model": "kalas"},
 	"standard": {"name": "POMPALI", "short": "POMPALI", "auto": false, "pellets": 6, "damage": 14.0, "interval": 0.8, "spread": 0.07, "bloom": 0.0, "range": 32.0, "mag": 4, "reserve": 24, "reload": 0.44, "kick": 1.0, "sound": "shotgun", "model": "shotgun"},
 	"breach": {"name": "TAARRUZ POMPALISI", "short": "POMPALI", "auto": false, "pellets": 8, "damage": 14.0, "interval": 0.8, "spread": 0.043, "bloom": 0.0, "range": 32.0, "mag": 4, "reserve": 24, "reload": 0.44, "kick": 1.0, "sound": "shotgun", "model": "shotgun"},
-	"pistol": {"name": "HİZMET TABANCASI", "short": "TABANCA", "auto": false, "pellets": 1, "damage": 46.0, "interval": 0.32, "spread": 0.008, "bloom": 0.0, "range": 40.0, "mag": 4, "reserve": 24, "reload": 0.44, "kick": 0.55, "sound": "pistol", "model": "pistol"}
+	"pistol": {"name": "HİZMET TABANCASI", "short": "TABANCA", "auto": false, "pellets": 1, "damage": 46.0, "interval": 0.32, "spread": 0.008, "bloom": 0.0, "range": 40.0, "mag": 4, "reserve": 24, "reload": 0.44, "kick": 0.55, "sound": "pistol", "model": "pistol"},
+	"durbunlu": {"name": "GÖZCÜ", "short": "GÖZCÜ", "auto": false, "pellets": 1, "damage": 74.0, "interval": 0.82, "spread": 0.024, "bloom": 0.007, "range": 90.0, "mag": 6, "reserve": 30, "reload": 2.65, "kick": 0.96, "sound": "sniper", "model": "durbunlu"}
 }
-const PRIMARY := ["tufek", "makineli", "kalas"]
+const PRIMARY := ["tufek", "makineli", "kalas", "durbunlu"]
 
 ## Modelin üstündeki noktalar (kabza başlangıçta, namlu -Z): sol elin tuttuğu yer ve namlu ucu.
 const HOLD := {

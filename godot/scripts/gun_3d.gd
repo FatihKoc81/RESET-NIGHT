@@ -16,8 +16,29 @@ const HEAD_RADIUS := 0.17
 var _cooldown:= 0.0
 var interval:= 0.8
 var id := "standard"
-## Üst üste atışta açılan dağılım (oyuncu yönetir).
-var bloom := 0.0
+## Kameranın gördüğü nokta ile oyuncunun omuz hizası arasındaki siperi de denetle.
+func _path(shooter: CharacterBody3D, origin: Vector3, direction: Vector3) -> Dictionary:
+	var space := shooter.get_world_3d().direct_space_state
+	var height := 0.91 if shooter.get("crouched") == true else 1.38
+	var shoulder := shooter.global_position + Vector3.UP * height + shooter.global_basis.x * 0.20
+	var skip := maxf(0.0, (shoulder - origin).dot(direction) - 0.30)
+	var q := PhysicsRayQueryParameters3D.create(origin + direction * skip, origin + direction * max_distance, 3)
+	q.exclude = [shooter.get_rid()]
+	q.hit_from_inside = true
+	var hit := space.intersect_ray(q)
+	var stop: Vector3 = hit.position if not hit.is_empty() else q.to
+	# Namlu karakter animasyonunda duvarın öbür tarafına taşabilir. Başlangıç kapsül içinde.
+	q.from = shoulder
+	q.to = stop
+	q.collision_mask = 1
+	var blocker := space.intersect_ray(q)
+	if not blocker.is_empty() and blocker.position.distance_to(stop) > 0.04:
+		blocker["blocked"] = true
+		return blocker
+	return hit
+
+func sight(shooter: CharacterBody3D, camera: Camera3D) -> Dictionary:
+	return _path(shooter, camera.global_position, -camera.global_basis.z)
 
 func configure(gun_id: String) -> void:
 	$Receiver.hide()
@@ -53,9 +74,7 @@ func fire(shooter: CharacterBody3D, camera: Camera3D, focused:= false) -> bool:
 func _client_streak(shooter: CharacterBody3D, camera: Camera3D, focused: bool) -> void:
 	var from := camera.global_position
 	var to := from - camera.global_basis.z * max_distance
-	var query := PhysicsRayQueryParameters3D.create(from, to, 3)
-	query.exclude = [shooter.get_rid()]
-	var hit := shooter.get_world_3d().direct_space_state.intersect_ray(query)
+	var hit := sight(shooter, camera)
 	_streak(shooter, to if hit.is_empty() else hit.position)
 
 func fire_from(shooter: CharacterBody3D, origin: Vector3, aim: Basis, focused: bool) -> bool:
@@ -63,24 +82,24 @@ func fire_from(shooter: CharacterBody3D, origin: Vector3, aim: Basis, focused: b
 		return false
 	_cooldown = maxf(0.02, interval + _cooldown)
 	var scene := get_tree().current_scene
+	# Sadece ev sahibi veya tek kişilik oyun devriyeleri uyarır.
+	for actor in get_tree().get_nodes_in_group("enemies"):
+		if actor.has_method("investigate"):
+			actor.investigate(shooter.global_position, 31.0 if id == "durbunlu" else (14.0 if id == "pistol" else 23.0))
 	var layer: Node = LAYER.of(scene)
 	var forward := -aim.z
-	if not focused:
-		forward = _assist_direction(origin, forward)
-	var cone:= (spread + bloom) * (0.38 if focused else 1.0)
+	if not focused and MobileInputManager.assist and id != "durbunlu" and shooter.has_method("aim_spread"):
+		forward = _assist_direction(shooter, origin, forward)
+	var cone := (0.0016 if focused and id == "durbunlu" else spread * (0.38 if focused else 1.0))
+	if shooter.has_method("aim_spread"):
+		cone = shooter.aim_spread()
 	var sounded:= false
 	var splashes := 0
 	var marks := 0
-	# Kameranın hemen önündeki cisim (duvar dibinde omuz üstü) mermiyi kesmesin.
-	var skip := maxf(0.0, (shooter.global_position + Vector3.UP * 1.3 - origin).dot(-aim.z) - 0.35)
 	for pellet in range(pellet_count):
 		var jitter:= Vector3(randf_range( - cone, cone), randf_range( - cone * 0.7, cone * 0.7), 0.0)
 		var direction:= (forward + aim * jitter).normalized()
-		var start := origin + direction * skip
-		var query:= PhysicsRayQueryParameters3D.create(start, origin + direction * max_distance)
-		query.exclude = [shooter.get_rid()]
-		query.collision_mask = 3
-		var hit:= shooter.get_world_3d().direct_space_state.intersect_ray(query)
+		var hit := _path(shooter, origin, direction)
 		if hit.is_empty():
 			if pellet < 2:
 				_streak(shooter, origin + direction * max_distance)
@@ -90,7 +109,7 @@ func fire_from(shooter: CharacterBody3D, origin: Vector3, aim: Basis, focused: b
 			_streak(shooter, at)
 		var body: Object = hit.collider
 		if body.is_in_group("enemies"):
-			var head := _is_head(body, start, direction)
+			var head := _is_head(body, origin, direction)
 			if not sounded:
 				Sfx.play_at("headshot" if head else "flesh", at, -2.0, 34.0)
 				sounded = true
@@ -107,7 +126,7 @@ func fire_from(shooter: CharacterBody3D, origin: Vector3, aim: Basis, focused: b
 			if body.has_method("knockback"):
 				body.knockback(shooter.global_position, 2.5 if pellet_count > 1 else 0.7)
 		else:
-			if marks < 3:
+			if marks < 3 and not hit.normal.is_zero_approx():
 				marks += 1
 				if layer != null and body is StaticBody3D:
 					layer.hole(at, hit.normal, 0.17 if pellet_count == 1 else 0.12)
@@ -135,16 +154,23 @@ func _is_head(enemy: Object, from: Vector3, direction: Vector3) -> bool:
 	var to: Vector3 = visual.head_point() - from
 	return (to - direction * to.dot(direction)).length() < HEAD_RADIUS * float(visual.scale.y)
 
-func _assist_direction(origin: Vector3, forward: Vector3) -> Vector3:
+func _assist_direction(shooter: CharacterBody3D, origin: Vector3, forward: Vector3) -> Vector3:
+	# Zaten hedefin üzerindeysek kafadan vuruşu gövdeye indirme.
+	var direct := _path(shooter, origin, forward)
+	if not direct.is_empty() and (direct.collider as Node).is_in_group("enemies"):
+		return forward
 	var best:= forward
 	var best_dot:= aim_assist_dot
 	for enemy in get_tree().get_nodes_in_group("enemies"):
-		if not is_instance_valid(enemy):
+		if not is_instance_valid(enemy) or enemy.is_queued_for_deletion() or enemy.get("dead") == true:
 			continue
 		var target_position: Vector3 = enemy.global_position + Vector3.UP * (0.8 if bool(enemy.get("ducked")) else 1.2)
 		var to_enemy:= (target_position - origin).normalized()
 		var alignment:= forward.dot(to_enemy)
-		if alignment > best_dot:
+		if alignment > best_dot and origin.distance_squared_to(target_position) <= minf(32.0, max_distance) ** 2:
+			var hit := _path(shooter, origin, to_enemy)
+			if hit.get("collider") != enemy:
+				continue
 			best_dot = alignment
 			best = forward.lerp(to_enemy, 0.7).normalized()
 	return best

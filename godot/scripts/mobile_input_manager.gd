@@ -16,6 +16,13 @@ var vibration:= true
 var invert_pad_vertical := false
 ## Hedef işareti düşmanın üstündeyken tüfek kendiliğinden atar.
 var auto_fire:= false
+var aim_scale := 1.0
+var gyro_aim := false
+var gyro_scale := 0.85
+var low_motion := false
+var assist := true
+var floating_stick := false
+var left_trigger := true
 var _look_touch:= -1
 var _player: Node3D
 var _camera_pivot: Node3D
@@ -48,6 +55,10 @@ func _process(delta: float) -> void:
 		_event_pad = -1
 		return
 	_apply_pending_look(delta)
+	if gyro_aim and OS.has_feature("mobile") and not has_gamepad():
+		_find_camera()
+		if _can_look() and _player.focused:
+			_apply_gyro(Input.get_gyroscope(), delta)
 	# Normal HID devices use the current signed axes. Event-only adapters use
 	# the same signed values and respect explicit zero/release events.
 	var look := _event_look if _active_gamepad < 0 else Vector2(
@@ -58,7 +69,7 @@ func _process(delta: float) -> void:
 		_find_camera()
 		if _can_look():
 			var sensitivity_scale:= touch_sensitivity / DEFAULT_SENSITIVITY
-			var turn_speed:= 2.8 * sensitivity_scale * (0.5 if _player.focused else 1.0)
+			var turn_speed: float = 2.8 * sensitivity_scale * _player.look_factor()
 			PadLook.apply_look(_player, _camera_pivot, look, turn_speed, delta, invert_pad_vertical)
 
 func _input(event: InputEvent) -> void:
@@ -86,6 +97,19 @@ func _input(event: InputEvent) -> void:
 	elif event is InputEventScreenDrag and event.index == _look_touch:
 		_rotate_camera(event.relative)
 
+
+# Jiroskop hızı radyan/sn. Küçük durağan sensör sapmalarını ve dönüş sıçramalarını at.
+func _apply_gyro(rate: Vector3, delta: float) -> void:
+	if not rate.is_finite() or not _can_look() or not _player.focused:
+		return
+	var axes := Vector2(rate.y, rate.x)
+	if axes.length_squared() < 0.000225:
+		return
+	var turn := axes.limit_length(4.0) * minf(delta, 0.05) * gyro_scale
+	if _player.scoped():
+		turn *= 0.48
+	_player.rotation.y += turn.x
+	_camera_pivot.rotation.x = clampf(_camera_pivot.rotation.x + turn.y, deg_to_rad(PITCH_MIN), deg_to_rad(PITCH_MAX))
 
 func _install_gamepad_mappings() -> void:
 	_bind_axis("move_left", JOY_AXIS_LEFT_X, -1.0)
@@ -168,6 +192,8 @@ func _on_joy_connection_changed(device: int, connected: bool) -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		_look_touch = -1
+		move_vector = Vector2.ZERO
 		_event_pad = -1
 		_event_look = Vector2.ZERO
 		_pending_look = Vector2.ZERO
@@ -227,7 +253,7 @@ func _rotate_camera(relative: Vector2) -> void:
 	if not _can_look():
 		_pending_look = Vector2.ZERO
 		return
-	_pending_look += relative * touch_sensitivity * (0.5 if _player.focused else 1.0)
+	_pending_look += relative * touch_sensitivity * _player.look_factor()
 
 
 func _apply_pending_look(delta: float) -> void:
@@ -246,7 +272,7 @@ func _can_look() -> bool:
 	if not is_instance_valid(_player) or not is_instance_valid(_camera_pivot):
 		return false
 
-	return not bool(_player.get("dead")) and not bool(_player.get("controls_locked"))
+	return not get_tree().paused and not bool(_player.get("dead")) and not bool(_player.get("controls_locked"))
 
 func set_touch_sensitivity(value: float) -> void:
 	touch_sensitivity = clampf(value, 0.001, 0.015)
@@ -262,10 +288,24 @@ func set_option(key: String, on: bool) -> void:
 	config.set_value("touch", key, on)
 	config.save(SETTINGS_PATH)
 
+func set_scale(key: String, value: float) -> void:
+	if key not in ["aim_scale", "gyro_scale"]:
+		return
+	value = clampf(value, 0.25, 2.0)
+	set(key, value)
+	var config := ConfigFile.new()
+	config.load(SETTINGS_PATH)
+	config.set_value("touch", key, value)
+	config.save(SETTINGS_PATH)
+
 func _load_settings() -> void:
 	var config:= ConfigFile.new()
 	if config.load(SETTINGS_PATH) == OK:
 		touch_sensitivity = clampf(float(config.get_value("touch", "sensitivity", DEFAULT_SENSITIVITY)), 0.001, 0.015)
+		for key in ["gyro_aim", "low_motion", "assist", "floating_stick", "left_trigger"]:
+			set(key, bool(config.get_value("touch", key, get(key))))
+		aim_scale = clampf(float(config.get_value("touch", "aim_scale", 1.0)), 0.25, 2.0)
+		gyro_scale = clampf(float(config.get_value("touch", "gyro_scale", 0.85)), 0.25, 2.0)
 		vibration = bool(config.get_value("touch", "vibration", true))
 		auto_fire = bool(config.get_value("touch", "auto_fire", false))
 		invert_pad_vertical = bool(config.get_value("touch", "invert_pad_vertical", false))

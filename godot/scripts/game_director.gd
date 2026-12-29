@@ -20,6 +20,7 @@ const Years := preload("res://scripts/purge_years.gd")
 ## Oynanan yılın bütün kuralları (purge_years.gd). Bölüm = bir yılın 20 Temmuz gecesi.
 var plan := Years.plan(1)
 var harbor := false
+var lifeline := preload("res://scripts/son_hat.gd").new()
 ## Karakol'da dalga öncesi görevler: hangi dalgadan önce bitirildiyse o bit açılır.
 var task_mask := 0
 var _mask_seen := 0
@@ -128,6 +129,8 @@ func _ready() -> void:
 		plan.health = float(plan.health) * 0.92
 		plan.reaction = float(plan.reaction) * 1.12
 	harbor = bool(plan.harbor)
+	add_child(lifeline)
+	lifeline.setup(self)
 	hold_left = float(plan.hold)
 	chapter_title = "%s   •   %s" % [plan.date, plan.name]
 	_team_round = NetworkManager.in_match
@@ -499,13 +502,28 @@ func _story_process(delta: float) -> void:
 			_boss_root.set("title", str(boss.get("display_name")))
 			_boss_root.set("ratio", clampf(float(boss.get("health")) / maxf(1.0, float(boss.get("max_health"))), 0.0, 1.0))
 
+var _dawn_step := 0
+
+func _early_light() -> void:
+	if stage != Stage.EXTRACT:
+		return
+	var t := 1.0 - clampf(hold_left / maxf(1.0, float(plan.hold)), 0.0, 1.0)
+	var step := floori(t * 72.0)
+	if step <= _dawn_step:
+		return
+	_dawn_step = step
+	var map := get_tree().get_first_node_in_group("karakol_map")
+	if map != null and is_instance_valid(map.get("gercek")):
+		map.gercek.pre_dawn(float(step) / 72.0 * 0.93)
+
 func _apply_dawn() -> void:
 	if _fog_env != null:
 		if _fog_env.sky != null and _fog_env.sky.sky_material is PanoramaSkyMaterial:
 			(_fog_env.sky.sky_material as PanoramaSkyMaterial).panorama = load("res://assets/gercek/harita/gok_safak.jpg")
 		var map:= get_tree().get_first_node_in_group("karakol_map")
 		if map != null and is_instance_valid(map.get("gercek")):
-			map.gercek.ek_isik(Vector3(0.62, 0.50, 0.44))
+			map.gercek.ek_isik(Vector3.ZERO)
+			map.gercek.pre_dawn(1.0)
 			if map.gercek.hacim != null:
 				map.gercek.hacim.safak()
 		_fog_env.ambient_light_color = Color(0.8, 0.68, 0.6)
@@ -614,6 +632,7 @@ func tick(delta: float) -> void:
 		_objective_refresh = 0.25
 		_update_objective()
 		_update_alarm()
+	lifeline.advance(delta)
 	if stage == Stage.EXTRACT:
 		_tick_extraction(delta)
 	elif harbor:
@@ -623,6 +642,7 @@ func tick(delta: float) -> void:
 	_render_status(delta)
 
 func _render_status(delta: float) -> void:
+	_early_light()
 	var secs := ceili(hold_left)
 	var minutes := (20*60 + mini(659, floori(elapsed*660.0/NIGHT_LENGTH))) % 1440
 	if is_instance_valid(_timer_label):
@@ -634,6 +654,9 @@ func _render_status(delta: float) -> void:
 	if _phase_timer > 0.0:
 		_phase_timer -= delta
 		_phase_label.modulate.a = clampf(_phase_timer, 0.0, 1.0)
+		var aiming := get_tree().get_first_node_in_group("player")
+		if is_instance_valid(aiming) and aiming.focused:
+			_phase_label.modulate.a *= 0.18
 		_phase_band.modulate.a = _phase_label.modulate.a
 	if _fog_env != null:
 		var haze := Color(0.20, 0.21, 0.24) if plan.weather == "fog" else Color(0.10, 0.10, 0.13)
@@ -1040,7 +1063,7 @@ func _show_phase(text: String, seconds: float) -> void:
 	_phase_label.modulate.a = 1.0
 	# Uzun yazıda şerit de uzar.
 	var lines:= maxi(1, text.count("\n") + 1 + int(text.length() > 74))
-	_phase_label.offset_bottom = 16.0 + 38.0 * lines
+	_phase_label.offset_bottom = 9.0 + 28.0 * lines
 	_phase_band.offset_bottom = _phase_label.offset_bottom
 	_phase_band.modulate.a = 1.0
 
@@ -1090,6 +1113,8 @@ func _end(victory: bool) -> void:
 		gains = [["jeton", "+" + profile.format_number(int(gained["credits"]) + kill_credits), Color("#ffc65a")], ["simsek", "+%d XP" % int(gained["xp"]), Color("#62b6ff")]]
 		if int(gained["levels"]) > 0:
 			gains.append(["yildiz", "SEVİYE %d" % int(profile.level), Color("#ffc65a")])
+	if lifeline.bonus() > 0:
+		gains.append(["ses", "SON HAT +%d" % lifeline.bonus(), Color("#65e7d8")])
 	_end_root.present({"victory": victory, "date": str(plan.date), "stars": stars, "score": PlayerProfile.format_number(final_score), "best": PlayerProfile.format_number(best), "gains": gains,
 		"facts": [["saat", "%02d:%02d" % [floori(survived / 60.0), survived % 60], "süre"], ["kafa", str(kills), "etkisiz"], ["simsek", "%d / %d" % [wave, plan.waves.size()], "dalga"], ["sandik", "%d / %d" % [caches_found, SUPPLY_CACHE_GOAL], "sandık"]],
 		"news": ("%s gecesi %s." % [Years.date_of(int(plan.chapter) + 1), "açıldı" if before <= int(plan.chapter) else "seni bekliyor"]) if victory else "Şafak her yıl yeniden söker. Bir daha dene."})
@@ -1251,19 +1276,19 @@ func _build_ui() -> void:
 	_phase_band.texture = strip
 	_phase_band.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_phase_band.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_phase_band.anchor_left = 0.18
-	_phase_band.anchor_right = 0.82
-	_phase_band.anchor_top = 0.225
-	_phase_band.anchor_bottom = 0.225
+	_phase_band.anchor_left = 0.24
+	_phase_band.anchor_right = 0.76
+	_phase_band.anchor_top = 0.21
+	_phase_band.anchor_bottom = 0.21
 	_phase_band.offset_bottom = 54.0
 	_phase_band.modulate.a = 0.0
 	root.add_child(_phase_band)
-	_phase_label = _make_label(root, 28, Color("#ffd9c9"))
-	FONTS.make_title(_phase_label, 28)
+	_phase_label = _make_label(root, 20, Color("#ffd9c9"))
+	FONTS.make_title(_phase_label, 20)
 	_phase_label.anchor_left = 0.2
 	_phase_label.anchor_right = 0.8
-	_phase_label.anchor_top = 0.225
-	_phase_label.anchor_bottom = 0.225
+	_phase_label.anchor_top = 0.21
+	_phase_label.anchor_bottom = 0.21
 	_phase_label.offset_top = 0.0
 	_phase_label.offset_bottom = 54.0
 	_phase_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -1482,10 +1507,12 @@ func checkpoint() -> Dictionary:
 		"stage":stage,"wave":wave,"active":wave_active,"break":wave_break,
 		"elapsed":elapsed,"score":score,"kills":kills,"credits":kill_credits,
 		"boss":boss_down,"rush":rush_sent,"rushes":rushes,"tasks":task_mask,"hold":hold_left,"charge":relay_charge,
+		"lifeline":Array(lifeline.pack()),
 		"pending":pending,"build":builder.checkpoint() if builder else {}
 	}
 
 func restore_checkpoint(data: Dictionary) -> void:
+	lifeline.unpack(data.get("lifeline", []), true)
 	stage = clampi(int(data.get("stage",0)),0,2) as Stage
 	wave = clampi(int(data.get("wave",0)),0,plan.waves.size())
 	wave_active = bool(data.get("active",false))

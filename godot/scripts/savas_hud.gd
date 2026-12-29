@@ -21,6 +21,8 @@ var _streak_left := 0.0
 var _player: Node3D
 var _on_enemy := false
 var _probe := 0.0
+var _meters := -1
+var _blocked := false
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -74,11 +76,11 @@ func _process(delta: float) -> void:
 
 ## İşaret düşmanın üstündeyse kızarır (kendiliğinden ateş de buna bakar).
 func _look(camera: Camera3D) -> void:
-	var from := camera.global_position
-	var query := PhysicsRayQueryParameters3D.create(from, from - camera.global_basis.z * 60.0, 3)
-	query.exclude = [(_player as CollisionObject3D).get_rid()]
-	var found := camera.get_world_3d().direct_space_state.intersect_ray(query)
-	_on_enemy = not found.is_empty() and (found.collider as Node).is_in_group("enemies")
+	var gun := _player.get_node("WeaponPivot/Gun3D")
+	var found: Dictionary = gun.sight(_player, camera)
+	_meters = -1 if found.is_empty() else roundi(_player.global_position.distance_to(found.position))
+	_blocked = bool(found.get("blocked", false))
+	_on_enemy = not found.is_empty() and (found.collider as Node).is_in_group("enemies") and found.collider.get("dead") != true
 
 func on_enemy() -> bool:
 	return _on_enemy
@@ -90,6 +92,11 @@ func _draw() -> void:
 	var c := size * 0.5
 	var tint := RED if _on_enemy else WHITE
 	var focused: bool = _player.focused
+	var scope: bool = _player.scoped() and not LocalGamepad.active
+	if scope:
+		_scope(c, tint)
+	if _blocked and focused:
+		_center(FONTS.body(), c + Vector2(0, -46), "SİPER", 16, AMBER)
 	var arm := 7.0 if not focused else 5.0
 	for axis in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
 		var a: Vector2 = c + axis * _gap
@@ -98,7 +105,7 @@ func _draw() -> void:
 		draw_line(a, b, Color(tint, 0.95), 2.0)
 	draw_circle(c, 2.4, Color(0, 0, 0, 0.5))
 	draw_circle(c, 1.5, tint)
-	if focused:
+	if focused and not scope:
 		draw_arc(c, _gap + 14.0, 0, TAU, 48, Color(0, 0, 0, 0.35), 3.0, true)
 		draw_arc(c, _gap + 14.0, 0, TAU, 48, Color(tint, 0.5), 1.2, true)
 	if _hit > 0.0:
@@ -119,6 +126,31 @@ func _draw() -> void:
 			_center(FONTS.title(), at, _shout, 26, Color(AMBER, alpha))
 		_center(FONTS.body(), at + Vector2(0, 24), _shout_sub, 19, Color(1, 1, 1, alpha))
 	_draw_rows()
+
+## Ekranın kenarı açık kalır. Dürbünün içi ikinci bir 3B sahne gerektirmez.
+func _scope(c: Vector2, tint: Color) -> void:
+	var r := size.y * 0.284
+	var ink := Color(0.008, 0.016, 0.022, 0.9)
+	var cold := Color(0.56, 0.94, 0.91, 0.88)
+	for ring in 4:
+		draw_arc(c, r + ring * 6.0, 0, TAU, 112, Color(ink, 0.54 - ring * 0.12), 6.4, true)
+	draw_arc(c, r, 0, TAU, 112, ink, 5.0, true)
+	draw_arc(c, r - 3.2, 0, TAU, 112, Color(cold, 0.7), 1.2, true)
+	for i in 60:
+		var a := Vector2.from_angle(i * TAU / 60.0)
+		draw_line(c + a * (r - 4.0), c + a * (r - (15.0 if i % 5 == 0 else 9.0)), ink, 1.6, true)
+	for axis in [Vector2.RIGHT, Vector2.LEFT, Vector2.UP, Vector2.DOWN]:
+		var side: Vector2 = axis.orthogonal()
+		draw_line(c + axis * 20, c + axis * (r - 8), ink, 1.6, true)
+		draw_line(c + axis * (r * 0.66), c + axis * (r - 6), ink, 4.0, true)
+		for n in range(2, 9):
+			var mark: Vector2 = c + axis * (r * 0.07 * n)
+			var w := 6 if n % 2 == 0 else 3
+			draw_line(mark - side * w, mark + side * w, ink, 1.6)
+	draw_circle(c, 2.3, RED if tint == RED else cold)
+	var p := c + Vector2(0, r * 0.75)
+	draw_rect(Rect2(p - Vector2(57, 14), Vector2(114, 28)), ink)
+	_center(FONTS.body(), p + Vector2(0, 6), "3×    /    " + ("%d m" % _meters if _meters >= 0 else "90+ m"), 18, cold)
 
 func _draw_rows() -> void:
 	var font := FONTS.body()

@@ -61,7 +61,7 @@ func _choose(id: String) -> void:
 		return
 	var player := get_tree().get_first_node_in_group("player")
 	if is_instance_valid(player):
-		player._apply_saved_character()
+		player.change_loadout()
 	_refresh()
 
 func _refresh() -> void:

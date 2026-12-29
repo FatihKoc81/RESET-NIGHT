@@ -76,6 +76,10 @@ func _draw() -> void:
 			draw_circle(q, 4.4, Color(RED, 1.0 if near else loud))
 			if loud > 0.0:
 				draw_arc(q, 4.0 + (1.0 - loud) * 13.0, 0, TAU, 20, Color(RED, loud * 0.8), 1.6, true)
+	if _player.marker_left > 0.0:
+		var mark := c + _spot(_player.squad_marker).limit_length(radius - 10.0)
+		draw_arc(mark, 9.0, 0, TAU, 24, Color.WHITE, 2.0, true)
+		_mark(mark, Color("#ff5033"), 5.0, true)
 	if float(_player.scan_time) > 0.0:
 		var k: float = _player.scan_time
 		var mint := Color("#7dffd4")
@@ -83,6 +87,13 @@ func _draw() -> void:
 		for point in _player.contacts:
 			draw_circle(c + _spot(point).limit_length(radius - 6.0), 4.4, Color(1.0, 0.35, 0.2, minf(1.0, k)))
 	if is_instance_valid(_director):
+		if _director.lifeline.visible:
+			var point := c + _spot(_director.lifeline.site).limit_length(radius - 10.0)
+			var tint := Color("#52e5dd")
+			draw_circle(point, 8.0, Color("#092c39"))
+			draw_arc(point, 7, 0, TAU, 20, tint, 1.5, true)
+			draw_line(point + Vector2.LEFT * 4, point + Vector2.RIGHT * 4, tint, 2.4)
+			draw_line(point + Vector2.UP * 4, point + Vector2.DOWN * 4, tint, 2.4)
 		var goal: Vector3 = _director.get_objective_position()
 		if goal != Vector3.INF:
 			_mark(c + _spot(goal).limit_length(radius - 9.0), AMBER, 7.0, true)

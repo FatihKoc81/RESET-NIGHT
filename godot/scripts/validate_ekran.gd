@@ -16,7 +16,7 @@ func frames(n: int) -> void:
 		await process_frame
 
 func _run() -> void:
-	root.size = Vector2i(2400, 1080)
+	root.size = Vector2i(1920, 1080) if OS.get_environment("RN_TV") == "1" else Vector2i(2400, 1080)
 	var records := ConfigFile.new()
 	records.set_value("years", "open", 10)
 	records.save("user://records.cfg")
@@ -33,7 +33,9 @@ func _run() -> void:
 	for page in ["weapons", "equipment", "character", "garage", "profile", "market", "messages", "settings", "missions", "achievements", "ranking", "event", "rewards", "coop"]:
 		current_scene._on_home_action(page)
 		await _look(page)
-	for gun in ["tufek", "makineli", "kalas", "standard", "breach", "pistol", "bat"]:
+	current_scene._show_controls()
+	await _look("Nişan ve hareket")
+	for gun in ["durbunlu", "tufek", "makineli", "kalas", "standard", "breach", "pistol", "bat"]:
 		current_scene._show_weapons(gun)
 		await _look("silah " + gun)
 	for tab in ["silah", "kiyafet", "gelistir", "takas"]:
@@ -79,6 +81,7 @@ func _match() -> void:
 	await _look("cephanelik")
 	hud._close_store()
 	hud.toggle_pause()
+	d.lifeline.unpack([2,45.0,1.0,0,0,0], true)
 	d.kills = 412
 	d.score = 128450
 	d._end(true)

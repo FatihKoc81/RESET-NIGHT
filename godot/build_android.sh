@@ -62,5 +62,5 @@ APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V 
 "$APKSIGNER" verify --verbose "$OUTPUT_APK"
 "$APKSIGNER" verify --print-certs "$OUTPUT_APK"
 echo "APK_PACKAGE=com.fatihkoc.resetnight.godot3d.internet"
-echo "APK_VERSION=1.31.9-test (68)"
+echo "APK_VERSION=1.32.0-test (71)"
 echo "APK_PATH=$OUTPUT_APK"

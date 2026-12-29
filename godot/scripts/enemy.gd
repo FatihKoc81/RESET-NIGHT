@@ -61,6 +61,36 @@ var charging:= 0.0
 var display_name:= ""
 
 var hunting:= false
+var last_sound := Vector3.INF
+var search_left := 0.0
+var _alert := 0.0
+
+func investigate(point: Vector3, reach: float) -> void:
+	if dead or hunting or global_position.distance_squared_to(point) > reach * reach:
+		return
+	last_sound = point
+	search_left = 4.5
+	wander_timer = 0.0
+
+func _can_detect(distance: float, offset: Vector3) -> bool:
+	if hunting or distance < 1.8:
+		return true
+	var light: bool = target.get("flashlight_on") == true
+	var crouch: bool = target.get("crouched") == true
+	var speed := Vector2(target.velocity.x, target.velocity.z).length() if target is CharacterBody3D else 0.0
+	var step_range := hearing_range * (0.17 if crouch else (1.0 if speed > 5.6 else 0.48))
+	if speed > 0.8 and distance < step_range:
+		investigate(target.global_position, step_range)
+	var facing := (-global_basis.z).dot(offset / maxf(distance, 0.01))
+	var view := base_detection_range * (1.7 if light else (0.62 if crouch else 1.0))
+	if not light and facing < -0.1 and _alert <= 0.0:
+		view *= 0.28
+	if distance > view or not _has_line_of_sight():
+		return false
+	_alert = 1.35
+	last_sound = target.global_position
+	search_left = 3.5
+	return true
 var _planar:= Vector2.ZERO
 var _target_yaw:= 0.0
 var _los_timer:= 0.0
@@ -233,6 +263,8 @@ func _physics_process(delta: float) -> void:
 	_slot_rejoin_cooldown = maxf(0.0, _slot_rejoin_cooldown - delta)
 	wander_timer -= delta
 	_los_timer -= delta
+	search_left = maxf(0.0, search_left - delta)
+	_alert = maxf(0.0, _alert - delta)
 	knock = knock.move_toward(Vector3.ZERO, 14.0 * delta)
 	if not is_instance_valid(target):
 		target = get_tree().get_first_node_in_group("player")
@@ -265,10 +297,7 @@ func _physics_process(delta: float) -> void:
 		_laser_off()
 		_wander(delta)
 	else:
-		var detection_range:= base_detection_range
-		if target.get("flashlight_on"):
-			detection_range *= 1.7
-		var aware:= hunting or (distance <= detection_range and _has_line_of_sight()) or distance <= hearing_range
+		var aware := _can_detect(distance, offset)
 		var waypoint:= _route_waypoint() if aware else Vector3.INF
 		if aware and waypoint != Vector3.INF:
 			_aim_left = 0.0
@@ -283,6 +312,17 @@ func _physics_process(delta: float) -> void:
 				shooting = _sniper_behaviour(delta, offset, distance)
 			else:
 				_melee_behaviour(delta, offset, distance)
+		elif search_left > 0.0 and last_sound.is_finite():
+			# Devriye son sesi araştırır. Duvarın arkasındaki hedefi takip etmez.
+			_aim_left = 0.0
+			_laser_off()
+			if global_position.distance_squared_to(last_sound) > 1.3:
+				var path := _route_waypoint(last_sound)
+				_go_to(last_sound if path == Vector3.INF else path)
+			else:
+				velocity.x = 0
+				velocity.z = 0
+				_target_yaw += delta * 1.55
 		else:
 			_wander(delta)
 
@@ -456,13 +496,13 @@ func _fit_body() -> void:
 var _map: Node = null
 var _map_checked:= false
 
-func _route_waypoint() -> Vector3:
+func _route_waypoint(spot := Vector3.INF) -> Vector3:
 	if not _map_checked:
 		_map_checked = true
 		_map = get_tree().get_first_node_in_group("karakol_map")
 	if _map == null or not is_instance_valid(target):
 		return Vector3.INF
-	return _map.route(global_position, target.global_position)
+	return _map.route(global_position, target.global_position if spot == Vector3.INF else spot)
 
 func _go_to(point: Vector3) -> void:
 	var offset:= point - global_position
@@ -533,6 +573,8 @@ func _check_stuck(delta: float, distance: float, player_dead: bool) -> void:
 
 static var _crowd_frame:= -1
 static var _crowd: Array[Node] = []
+static var _hunters_frame := -1
+static var _hunters_count := 0
 
 func _neighbours() -> Array[Node]:
 	var frame:= Engine.get_physics_frames()
@@ -542,10 +584,15 @@ func _neighbours() -> Array[Node]:
 	return _crowd
 
 func _hunters_left() -> int:
+	var frame := Engine.get_physics_frames()
+	if frame == _hunters_frame:
+		return _hunters_count
+	_hunters_frame = frame
 	var count:= 0
 	for other in _neighbours():
 		if is_instance_valid(other) and bool(other.get("hunting")) and not bool(other.get("dead")):
 			count += 1
+	_hunters_count = count
 	return count
 
 func _face(direction: Vector3) -> void:

@@ -326,7 +326,7 @@ func _update_touch_visibility() -> void:
 	var cinematic:= _in_cinematic()
 	for button in _touch_buttons:
 		if is_instance_valid(button) and button != _search:
-			button.visible = touch_mode and not cinematic
+			button.visible = touch_mode and not cinematic and (button != _fire_left or MobileInputManager.left_trigger)
 	var joystick:= get_node_or_null("MobileControls") as CanvasItem
 	if joystick != null:
 		joystick.visible = touch_mode and not cinematic
@@ -445,7 +445,7 @@ func _update_actions() -> void:
 	if MobileInputManager.auto_fire and touch_mode and not get_tree().paused and not _was_cinematic:
 		var director:= get_tree().get_first_node_in_group("director")
 		if is_instance_valid(director) and is_instance_valid(director._battle) and director._battle.on_enemy():
-			_fire(player.weapon_slot == 1)
+			_fire(true)
 	var best: Node3D
 	var best_distance:= SEARCH_RANGE
 	for container in get_tree().get_nodes_in_group("loot_containers"):

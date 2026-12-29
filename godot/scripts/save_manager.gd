@@ -103,6 +103,8 @@ func save_game() -> bool:
             "flashlight_on": bool(player.flashlight_on),
             "shotgun_ammo": int(player.shotgun_ammo),
             "shotgun_reserve": int(player.shotgun_reserve),
+            "primary": str(player.primary_id),
+            "weapon_slot": int(player.weapon_slot),
             "rifle_ammo": int(player.rifle_ammo),
             "rifle_reserve": int(player.rifle_reserve),
             "bat_durability": float(player.bat_durability)
@@ -178,8 +180,14 @@ func load_game() -> bool:
     player.flashlight.set_enabled(player.flashlight_on)
     player.shotgun_ammo = int(stats.get("shotgun_ammo", 2))
     player.shotgun_reserve = int(stats.get("shotgun_reserve", 20))
-    player.rifle_ammo = int(stats.get("rifle_ammo", player.rifle_ammo))
-    player.rifle_reserve = int(stats.get("rifle_reserve", player.rifle_reserve))
+    var arsenal := preload("res://scripts/arsenal.gd")
+    var previous := str(stats.get("primary", "tufek"))
+    var old_size := int(arsenal.gun(previous if arsenal.is_primary(previous) else "tufek").mag)
+    var new_size := int(arsenal.gun(player.primary_id).mag)
+    var scale := float(new_size) / old_size
+    player.rifle_ammo = clampi(floori(float(stats.get("rifle_ammo", old_size)) * scale), 0, new_size)
+    player.rifle_reserve = maxi(0, floori(float(stats.get("rifle_reserve", old_size * 4)) * scale))
+    player.equip_slot(clampi(int(stats.get("weapon_slot", 0)), 0, 1))
     player.bat_durability = clampf(float(stats.get("bat_durability", 100.0)), 0.0, 100.0)
     var bag: Node = player.get_node_or_null("InventoryManager")
     if is_instance_valid(bag):

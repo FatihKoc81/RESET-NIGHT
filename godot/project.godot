@@ -54,6 +54,9 @@ Sfx="*res://scripts/sfx.gd"
 UiFonts="*res://scripts/ui_fonts.gd"
 PlayerProfile="*res://scripts/player_profile.gd"
 
+[input_devices]
+sensors/enable_gyroscope=true
+
 [input]
 move_forward={"deadzone":0.2,"events":[Object(InputEventKey,"physical_keycode":87)]}
 move_back={"deadzone":0.2,"events":[Object(InputEventKey,"physical_keycode":83)]}

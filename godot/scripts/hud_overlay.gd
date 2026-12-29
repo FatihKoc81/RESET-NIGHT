@@ -39,6 +39,7 @@ func _draw() -> void:
 		_draw_compass(camera)
 		_draw_objective(camera)
 		_draw_threats(camera)
+		_draw_radio(camera)
 	if is_instance_valid(_hud) and not bool(_hud.get("touch_mode")):
 		_draw_pad_prompt()
 
@@ -110,6 +111,43 @@ func _draw_compass(camera: Camera3D) -> void:
 		if goal != Vector3.INF:
 			var off:= wrapf(_bearing(goal - _player.global_position) - facing, -180.0, 180.0)
 			_diamond(Vector2(c.x + clampf(off / span, -1.0, 1.0) * half, c.y - 10.0), 5.5, AMBER)
+
+func _draw_radio(camera: Camera3D) -> void:
+	if not is_instance_valid(_director) or _director.finished:
+		return
+	var radio: Node3D = _director.lifeline
+	if radio.visible:
+		var tint := Color("#ffbc59") if radio.exposed else Color("#54e6de")
+		var base := Vector2(212.0 + float(_hud.inset_left), 114.0)
+		var box := Rect2(base, Vector2(224, 34))
+		_slab(box, 6.0, Color(0.02, 0.065, 0.09, 0.87))
+		draw_line(base + Vector2(15, 11), base + Vector2(15, 23), tint, 3.0)
+		draw_line(base + Vector2(9, 17), base + Vector2(21, 17), tint, 3.0)
+		_text(FONTS.body(), base + Vector2(122, 23), radio.status(_player), 17, tint)
+		_slab(Rect2(base + Vector2(0, 32), Vector2(221.0 * radio.charge, 3)), 1.5, tint)
+		if not _player.scoped() and _player.global_position.distance_to(radio.site) > 3.0:
+			_pin(camera, radio.site + Vector3.UP * 2.45, tint, true)
+	if _player.marker_left > 0.0:
+		_pin(camera, _player.squad_marker + Vector3.UP * 2.25, Color("#ff6843"), false)
+
+func _pin(camera: Camera3D, at: Vector3, tint: Color, rescue: bool) -> void:
+	var area := Rect2(Vector2(320, 195), size - Vector2(655, 418))
+	var p := camera.unproject_position(at) if not camera.is_position_behind(at) else Vector2.INF
+	if not area.has_point(p):
+		var dir := _flat_dir(camera, at - _player.global_position)
+		p = _edge(area, dir)
+		var right := dir.orthogonal()
+		draw_colored_polygon(PackedVector2Array([p + dir * 21.0, p + dir * 12 + right * 6, p + dir * 12 - right * 6]), tint)
+	if p.distance_to(size * 0.5) < 38:
+		p.y -= 48.0
+	draw_circle(p, 11.0, Color(0.018, 0.07, 0.09, 0.85))
+	draw_arc(p, 10.0, 0, TAU, 22, tint, 2.0, true)
+	if rescue:
+		draw_line(p - Vector2(5, 0), p + Vector2(5, 0), tint, 3.0)
+		draw_line(p - Vector2(0, 5), p + Vector2(0, 5), tint, 3.0)
+	else:
+		_diamond(p, 5, tint)
+	_text(FONTS.body(), p + Vector2(0, 29), "%d m" % roundi(_player.global_position.distance_to(at)), 16, tint)
 
 func _draw_objective(camera: Camera3D) -> void:
 	if not is_instance_valid(_director) or not _director.has_method("get_objective_position"):

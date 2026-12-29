@@ -3,7 +3,7 @@ extends Node
 ## iner, rahatlayınca seçilen grafik seviyesinin üst sınırına kadar geri çıkar.
 ## Arayüz hep tam çözünürlüktedir. Yalnız telefonda çalışır.
 
-const LOW := 38.0
+const LOW := 44.0
 const HIGH := 57.0
 const STEP := 0.06
 const FLOOR := 0.48
@@ -11,6 +11,7 @@ const CEILING := 0.60
 const WINDOW := 2.0
 
 var _limit := CEILING
+var _slow := 0
 
 var _time := 0.0
 var _frames := 0
@@ -19,6 +20,7 @@ var _wait := 4.0
 
 func configure(limit: float) -> void:
 	_limit = clampf(limit, FLOOR, 1.0)
+	_slow = 0
 	_good = 0
 	_time = 0.0
 	_frames = 0
@@ -35,12 +37,23 @@ func _process(delta: float) -> void:
 		return
 	_time += delta
 	_frames += 1
+	if delta > 0.032:
+		_slow += 1
 	if _time < WINDOW:
 		return
 	var fps := float(_frames) / _time
+	# Ortalama iyi olsa bile sık takılan cihazda gereksiz çözünürlük artışını bastır.
+	if _slow * 6 > _frames:
+		fps = minf(fps, LOW - 1.0)
+	elif _slow > 3:
+		fps = minf(fps, HIGH)
+	_slow = 0
 	_time = 0.0
 	_frames = 0
-	get_viewport().scaling_3d_scale = next_scale(fps, get_viewport().scaling_3d_scale)
+	var viewport := get_viewport()
+	var desired := next_scale(fps, viewport.scaling_3d_scale)
+	if not is_equal_approx(desired, viewport.scaling_3d_scale):
+		viewport.scaling_3d_scale = desired
 
 ## Ölçülen kare hızına göre bir sonraki 3B çözünürlük oranı.
 func next_scale(fps: float, now: float) -> float:

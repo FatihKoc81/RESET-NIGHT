@@ -13,6 +13,16 @@ const ALIAS := {"bat": "sopa", "shotgun": "ates", "focus": "nisan", "scan": "tar
 const GUN_ORDER := ["tufek", "makineli", "kalas", "shotgun", "pistol", "sopa"]
 static var _sheet: Texture2D
 static var _guns: Texture2D
+static var _scope_icon: Texture2D
+
+static func scope_icon() -> Texture2D:
+	if _scope_icon == null:
+		# Altı atlas hücresini ve eski kayıtları değiştirmeyen tek renk arayüz simgesi.
+		var art := '<svg xmlns="http://www.w3.org/2000/svg" width="384" height="144"><path fill="white" d="M15 65L60 62L78 70H110L120 60H221L237 67H332V63H370V77H332V73H241L219 81H189L186 107L163 104L165 83H137L125 110L107 108L114 84L91 82L46 98L14 104Z M108 34H128L145 40H179L207 31H220V55H207L183 47H175V61H164V47H143V61H133V47L108 52Z M151 32H170V42H151Z M231 81H239L270 111H261Z"/></svg>'
+		var image := Image.new()
+		image.load_svg_from_string(art)
+		_scope_icon = ImageTexture.create_from_image(image)
+	return _scope_icon
 
 static func has_icon(name: String) -> bool:
 	return str(ALIAS.get(name, name)) in ORDER
@@ -28,6 +38,9 @@ static func draw_icon(ci: CanvasItem, name: String, c: Vector2, s: float, col: C
 
 ## Silah silueti; kutuya oranı bozulmadan sığar.
 static func draw_gun(ci: CanvasItem, model: String, box: Rect2, col: Color) -> void:
+	if model == "durbunlu":
+		ci.draw_texture_rect(scope_icon(), box, false, col)
+		return
 	var index := GUN_ORDER.find(model)
 	if index < 0:
 		return

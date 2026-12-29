@@ -47,6 +47,8 @@ const SCAN_RANGE:= 32.0
 const SCAN_COOLDOWN:= 20.0
 var focused:= false
 var scan_wait:= 0.0
+var squad_marker := Vector3.INF
+var marker_left := 0.0
 var scan_time:= 0.0
 var contacts: Array[Vector3] = []
 var reload_timer:= 0.0
@@ -131,7 +133,7 @@ func _apply_profile_upgrades() -> void:
 	max_health += 20.0 * _upgrade("armor")
 	health = max_health
 	shotgun_reserve += 8 * _upgrade("ammo")
-	rifle_reserve += 30 * _upgrade("ammo")
+	rifle_reserve += int(ARSENAL.gun(primary_id).mag) * _upgrade("ammo")
 	molotov_count += _upgrade("molotov")
 	bat_damage_mult = 1.0 + 0.15 * _upgrade("bat")
 
@@ -172,6 +174,28 @@ func _apply_saved_character() -> void:
 	if visual.has_method("sling"):
 		visual.sling([str(ARSENAL.gun(primary_id).model), str(ARSENAL.gun(secondary_id).model)])
 
+## Mağazada kıyafet ya da silah değiştirerek bedava şarjör alınamaz.
+func change_loadout() -> void:
+	var old_size := int(ARSENAL.gun(primary_id).mag)
+	var mag := rifle_ammo
+	var spare := rifle_reserve
+	_apply_saved_character()
+	var new_size := int(ARSENAL.gun(primary_id).mag)
+	rifle_ammo = floori(float(mag * new_size) / old_size)
+	rifle_reserve = floori(float(spare * new_size) / old_size)
+	rifle_reload = 0.0
+	reload_timer = 0.0
+	heat = 0.0
+	_bolt_delay = 0.0
+	$WeaponPivot/Gun3D.configure(current_gun_id())
+	_visual().set_weapon(str(current_gun().model))
+
+func scoped() -> bool:
+	return focused and weapon_slot == 0 and primary_id == "durbunlu" and roll_left <= 0.0 and rifle_reload <= 0.0 and _swap_left <= 0.0
+
+func look_factor() -> float:
+	return (0.22 if scoped() else 0.5) * MobileInputManager.aim_scale if focused else 1.0
+
 func _find_hud() -> void:
 	if local_slot > 0 and LocalGamepad.active:
 		hud = null
@@ -186,7 +210,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if dead or controls_locked:
 		return
 	if event is InputEventMouseMotion and not OS.has_feature("mobile"):
-		var sensitivity:= 0.0015 if focused else 0.003
+		var sensitivity:= 0.003 * look_factor()
 		rotation.y -= event.relative.x * sensitivity
 		$CameraPivot.rotation.x = clampf($CameraPivot.rotation.x - event.relative.y * sensitivity, deg_to_rad(-55), deg_to_rad(35))
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
@@ -200,6 +224,9 @@ func toggle_focus() -> void:
 
 func current_gun() -> Dictionary:
 	return ARSENAL.gun(primary_id if weapon_slot == 0 else secondary_id)
+
+func current_primary_size() -> int:
+	return int(ARSENAL.gun(primary_id).mag)
 
 func current_gun_id() -> String:
 	return primary_id if weapon_slot == 0 else secondary_id
@@ -275,7 +302,9 @@ func roll() -> void:
 func aim_spread() -> float:
 	var gun:= current_gun()
 	var moving:= clampf(Vector2(velocity.x, velocity.z).length() / 8.0, 0.0, 1.0)
-	return (float(gun.spread) + heat + moving * 0.012) * (0.38 if focused else (0.75 if crouched else 1.0))
+	if scoped():
+		return (0.0016 + heat + moving * 0.016) * (0.58 if crouched else 1.0)
+	return (float(gun.spread) + heat + moving * 0.012) * (0.38 if focused else 1.0) * (0.75 if crouched else 1.0)
 
 func scan_area() -> void:
 	if dead or controls_locked or scan_wait > 0.0:
@@ -285,9 +314,34 @@ func scan_area() -> void:
 
 	contacts.clear()
 	for enemy in get_tree().get_nodes_in_group("enemies"):
-		if enemy is Node3D and not enemy.is_queued_for_deletion() and global_position.distance_to(enemy.global_position) <= SCAN_RANGE:
+		if enemy is Node3D and not bool(enemy.get("dead")) and not enemy.is_queued_for_deletion() and global_position.distance_to(enemy.global_position) <= SCAN_RANGE:
 			contacts.append(enemy.global_position)
+	if NetworkManager.live and not NetworkManager.is_host:
+		NetworkManager.team.use(5)
+	else:
+		var hit: Dictionary = $WeaponPivot/Gun3D.sight(self, camera)
+		if order_focus(hit):
+			return
 	_notify("TARAMA  •  32 m içinde %d düşman" % contacts.size())
+
+func order_focus(hit: Dictionary) -> bool:
+	var foe := hit.get("collider") as Node3D
+	if not is_instance_valid(foe) or not foe.is_in_group("enemies") or foe.dead:
+		return false
+	for unit in get_tree().get_nodes_in_group("allies"):
+		if unit.has_method("mark"):
+			unit.mark(foe)
+	for ally in get_tree().get_nodes_in_group("player"):
+		ally.show_marker(foe.global_position)
+	if NetworkManager.live and NetworkManager.is_host:
+		NetworkManager.cue.rpc("focus", 0, foe.global_position)
+	return true
+
+func show_marker(point: Vector3) -> void:
+	squad_marker = point
+	marker_left = 5.0
+	_notify("EKİP  •  İşaretli hedefe odaklan")
+	_sfx("radio", -12.0)
 
 func _load_shell(delta: float) -> void:
 	if reload_timer <= 0.0:
@@ -325,23 +379,28 @@ func _update_camera_fx(delta: float) -> void:
 	if pivot == null:
 		return
 	_shake = maxf(0.0, _shake - delta * 2.8)
-	var s:= _shake * _shake
+	var s:= _shake * _shake * (0.12 if MobileInputManager.low_motion else 1.0)
 	_sway += delta * (1.0 + Vector2(velocity.x, velocity.z).length() * 1.35)
 	var step:= clampf(Vector2(velocity.x, velocity.z).length() / 6.0, 0.0, 1.0) * (0.35 if focused else 1.0)
 	var breath:= Vector3(sin(_sway * 0.9) * 0.004, sin(_sway * 1.7) * 0.005, 0.0)
 	var walk:= Vector3(sin(_sway * 1.15) * 0.016, absf(sin(_sway * 1.15)) * -0.02, 0.0) * step
+	if MobileInputManager.low_motion or scoped():
+		walk *= 0.15
+		breath *= 0.2
 	pivot.position = _pivot_base + breath + walk + Vector3(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0), 0.0) * s * 0.12
 	_recoil = maxf(0.0, _recoil - delta * 4.5)
 	if _climb > 0.0 and shotgun_timer <= 0.0 and _since_shot > 0.14:
 		# Seri bitince namlu yavaşça eski yerine iner.
 		var back:= minf(_climb, delta * 0.09)
 		_climb -= back
-		pivot.rotation.x -= back
+		pivot.rotation.x = maxf(deg_to_rad(-55), pivot.rotation.x - back)
 	if is_instance_valid(camera):
-		camera.rotation.x = deg_to_rad(3.2) * _recoil * _recoil
+		camera.rotation.x = deg_to_rad(0.6 if MobileInputManager.low_motion else 3.2) * _recoil * _recoil
 
 var _sway:= 0.0
 var _since_shot:= 9.0
+var _sprint_spent := false
+var _bolt_delay := 0.0
 
 func _process(delta: float) -> void:
 	_smooth_camera_arm(delta)
@@ -398,13 +457,18 @@ func _physics_process(delta: float) -> void:
 	_load_shell(delta)
 	_load_magazine(delta)
 	_since_shot += delta
+	if _bolt_delay > 0.0:
+		_bolt_delay = maxf(0.0, _bolt_delay - delta)
+		if _bolt_delay == 0.0 and weapon_slot == 0 and rifle_reload <= 0.0:
+			_sfx("bolt", -6.0)
 	_swap_left = maxf(0.0, _swap_left - delta)
 	heat = maxf(0.0, heat - delta * (0.03 if _since_shot < 0.18 else 0.11))
 	scan_wait = maxf(0.0, scan_wait - delta)
 	scan_time = maxf(0.0, scan_time - delta)
+	marker_left = maxf(0.0, marker_left - delta)
 	if _pad_local():
 		var look := LocalGamepad.look(local_slot)
-		var rate := 2.8 * (0.5 if focused else 1.0)
+		var rate := 2.8 * look_factor()
 		PadLook.apply_look(self, $CameraPivot, look, rate * MobileInputManager.touch_sensitivity / MobileInputManager.DEFAULT_SENSITIVITY, delta, MobileInputManager.invert_pad_vertical)
 	if _pressed("focus_aim"):
 		toggle_focus()
@@ -425,7 +489,14 @@ func _physics_process(delta: float) -> void:
 
 	var gamepad_sprint: bool = is_instance_valid(mobile_input) and mobile_input.has_method("is_sprint_requested") and mobile_input.is_sprint_requested()
 	var wants_sprint: bool = (LocalGamepad.held(local_slot, "sprint") or input.length() >= 0.88) if _pad_local() else Input.is_key_pressed(KEY_SHIFT) or (OS.has_feature("mobile") and touch_magnitude >= 0.88) or gamepad_sprint
-	var sprinting: bool = not focused and wants_sprint and input.length() > 0.08 and stamina > 1.0
+	# Yorulunca her karede koşu/yürüyüş arasında gidip gelme.
+	if stamina <= 1.0:
+		_sprint_spent = true
+	elif stamina >= 28.0 or not wants_sprint:
+		_sprint_spent = false
+	var sprinting: bool = not focused and wants_sprint and input.length() > 0.08 and not _sprint_spent and roll_left <= 0.0
+	if crouched and touch_magnitude > 0.0:
+		sprinting = false
 	if sprinting and crouched:
 		set_crouch(false)
 	if sprinting:
@@ -433,8 +504,11 @@ func _physics_process(delta: float) -> void:
 	else:
 		stamina = minf(100.0, stamina + 19.0 * delta)
 	var current_speed:= move_speed * (0.58 if focused else (1.55 if sprinting else 1.0)) * (0.62 if crouched and not focused else 1.0)
+	if not sprinting:
+		current_speed *= lerpf(0.24, 1.0, clampf((input.length() - 0.08) / 0.80, 0.0, 1.0))
 	if is_instance_valid(camera):
-		camera.fov = lerpf(camera.fov, 38.0 if focused else (58.0 if sprinting else 52.0), 1.0 - exp(-9.0 * delta))
+		var fov_target := 18.5 if scoped() else (38.0 if focused else (58.0 if sprinting and not MobileInputManager.low_motion else 52.0))
+		camera.fov = lerpf(camera.fov, fov_target, 1.0 - exp(-12.0 * delta))
 	var direction:= (global_transform.basis * Vector3(input.x, 0, input.y)).normalized()
 	if roll_left > 0.0:
 		roll_left = maxf(0.0, roll_left - delta)
@@ -494,16 +568,17 @@ func _footsteps(delta: float, sprinting: bool) -> void:
 		_stride -= stride_len
 		var sfx:= get_node_or_null("/root/Sfx")
 		if sfx != null and sfx.has_method("step"):
-			sfx.step(-11.0 if sprinting else -14.0)
+			sfx.step(-24.0 if crouched else (-11.0 if sprinting else -14.0))
 
 ## Bir birim: ikinci silaha bir fişek, ana silaha beş mermi.
 const ROUNDS_PER_SHELL:= 5
 
 func add_ammo(amount: int) -> void:
+	var rounds := amount * (1 if primary_id == "durbunlu" else ROUNDS_PER_SHELL)
 	shotgun_reserve += amount
-	rifle_reserve += amount * ROUNDS_PER_SHELL
+	rifle_reserve += rounds
 	_sfx("pickup", -8.0)
-	_notify("+%d mermi, +%d %s" % [amount * ROUNDS_PER_SHELL, amount, "tabanca mermisi" if secondary_id == "pistol" else "kartuş"])
+	_notify("+%d mermi, +%d %s" % [rounds, amount, "tabanca mermisi" if secondary_id == "pistol" else "kartuş"])
 
 func add_first_aid(amount: int) -> void:
 	var overflow: int = $InventoryManager.add_item("first_aid", amount)
@@ -671,13 +746,14 @@ func fire_rifle(pressed:= true) -> void:
 	var gun:= get_node_or_null("WeaponPivot/Gun3D")
 	if not is_instance_valid(gun):
 		return
-	gun.bloom = heat + clampf(Vector2(velocity.x, velocity.z).length() / 8.0, 0.0, 1.0) * 0.012
-	if crouched:
-		gun.bloom -= float(gun.spread) * 0.25
+	if not pressed and not bool(current_gun().auto):
+		return
 	if not gun.fire(self, camera, focused):
 		return
 	var stats:= current_gun()
 	rifle_ammo -= 1
+	if primary_id == "durbunlu" and rifle_ammo > 0:
+		_bolt_delay = 0.4
 	heat = minf(HEAT_MAX, heat + float(stats.bloom))
 	_after_shot(stats)
 	if rifle_ammo == 0:

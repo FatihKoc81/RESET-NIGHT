@@ -178,6 +178,8 @@ func _process(_delta: float) -> void:
 		badges[i].text = "OYUNCU %d • %s" % [i + 1, LocalGamepad.seat_name(i + 1)]
 		details[i].text = "CAN %d/%d  •  ENERJİ %d\nMERMİ %d/%d" % [roundi(p.health), roundi(p.max_health), roundi(p.stamina), int(ammo[0]), int(ammo[2])]
 		notes[i].text = LocalGamepad.message(i + 1)
+		if is_instance_valid(director) and director.lifeline.visible and notes[i].text.is_empty():
+			notes[i].text = director.lifeline.status(p)
 	disconnected.visible = LocalGamepad.ready_count() < 2
 	if disconnected.visible and not get_tree().paused and not (is_instance_valid(director) and bool(director.get("finished"))):
 		get_tree().paused = true

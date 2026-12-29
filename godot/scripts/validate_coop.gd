@@ -33,6 +33,10 @@ func _run() -> void:
 	host = args[0] == "host"
 	count = int(args[1])
 	port = int(args[2])
+	var expected := 4 if args.size() > 3 and args[3] == "later" else 2
+	if host and expected == 4:
+		var years := preload("res://scripts/purge_years.gd")
+		years.open_all()
 	Engine.set_meta("rn_anons_heard",not host)
 	change_scene_to_file("res://scenes/ui/MainMenu3D.tscn")
 	for i in range(4): await process_frame
@@ -42,7 +46,8 @@ func _run() -> void:
 		check(net.host_game(port)==OK,"Host")
 		print("HOST READY")
 		await wait_until(func(): return net.connected_peers.size()==count-1,65,"lobby")
-		current_scene._toggle_lobby_chapter()
+		for i in range(expected - 1):
+			current_scene._toggle_lobby_chapter()
 		current_scene._set_side("defense")
 		current_scene._start_coop()
 	else:
@@ -53,7 +58,7 @@ func _run() -> void:
 	var p: CharacterBody3D = team.player
 	var spawner := current_scene.get_node("EnemySpawner")
 	spawner.timer = 300
-	check(net.chapter==2 and d.harbor,"Wrong level")
+	check(net.chapter==expected and d.harbor,"Wrong level")
 	check(team.members.size()==count-1,"Player replicas")
 	check(get_nodes_in_group("allies").size()==4-count,"Bot count")
 	print("LEVEL READY ",team.my_id," roster ",net.roster)
@@ -73,6 +78,13 @@ func _run() -> void:
 		print("REMOTE HIT OK")
 		await wait_until(func(): return d.caches_found>=1,22,"remote crate")
 		print("REMOTE LOOT OK")
+		if expected == 4:
+			await wait_until(func(): return d.lifeline.visible, 3, "Radio signal")
+			p.global_position = d.lifeline.site + Vector3(1.8,0.1,0)
+			p.toggle_flashlight()
+			d.lifeline.advance(5.1)
+			check(d.lifeline.bonus()==900, "Silent transmission")
+			await create_timer(.55).timeout
 		for crate in team.crates:
 			crate.searched = true
 		d.tick(.3)
@@ -112,6 +124,8 @@ func _run() -> void:
 				await physics_frame
 			p.controls_locked = false
 		await wait_until(func(): return d.stage==1,35,"shared relay")
+		if expected == 4:
+			check(d.lifeline.bonus()==900, "Shared radio rescue")
 		check(d.caches_found==3 and p.shotgun_reserve>=35,"Shared supplies")
 		if p.get_meta("team_slot")==1:
 			await wait_until(func(): return p.dead,6,"downed")

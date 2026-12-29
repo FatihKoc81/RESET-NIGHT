@@ -119,7 +119,7 @@ func _process(delta: float) -> void:
 		queue_redraw()
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_VISIBILITY_CHANGED and not is_visible_in_tree():
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or (what == NOTIFICATION_VISIBILITY_CHANGED and not is_visible_in_tree()):
 		_touch = -1
 		_mouse = false
 

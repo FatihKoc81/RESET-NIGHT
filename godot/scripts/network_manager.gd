@@ -158,7 +158,8 @@ func start_match(year: int, side: String) -> bool:
 	var ids := PackedInt32Array([1])
 	ids.append_array(PackedInt32Array(connected_peers))
 	multiplayer.multiplayer_peer.refuse_new_connections = true
-	_enter_level.rpc(clampi(year,1,2),side,ids)
+	var years := preload("res://scripts/purge_years.gd")
+	_enter_level.rpc(clampi(year, 1, maxi(2, years.open_until())), side, ids)
 	return true
 
 @rpc("authority","call_local","reliable")

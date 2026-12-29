@@ -19,7 +19,9 @@ func shot(name: String) -> void:
 func _run() -> void:
 	var args := OS.get_cmdline_user_args()
 	out = args[0]
-	if args[1] == "ekran":
+	if args[1] == "hat":
+		await _radio_test()
+	elif args[1] == "ekran":
 		await _screens(int(args[2]))
 	elif args[1] == "gez":
 		for c in args[2].split(","):
@@ -676,3 +678,55 @@ func _screens(part: int) -> void:
 	d._end(true)
 	await create_timer(1.0, true).timeout
 	await shot("bitis")
+
+## Gerçek 3B sahne, sabit test konumları. Menü ve her iki harita.
+func _radio_test() -> void:
+	var profile := root.get_node("PlayerProfile")
+	var quality := preload("res://scripts/graphics_quality.gd")
+	quality.save_quality(quality.HIGH)
+	profile.equip_item("durbunlu")
+	change_scene_to_file("res://scenes/ui/MainMenu3D.tscn")
+	await scene_changed
+	await frames(7)
+	current_scene._show_weapons("durbunlu")
+	await frames(5)
+	await shot("01-gozcu")
+	current_scene._show_controls()
+	await shot("02-ayar")
+	await _night(1, false)
+	var p: Node3D = get_first_node_in_group("player")
+	var d := get_first_node_in_group("director")
+	p.get_node("CameraPivot").rotation.x = deg_to_rad(-1.2)
+	p.toggle_focus()
+	await frames(9)
+	await shot("03-durbun")
+	p.toggle_focus()
+	var pos: Vector3 = d.lifeline.site
+	if not d.lifeline.visible:
+		d.lifeline.unpack([1, 78, 0.0, 0, 0, 0], true)
+	p.global_position = pos + Vector3(1.3, 0.1, 4.2)
+	p.rotation.y = 0.33
+	p.get_node("CameraPivot").rotation.x = deg_to_rad(-4.0)
+	p.toggle_flashlight()
+	await frames(10)
+	await shot("04-son-hat")
+	p.global_position = pos + Vector3(1.2, 0.05, 1.9)
+	p.rotation.y = 0.55
+	p.get_node("CameraPivot").rotation.x = deg_to_rad(-7.0)
+	await frames(12)
+	await shot("05-baglanti")
+	profile.equip_item("tufek")
+	await _night(4, false)
+	p = get_first_node_in_group("player")
+	d = get_first_node_in_group("director")
+	p.global_position = Vector3(0, 0.10, 6.0)
+	p.rotation.y = 0
+	p.get_node("CameraPivot").rotation.x = deg_to_rad(-1.0)
+	d.stage = 2
+	d.wave = d.plan.waves.size()
+	d.wave_active = false
+	d._show_extract_beacon()
+	d.hold_left = float(d.plan.hold) * 0.25
+	d._phase_timer = 0.01
+	await frames(8)
+	await shot("06-safak")

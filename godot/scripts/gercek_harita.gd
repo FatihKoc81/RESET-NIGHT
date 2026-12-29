@@ -103,7 +103,9 @@ void fragment() {
 	vec2 q = wp.xz * 2.6; vec2 hc = floor(q); vec2 fr = fract(q) - 0.5;
 	float rs = fract(sin(dot(hc, vec2(12.98, 78.23))) * 43758.5);
 	float tt = fract(TIME * 1.3 + rs); float dd = length(fr + (vec2(rs, fract(rs * 7.0)) - 0.5) * 0.5);
-	float hal = sin((dd - tt * 0.45) * 60.0) * smoothstep(0.09, 0.0, abs(dd - tt * 0.45)) * (1.0 - tt);
+	// Yağmur halkaları uzakta tek piksellik beyaz parıltılara dönüşmesin.
+	float fade_rain = 1.0 - smoothstep(3.5, 12.0, length(wp - CAMERA_POSITION_WORLD));
+	float hal = sin((dd - tt * 0.45) * 60.0) * (1.0-smoothstep(0.0, 0.09, abs(dd - tt * 0.45))) * (1.0 - tt) * fade_rain;
 	vec2 dir = normalize(fr + 0.0001) * hal * 0.35 * yagmur * max(su, 0.35 * nem);
 	n = normalize(n + (VIEW_MATRIX * vec4(dir.x, 0.0, dir.y, 0.0)).xyz);
 #endif
@@ -186,7 +188,8 @@ void fragment() {
 	float tk = min(min(tm.x, tm.z), max(tm.y, 0.0));
 	vec3 pd = normalize(wp + refl * max(tk, 0.5) - merkez);
 	vec3 yans = pano_al(pd, kaba * 6.5);
-	parla += yans * fr0 * par * par * (0.6 + 1.6 * su);
+	vec3 wet_gloss = yans * fr0 * par * par * (0.6 + 1.6 * su);
+	parla += wet_gloss / (1.0 + 0.14 * max(wet_gloss.r, max(wet_gloss.g, wet_gloss.b)));
 #else
 	parla += pano_al(refl, 2.0 + kaba * 5.0) * fr0 * par * 0.55;
 #endif
@@ -393,10 +396,21 @@ func elektrik(on: bool) -> void:
 	else:
 		set_param("gece", 2.2 if on else 3.4)
 
-func ek_isik(renk: Vector3) -> void:
-	set_param("ek_isik", renk)
+var dawn_fill := Vector3.ZERO
+var lightning := Vector3.ZERO
+
+func pre_dawn(t: float) -> void:
+	dawn_fill = Vector3(0.62, 0.50, 0.44) * t * t
 	if hacim != null:
-		hacim.ek_isik(renk)
+		hacim.safak_orani(t)
+	ek_isik(lightning)
+
+func ek_isik(renk: Vector3) -> void:
+	lightning = renk
+	var combined := dawn_fill + lightning
+	set_param("ek_isik", combined)
+	if hacim != null:
+		hacim.ek_isik(combined)
 
 func set_param(key: String, value: Variant) -> void:
 	for m in materials:

@@ -18,7 +18,7 @@ func _home() -> Vector2:
     return Vector2(maxf(screen_size.x * 0.14, RADIUS + 40.0), screen_size.y * 0.74)
 
 func _input(event: InputEvent) -> void:
-    if not OS.has_feature("mobile") or not is_instance_valid(_input_manager):
+    if not is_visible_in_tree() or not OS.has_feature("mobile") or not is_instance_valid(_input_manager):
         return
     var screen_size := get_viewport_rect().size
     if event is InputEventScreenTouch:
@@ -44,8 +44,17 @@ func _update_move(point: Vector2) -> void:
     _input_manager.move_vector = (delta / RADIUS).limit_length(1.0)
     _current = _origin + delta.limit_length(RADIUS)
 
+func _notification(what: int) -> void:
+    if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_PAUSED or (what == NOTIFICATION_VISIBILITY_CHANGED and not is_visible_in_tree()):
+        _touch_index = -1
+        if is_instance_valid(_input_manager):
+            _input_manager.move_vector = Vector2.ZERO
+        queue_redraw()
+
 func _draw() -> void:
     var active := _touch_index != -1
+    if not active and MobileInputManager.floating_stick:
+        return
     var center := _origin if active else _home()
     var knob := _current if active else center
     var a := 1.0 if active else 0.7
