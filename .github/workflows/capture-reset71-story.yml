@@ -16,6 +16,8 @@ jobs:
           mkdir -p output
           curl -fsSL --retry 5 --retry-all-errors 'https://github.com/FatihKoc81/RESET-NIGHT/releases/download/android-test-permanent-1.32.0-v71/RESET.NIGHT_.apk' -o game.apk
           echo '59cf01e71920f8754d548a9404ab7260f586a9d2281e2a9be644fd1609e2ed42  game.apk' | sha256sum --check --strict
+          curl -fsSL --retry 5 --retry-all-errors 'https://github.com/FatihKoc81/RESET-NIGHT/releases/download/android-test-permanent-1.31.11-v70/RESET-NIGHT-1.31.11-Test.apk' -o old.apk
+          echo 'fb07b20ac1308c167c028fbc0cc206545462c14edda9ea80d3dcc9804556719a  old.apk' | sha256sum --check --strict
           sudo chmod a+rw /dev/kvm
           sudo apt-get update -qq
           sudo apt-get install -y -qq ffmpeg fonts-dejavu-core tesseract-ocr
@@ -23,19 +25,45 @@ jobs:
           set -euo pipefail
           pkg=com.fatihkoc.resetnight.godot3d.internet
           adb wait-for-device
+          for i in $(seq 1 30); do
+            if adb shell pm path android 2>/dev/null | grep -q 'package:'; then break; fi
+            sleep 2
+          done
+          sleep 16
+          install_apk() {
+            for i in 1 2 3; do
+              adb wait-for-device
+              if adb push "$1" /data/local/tmp/rn-test.apk && adb shell pm install -r /data/local/tmp/rn-test.apk | grep -F Success; then
+                adb shell rm -f /data/local/tmp/rn-test.apk
+                return 0
+              fi
+              sleep 10
+            done
+            return 1
+          }
+          install_apk old.apk
+          adb shell "run-as $pkg sh -c 'mkdir -p files; echo permanent-lineage > files/upgrade-proof'"
+          install_apk game.apk
+          adb shell run-as "$pkg" cat files/upgrade-proof | grep -F permanent-lineage
+          adb shell dumpsys package "$pkg" | grep -F 'versionCode=71'
+          adb shell settings put secure immersive_mode_confirmations confirmed || true
           adb shell wm size 720x1600
           adb shell wm density 320
-          adb shell settings put secure immersive_mode_confirmations confirmed || true
-          adb install -r game.apk
-          adb shell dumpsys package "$pkg" | grep -F 'versionCode=71'
+          sleep 8
+          adb logcat -c
           adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p "$pkg"
+          trap 'adb logcat -d > output/logcat.txt || true' EXIT
           for i in $(seq 1 35); do
             adb exec-out screencap -p > output/menu.png
             tesseract output/menu.png stdout --psm 11 2>/dev/null | python3 -c 'import sys,unicodedata;print("".join(c for c in unicodedata.normalize("NFD",sys.stdin.read().upper()) if unicodedata.category(c)!="Mn"))' > output/menu.txt
             if grep -Ei 'OYUNA|YUNA|H.KAYE' output/menu.txt; then break; fi
+            if [ "$i" = 10 ] || [ "$i" = 20 ]; then
+              if ! adb shell pidof "$pkg"; then adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p "$pkg"; fi
+            fi
             sleep 4
           done
           grep -Ei 'OYUNA|YUNA|H.KAYE' output/menu.txt
+          sleep 5
           adb shell input keyevent KEYCODE_DPAD_CENTER
           sleep 6
           adb exec-out screencap -p > output/briefing.png
