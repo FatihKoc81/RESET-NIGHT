@@ -1,7 +1,7 @@
 name: RESET NIGHT Test79 configured Test candidate / no public release
 on:
   push:
-    branches: [ candidate/reset-night-presence79-compile-only ]
+    branches: [ candidate/reset-night-presence79-configured ]
     paths: ['.github/workflows/reset-presence79-compile-only.yml']
 permissions:
   contents: read
@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build:
-    if: github.repository == 'FatihKoc81/RESET-NIGHT' && github.ref == 'refs/heads/candidate/reset-night-presence79-compile-only'
+    if: github.repository == 'FatihKoc81/RESET-NIGHT' && github.ref == 'refs/heads/candidate/reset-night-presence79-configured'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
