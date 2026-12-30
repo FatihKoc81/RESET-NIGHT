@@ -1,0 +1,50 @@
+name: RESET NIGHT exact signed configured Test79 offline consent and visual gate
+on:
+  push:
+    branches: ["candidate/reset-night-presence79-native-consent"]
+    paths: [".github/workflows/reset-presence79-native-consent.yml"]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@v4
+        with:
+          name: reset-test79-configured-private-validation
+          run-id: 52791200406
+          github-token: ${{ github.token }}
+      - name: Verify immutable exact artifacts and install offline evidence tools
+        run: |
+          set -euo pipefail
+          echo '98275ebbf4bcbbcb7223d537068bfc434b0ad4bc2eba79854fcf599bb4241e2d  RESET-NIGHT-Test79-CONFIGURED.apk' | sha256sum -c
+          curl -fsSL --retry 4 'https://github.com/FatihKoc81/RESET-NIGHT/releases/download/android-test-permanent-1.32.5-v76/RESET.NIGHT_.apk' -o prior.apk
+          echo '35716a3f1f2033518ef6ecebf3f9ef2a4430f746936685731dd297990192bce3  prior.apk' | sha256sum -c
+          sudo apt-get update -q
+          sudo apt-get install -y python3-pil tesseract-ocr tesseract-ocr-tur
+          /usr/bin/python3 -c 'from PIL import Image'
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Actual previous-to-candidate upgrade, rendered menu and refusal with no network
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_2
+          emulator-options: -no-window -gpu lavapipe -noaudio -no-boot-anim -camera-back none -camera-front none
+          disable-animations: true
+          script: /usr/bin/python3 tests/fk-presence79-consent-native.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reset-test79-configured-consent-native-proof
+          path: proof/*
+          retention-days: 7
