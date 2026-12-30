@@ -47,8 +47,13 @@ def patch_android(slug,root,config):
     implementation 'com.google.firebase:firebase-database:22.0.0'
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0'
 }}\nandroid {{ sourceSets.main.assets.srcDir file('fk-presence-assets') }}\nafterEvaluate {{
-    if (android.defaultConfig.applicationId != '{PKG[slug]}') throw new GradleException('FK presence Test package mismatch')
-    if (android.defaultConfig.minSdkVersion.apiLevel < 23) throw new GradleException('FK optional presence requires API23; existing minimum preserved, build held')
+    // Godot invokes copyAndRenameBinary separately without export_package_name; that task cannot compile/package.
+    def fkTasks = gradle.startParameter.taskNames.collect {{ it.toLowerCase(java.util.Locale.ROOT) }}
+    def packaging = fkTasks.any {{ it.contains('assemble') || it.contains('bundle') || it.contains('package') || it.contains('install') }}
+    if (packaging || project.hasProperty('export_package_name')) {{
+        if (android.defaultConfig.applicationId != '{PKG[slug]}') throw new GradleException('FK presence Test package mismatch')
+        if (android.defaultConfig.minSdkVersion.apiLevel < 23) throw new GradleException('FK optional presence requires API23; existing minimum preserved, build held')
+    }}
 }}\n'''
     java.mkdir(parents=True,exist_ok=True)
     for p in (BASE/'shared').glob('*.kt'):shutil.copyfile(p,java/p.name)
