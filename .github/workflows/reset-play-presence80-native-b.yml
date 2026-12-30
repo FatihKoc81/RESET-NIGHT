@@ -1,0 +1,79 @@
+name: RESET exact config-free Play80 native fixture diagnostics
+on:
+  push:
+    branches: [candidate/reset-play-presence80-native-b]
+    paths: ['.github/workflows/reset-play-presence80-native-b.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - api: 34
+            target: default
+            profile: pixel_3
+            form: phone
+            gpu: lavapipe
+          - api: 36
+            target: android-tv
+            profile: tv_720p
+            form: tv
+            gpu: swiftshader_indirect
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@v4
+        with:
+          name: reset-play80-config-free-compile-only
+          run-id: 52799269342
+          github-token: ${{ github.token }}
+          path: exact
+      - uses: actions/download-artifact@v4
+        with:
+          name: reset80-native-phone
+          run-id: 52799269342
+          github-token: ${{ github.token }}
+          path: previous
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - name: Verify immutable previous evidence and prepare native fixture
+        run: |
+          set -euo pipefail
+          echo "$(cut -d' ' -f1 exact/out/SHA256SUMS)  exact/out/RESET-Play80-COMPILE-ONLY.aab" | sha256sum -c
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq python3-pil tesseract-ocr tesseract-ocr-tur
+          for img in previous/menu.png previous/settings.png; do
+            if [ -s "$img" ]; then /usr/bin/python3 -c 'from PIL import Image;import sys;print(sys.argv[1],Image.open(sys.argv[1]).size)' "$img"; tesseract "$img" stdout -l tur+eng --psm 11 2>/dev/null; fi
+          done
+          curl -fsSL --retry 3 https://github.com/google/bundletool/releases/download/1.18.2/bundletool-all-1.18.2.jar -o "$RUNNER_TEMP/bundletool.jar"
+          keytool -genkeypair -noprompt -keystore "$RUNNER_TEMP/fixture.jks" -storepass fixture123 -keypass fixture123 -alias fixture -dname "CN=Ephemeral emulator fixture" -keyalg RSA -keysize 2048 -validity 2
+          sudo chmod a+rw /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: ${{ matrix.target }}
+          profile: ${{ matrix.profile }}
+          arch: x86_64
+          disable-animations: true
+          disk-size: 7G
+          ram-size: 4096M
+          emulator-options: -cores 4 -no-window -gpu ${{ matrix.gpu }} -no-boot-anim -no-snapshot-save -noaudio
+          script: |
+            adb shell cmd connectivity airplane-mode enable
+            adb shell svc wifi disable
+            adb shell svc data disable
+            java -jar "$RUNNER_TEMP/bundletool.jar" build-apks --bundle=exact/out/RESET-Play80-COMPILE-ONLY.aab --output="$RUNNER_TEMP/native.apks" --connected-device --ks="$RUNNER_TEMP/fixture.jks" --ks-key-alias=fixture --ks-pass=pass:fixture123 --key-pass=pass:fixture123
+            java -jar "$RUNNER_TEMP/bundletool.jar" install-apks --apks="$RUNNER_TEMP/native.apks"
+            /usr/bin/python3 tests/fk-play80-configfree-native.py "${{ matrix.form }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reset80-native-recheck-${{ matrix.form }}
+          path: proof/
+          if-no-files-found: warn
+          retention-days: 2
