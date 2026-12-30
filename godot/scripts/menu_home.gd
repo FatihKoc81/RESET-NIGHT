@@ -15,7 +15,7 @@ const NEWS := [
 	"Her yıl 20 Temmuz: şafağı gör, sıradaki yıl açılsın.",
 	"SAVUNMA ve TAARRUZ artık ayrı görevler: kartlardan tarafını seç.",
 	"Günlük görevler her gün yenilenir: kredi ve XP kazan.",
-	"Ekip modunda aynı Wi-Fi üzerinden birlikte oynayın.",
+	"Ekip modunda özel oda koduyla internetten birlikte oynayın.",
 ]
 
 ## Düğme: resimden kesilmiş görsel, odakta altın çerçeve, basınca hafif küçülme, bildirim noktası.

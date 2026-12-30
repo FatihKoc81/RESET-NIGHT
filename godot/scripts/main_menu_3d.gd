@@ -20,7 +20,7 @@ const CHARACTERS := [
 	{"id": "scout", "name": "İZCİ", "model": "raider_punk_f", "slot": Rect2(157, 133, 92, 63), "story": "Sokakları ezbere bilir, çeteden kaçıp geldi."},
 ]
 const CARS := [["polis", "POLİS ARACI"], ["devriye", "DEVRİYE KAMYONETİ"], ["polis_suv", "MÜDAHALE ARACI"], ["sedan", "SEDAN"], ["taksi", "TAKSİ"], ["station", "STATION"], ["minivan", "MİNİBÜS"], ["hatchback", "HATCHBACK"]]
-const VERSION_NAME := "1.32.5-test"
+const VERSION_NAME := "1.32.7-online-test"
 const GraphicsQuality := preload("res://scripts/graphics_quality.gd")
 const PORT := 2456
 
@@ -628,7 +628,7 @@ func _start_map(mode: String) -> void:
 # ------------------------------------------------------------------ ekip
 
 func _show_coop() -> void:
-	_page("EKİP LOBİSİ", "2–4 telefon, aynı Wi-Fi. Herkeste aynı sürüm olmalı.")
+	_page("EKİP LOBİSİ", "2–4 oyuncu • İnternet üzerinden özel oda. Herkeste aynı sürüm olmalı.")
 	_chapter = 1
 	var row := UI.line(22)
 	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -639,7 +639,7 @@ func _show_coop() -> void:
 	var left := UI.column(14)
 	host.add_child(left)
 	_section(left, "ODA KUR")
-	left.add_child(PARCA.words("Geceyi ve tarafı sen seç", "Diğer telefonlar senin adresini yazıp katılır.", 23, 18))
+	left.add_child(PARCA.words("Geceyi ve tarafı sen seç", "Arkadaşların özel oda kodunla internetten katılır.", 23, 18))
 	var select := _button(left, _lobby_caption(), _toggle_lobby_chapter, "celik", Vector2(0, 58), "takvim")
 	select.name = "MapPicker"
 	var sides := UI.line(12)
@@ -658,11 +658,11 @@ func _show_coop() -> void:
 	var right := UI.column(14)
 	guest.add_child(right)
 	_section(right, "ODAYA KATIL")
-	right.add_child(PARCA.words("Oda sahibinin adresini yaz", "Adres, odayı kuran telefonda bu sayfanın altında yazar.", 23, 18))
+	right.add_child(PARCA.words("Arkadaşının özel oda kodunu yaz", "Oda kodu sadece davet ettiğin arkadaşlarınla paylaşılır.", 23, 18))
 	_join_address = LineEdit.new()
-	_join_address.placeholder_text = "örn. 192.168.1.10"
+	_join_address.placeholder_text = "10 karakterli oda kodu"
 	_join_address.custom_minimum_size.y = 58
-	_join_address.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_NUMBER_DECIMAL
+	_join_address.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_DEFAULT
 	right.add_child(_join_address)
 	_button(right, "ODAYA KATIL", _join_game, "celik", Vector2(0, 62), "ileri")
 	var state := UI.make_card("", 20, 12)
@@ -695,15 +695,15 @@ func _lobby_caption() -> String:
 
 func _host_game() -> void:
 	var result: int = NetworkManager.host_game(PORT, 3)
-	_lobby_status.text = NetworkManager.status_text if result == OK else "Oda açılamadı. Hata kodu: %d" % result
+	_lobby_status.text = NetworkManager.status_text
 
 func _join_game() -> void:
 	var address := _join_address.text.strip_edges()
 	if address.is_empty():
-		_lobby_status.text = "Katılmak için oda sahibinin adresini yaz."
+		_lobby_status.text = "Katılmak için özel oda kodunu yaz."
 		return
 	var result: int = NetworkManager.join_game(address, PORT)
-	_lobby_status.text = NetworkManager.status_text if result == OK else "Bağlantı başlatılamadı. Hata kodu: %d" % result
+	_lobby_status.text = NetworkManager.status_text
 
 func _on_lobby_status_changed(message: String) -> void:
 	if is_instance_valid(_lobby_status):

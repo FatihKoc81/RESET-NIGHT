@@ -1,10 +1,11 @@
 extends Node
-## Yerel ağda 2–4 kişi. Her haritada tek bir görev yöneticisi ve tek bir bot simülasyonu çalışır.
+## İnternette özel oda koduyla 2–4 kişi. Her haritada tek bir görev yöneticisi ve tek bir bot simülasyonu çalışır.
 signal lobby_status_changed(message: String)
 signal peer_joined(peer_id: int)
 signal peer_left(peer_id: int)
 
-const DEFAULT_PORT := 2456
+const DEFAULT_PORT := 2456 # Compatibility signature only, no LAN UI or connection.
+const OnlinePeer:=preload("res://scripts/online_relay_peer.gd")
 const GAME := "res://scenes/Main3D.tscn"
 const MENU := "res://scenes/ui/MainMenu3D.tscn"
 const VALID_PLAYER_SIDES := ["defense","attack"]
@@ -20,7 +21,7 @@ var live := false
 var team: Node
 var _loaded := {}
 var _load_time := 0.0
-var _session_ip := ""
+var room_code:=""
 var _closing := false
 
 func set_player_side(value: String) -> bool:
@@ -44,34 +45,48 @@ func _ready() -> void:
 	multiplayer.connection_failed.connect(_on_connection_failed)
 	multiplayer.server_disconnected.connect(_on_server_disconnected)
 
-func host_game(port: int = DEFAULT_PORT, max_clients: int = 3) -> int:
-	close_session(false)
-	var peer := ENetMultiplayerPeer.new()
-	var result := peer.create_server(port, clampi(max_clients,1,3))
-	if result != OK:
-		_set_status("Oda açılamadı. UDP %d kullanımda olabilir." % port)
-		return result
-	multiplayer.multiplayer_peer = peer
-	is_host = true
-	game_mode = "coop"
-	_session_ip = _local_ip()
-	_host_status()
-	return OK
+func _relay_endpoint()->String:
+	# No unapproved public endpoint or API keys; deployment sets this project
+	# property to the owner's authorized WSS relay. Local QA is explicit only.
+	if OS.get_environment("RN_TEST")=="1" and not OS.get_environment("RN_RELAY_URL").is_empty():
+		return OS.get_environment("RN_RELAY_URL")
+	return str(ProjectSettings.get_setting("network/reset_night/relay_url",""))
 
-func join_game(address: String, port: int = DEFAULT_PORT) -> int:
-	address = address.strip_edges()
-	if not address.is_valid_ip_address() or address.contains(":"):
-		_set_status("Oda sahibinin IPv4 adresini gir.")
+func host_game(_port:int=DEFAULT_PORT,_max_clients:int=3)->int:
+	return _connect_online(true,"")
+
+func join_game(code:String,_port:int=DEFAULT_PORT)->int:
+	code=code.strip_edges().to_upper().replace("-","").replace(" ","")
+	if code.length()!=10:
+		_set_status("Arkadaşının 10 karakterli özel oda kodunu gir.")
 		return ERR_INVALID_PARAMETER
+	for ch in code:
+		if not "ABCDEFGHJKLMNPQRSTUVWXYZ23456789".contains(ch):
+			_set_status("Oda kodundaki karakterleri kontrol et.")
+			return ERR_INVALID_PARAMETER
+	return _connect_online(false,code)
+
+func _connect_online(host:bool,code:String)->int:
 	close_session(false)
-	var peer := ENetMultiplayerPeer.new()
-	var result := peer.create_client(address, port)
-	if result != OK:
-		_set_status("Bağlantı kurulamadı. IP adresini kontrol et.")
+	var endpoint:=_relay_endpoint()
+	if endpoint.is_empty():
+		_set_status("Çevrimiçi sunucu henüz yapılandırılmadı.")
+		return ERR_UNCONFIGURED
+	var peer:=OnlinePeer.new()
+	peer.room_ready.connect(func(value:String)->void:
+		room_code=value
+		if is_host: _host_status()
+		else: _set_status("Bağlandın. Oda sahibinin görevi başlatmasını bekle.")
+	)
+	peer.room_status.connect(_set_status)
+	var result:=peer.open(endpoint,host,code)
+	if result!=OK:
+		_set_status("İnternet bağlantısı başlatılamadı.")
 		return result
-	multiplayer.multiplayer_peer = peer
-	game_mode = "coop"
-	_set_status("%s adresine bağlanılıyor…" % address)
+	is_host=host
+	game_mode="coop"
+	multiplayer.multiplayer_peer=peer
+	_set_status("İnternet üzerinden özel odaya bağlanılıyor…")
 	return OK
 
 func close_session(emit_status: bool = true) -> void:
@@ -81,18 +96,19 @@ func close_session(emit_status: bool = true) -> void:
 	live = false
 	_loaded.clear()
 	roster.clear()
-	if multiplayer.multiplayer_peer is ENetMultiplayerPeer:
+	if multiplayer.multiplayer_peer != null and not multiplayer.multiplayer_peer is OfflineMultiplayerPeer:
 		multiplayer.multiplayer_peer.close()
 		multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 	game_mode = "solo"
 	is_host = false
 	connected_peers.clear()
+	room_code=""
 	_closing = false
 	if emit_status:
 		_set_status("Lobi bağlantısı kapatıldı.")
 
 func _host_status() -> void:
-	_set_status("Oda IP adresi   %s     •     %d/4 oyuncu" % [_session_ip,connected_peers.size()+1])
+	_set_status("Özel oda kodu   %s     •     %d/4 oyuncu" % [room_code,connected_peers.size()+1])
 
 func _on_peer_connected(id: int) -> void:
 	if _closing or game_mode != "coop":
@@ -120,7 +136,7 @@ func _on_connected_to_server() -> void:
 	_set_status("Bağlandın. Oda sahibinin görevi başlatmasını bekle.")
 
 func _on_connection_failed() -> void:
-	_disconnect_to_menu.call_deferred("Bağlantı başarısız. Aynı Wi-Fi ağına bağlı olduğunu ve oda IP’sini kontrol et.")
+	_disconnect_to_menu.call_deferred("Bağlantı başarısız. İnternet bağlantını ve oda kodunu kontrol et.")
 
 func _on_server_disconnected() -> void:
 	if not _closing and game_mode == "coop":
@@ -136,16 +152,6 @@ func _disconnect_to_menu(message: String) -> void:
 		get_tree().paused = false
 		Engine.set_meta("rn_lobby",true)
 		get_tree().change_scene_to_file(MENU)
-
-func _local_ip() -> String:
-	var fallback := ""
-	for address in IP.get_local_addresses():
-		if not address.contains(".") or address.contains(":") or address.begins_with("127.") or address.begins_with("169.254."):
-			continue
-		if address.begins_with("192.168.") or address.begins_with("10."):
-			return address
-		fallback = address
-	return fallback if fallback != "" else "Wi-Fi bağlantısını kontrol et"
 
 func _set_status(message: String) -> void:
 	status_text = message
