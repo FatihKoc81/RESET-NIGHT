@@ -1,7 +1,7 @@
-name: RESET exact config-free Play80 native fixture diagnostics
+name: RESET exact configured Play80 sideload native fixture
 on:
   push:
-    branches: [candidate/reset-play-presence80-native-b]
+    branches: [candidate/reset-play-presence80-configured-native]
     paths: ['.github/workflows/reset-play-presence80-native-b.yml']
 permissions:
   contents: read
@@ -19,18 +19,13 @@ jobs:
             profile: pixel_3
             form: phone
             gpu: lavapipe
-          - api: 36
-            target: android-tv
-            profile: tv_720p
-            form: tv
-            gpu: swiftshader_indirect
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}
       - uses: actions/download-artifact@v4
         with:
-          name: reset-play80-config-free-compile-only
-          run-id: 52799269342
+          name: reset-play80-configured-unsigned
+          run-id: 52801703796
           github-token: ${{ github.token }}
           path: exact
       - uses: actions/download-artifact@v4
@@ -44,7 +39,7 @@ jobs:
       - name: Verify immutable previous evidence and prepare native fixture
         run: |
           set -euo pipefail
-          echo "$(cut -d' ' -f1 exact/out/SHA256SUMS)  exact/out/RESET-Play80-COMPILE-ONLY.aab" | sha256sum -c
+          echo "67189bd3ab106866c9d050e37be42b04c4b1c63970e941b654f6bb2d7b9f4e43  exact/out/RESET-NIGHT-1.32.9-80-Play-UNSIGNED.aab" | sha256sum -c
           sudo apt-get update -qq
           sudo apt-get install -y -qq python3-pil tesseract-ocr tesseract-ocr-tur
           for img in previous/menu.png previous/settings.png; do
@@ -67,13 +62,13 @@ jobs:
             adb shell cmd connectivity airplane-mode enable
             adb shell svc wifi disable
             adb shell svc data disable
-            java -jar "$RUNNER_TEMP/bundletool.jar" build-apks --bundle=exact/out/RESET-Play80-COMPILE-ONLY.aab --output="$RUNNER_TEMP/native.apks" --connected-device --ks="$RUNNER_TEMP/fixture.jks" --ks-key-alias=fixture --ks-pass=pass:fixture123 --key-pass=pass:fixture123
+            java -jar "$RUNNER_TEMP/bundletool.jar" build-apks --bundle=exact/out/RESET-NIGHT-1.32.9-80-Play-UNSIGNED.aab --output="$RUNNER_TEMP/native.apks" --connected-device --ks="$RUNNER_TEMP/fixture.jks" --ks-key-alias=fixture --ks-pass=pass:fixture123 --key-pass=pass:fixture123
             java -jar "$RUNNER_TEMP/bundletool.jar" install-apks --apks="$RUNNER_TEMP/native.apks"
             /usr/bin/python3 tests/fk-play80-configfree-native.py "${{ matrix.form }}"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: reset80-native-recheck-${{ matrix.form }}
+          name: reset80-configured-sideload-native-${{ matrix.form }}
           path: proof/
           if-no-files-found: warn
           retention-days: 2

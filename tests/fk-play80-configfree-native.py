@@ -42,4 +42,4 @@ else:raise AssertionError('Actual settings not located')
 assert 'COZUN' in settings or 'GRAFIK' in settings
 assert 'KULLANIM OLCUMU' not in settings
 assert 'Process: '+p not in adb('logcat','-d','-s','AndroidRuntime:E')
-print('PASS exact Play80 config-free native menu/settings; no measurement UI',form,flush=True)
+print('PASS exact configured Play80 sideload native menu/settings; no measurement UI and no Play identity spoof',form,flush=True)
