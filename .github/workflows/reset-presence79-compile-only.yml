@@ -1,4 +1,4 @@
-name: RESET NIGHT Test79 presence compile-only / no config
+name: RESET NIGHT Test79 presence compile-only / no config / copy task guard
 on:
   push:
     branches: [ candidate/reset-night-presence79-compile-only ]
