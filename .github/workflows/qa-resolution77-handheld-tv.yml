@@ -14,7 +14,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {api: 36, target: android-tv, profile: tv_720p, form: tv}
+          - {api: 34, target: default, profile: pixel_3, form: phone}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -158,8 +158,10 @@ jobs:
           sleep 4
           ocr settings-low
           cat "$ev/settings-low.txt"
-          grep -Ei 'COZUNURLUK|COZUNUR|C.Z.N.RL.K' "$ev/settings-low.txt"
-          grep -Ei '60' "$ev/settings-low.txt"
+          grep -Ei 'AYARLAR' "$ev/settings-low.txt"
+          grep -E '%[[:space:]]*60' "$ev/settings-low.txt"
+          grep -E '%[[:space:]]*80' "$ev/settings-low.txt"
+          grep -E '%[[:space:]]*100' "$ev/settings-low.txt"
           adb shell input keyevent KEYCODE_DPAD_RIGHT
           adb shell input keyevent KEYCODE_DPAD_RIGHT
           adb shell input keyevent KEYCODE_DPAD_CENTER
