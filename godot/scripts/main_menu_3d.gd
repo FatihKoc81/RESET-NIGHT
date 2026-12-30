@@ -72,22 +72,57 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(_layout_menu)
 	_layout_menu()
 
-func _build_shell() -> void:
-	_world = SubViewportContainer.new()
-	_world.name = "OutpostWorld"
-	_world.stretch = true
-	_world.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_world.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_world)
-	_world_view = SubViewport.new()
-	_world_view.own_world_3d = true
-	_world_view.msaa_3d = Viewport.MSAA_DISABLED
-	Resolution.apply(_world_view)
-	_world.add_child(_world_view)
-	var outpost := Node3D.new()
-	outpost.set_script(OUTPOST)
-	_world_view.add_child(outpost)
+## Only handheld Android skips the continuous heavy 3D background. AndroidRuntime
+## is Godot's built-in runtime, not the Internet APK updater. Keep TV/desktop live.
+func _use_phone_poster() -> bool:
+	if OS.get_environment("RN_TEST") == "1" and OS.has_feature("pc"):
+		return OS.get_environment("RN_FORCE_PHONE_MENU") == "1"
+	if not OS.has_feature("android"):
+		return false
+	if Engine.has_singleton("AndroidRuntime"):
+		var android_runtime = Engine.get_singleton("AndroidRuntime")
+		var context = android_runtime.getApplicationContext()
+		if context != null:
+			var package_manager = context.getPackageManager()
+			if package_manager != null:
+				var is_tv: bool = package_manager.hasSystemFeature("android.software.leanback") or package_manager.hasSystemFeature("android.hardware.type.television")
+				return not is_tv
+	# Safe handheld fallback if Android runtime cannot report device type.
+	return true
 
+func _menu_world_mode(mode: int) -> void:
+	if is_instance_valid(_world_view):
+		_world_view.render_target_update_mode = mode
+
+func _build_shell() -> void:
+	if _use_phone_poster():
+		# Genuine in-engine image of the same existing outpost, not generated art.
+		# Do not instantiate any 3D viewport or outpost behind this image.
+		var poster := TextureRect.new()
+		poster.name = "ActualPhoneOutpost"
+		poster.texture = preload("res://assets/ui/menu/home/phone_menu_actual.png")
+		poster.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		poster.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		poster.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		poster.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		add_child(poster)
+		print("RN_MENU_WORLD_READY static_phone=1")
+	else:
+		_world = SubViewportContainer.new()
+		_world.name = "OutpostWorld"
+		_world.stretch = true
+		_world.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_world.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(_world)
+		_world_view = SubViewport.new()
+		_world_view.own_world_3d = true
+		_world_view.msaa_3d = Viewport.MSAA_DISABLED
+		Resolution.apply(_world_view)
+		_world.add_child(_world_view)
+		var outpost := Node3D.new()
+		outpost.set_script(OUTPOST)
+		_world_view.add_child(outpost)
+		print("RN_MENU_WORLD_READY live_outpost=1")
 	# Sayfaların arkasındaki karartma: ortası biraz açık, kenarları koyu.
 	var ramp := Gradient.new()
 	ramp.set_color(0, Color(0.028, 0.03, 0.04, 0.76))
@@ -216,7 +251,7 @@ func _clear_page() -> void:
 	_version.visible = false
 	_panel_wrap.visible = true
 	_shade.visible = true
-	_world_view.render_target_update_mode = SubViewport.UPDATE_ONCE
+	_menu_world_mode(SubViewport.UPDATE_ONCE)
 	call_deferred("_focus_first")
 
 ## Sayfa başlığı: geri tuşu, başlık, alt yazı ve isteğe göre kredi/elmas.
@@ -314,7 +349,7 @@ func _show_home() -> void:
 	_clear_page()
 	_panel_wrap.visible = false
 	_shade.visible = false
-	_world_view.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
+	_menu_world_mode(SubViewport.UPDATE_WHEN_VISIBLE)
 	_home.visible = true
 	_version.visible = true
 	_home.call("refresh")
@@ -1077,9 +1112,10 @@ func _resolution_options(parent:Control)->void:
 				UI.style(buttons[j],"altin" if i==j else "celik")
 			selection.text="Seçili: "+Resolution.NAMES[i]
 			buttons[i].grab_focus()
-			Resolution.apply(_world_view)
-			_world_view.render_target_update_mode=SubViewport.UPDATE_ONCE
-			print("RN_RESOLUTION_SELECTED value=%d scale=%.2f"%[i,_world_view.scaling_3d_scale])
+			if is_instance_valid(_world_view):
+				Resolution.apply(_world_view)
+				_menu_world_mode(SubViewport.UPDATE_ONCE)
+			print("RN_RESOLUTION_SELECTED value=%d scale=%.2f"%[i,Resolution.scale()])
 		)
 	var back_button:=_header.get_node_or_null("pageBack") as Button
 	for j in range(buttons.size()):

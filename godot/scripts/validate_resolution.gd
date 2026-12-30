@@ -1,6 +1,7 @@
 extends SceneTree
 const Resolution:=preload("res://scripts/resolution_settings.gd")
 var failures:=0
+var static_phone:=OS.get_environment("RN_FORCE_PHONE_MENU")=="1"
 func _initialize()->void:
 	call_deferred("_run")
 func check(ok:bool,label:String)->void:
@@ -16,7 +17,12 @@ func _run()->void:
 	await scene_changed
 	await frames(8)
 	var menu:=current_scene
-	check(is_equal_approx(menu._world_view.scaling_3d_scale,.6),"actual home 3D viewport Low")
+	if static_phone:
+		var poster:=menu.find_child("ActualPhoneOutpost",true,false) as TextureRect
+		check(poster!=null and poster.texture!=null and poster.texture.get_width()==1280 and poster.texture.get_height()==576,"phone actual 3D scene poster loaded")
+		check(menu._world_view==null and menu.find_child("OutpostWorld",true,false)==null,"no live heavy 3D menu viewport or scene on phone")
+	else:
+		check(is_equal_approx(menu._world_view.scaling_3d_scale,.6),"actual home 3D viewport Low")
 	menu.find_child("settings",true,false).pressed.emit()
 	await frames(3)
 	for i in range(3):
@@ -26,7 +32,10 @@ func _run()->void:
 		await frames(2)
 		var label:=menu.find_child("resolutionSelection",true,false) as Label
 		check(label.text=="Seçili: "+Resolution.NAMES[i],"confirmed UI selection %d"%i)
-		check(Resolution.selected()==i and is_equal_approx(menu._world_view.scaling_3d_scale,Resolution.SCALES[i]),"actual live viewport and saved preference %d"%i)
+		if static_phone:
+			check(Resolution.selected()==i and menu._world_view==null,"phone valid stored preference, no active background viewport %d"%i)
+		else:
+			check(Resolution.selected()==i and is_equal_approx(menu._world_view.scaling_3d_scale,Resolution.SCALES[i]),"actual live viewport and saved preference %d"%i)
 	menu.find_child("pageBack",true,false).pressed.emit()
 	await frames(3)
 	menu.find_child("settings",true,false).pressed.emit()
