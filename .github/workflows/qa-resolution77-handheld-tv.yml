@@ -1,0 +1,212 @@
+name: RESET NIGHT public source QA low resolution static handheld menu
+on:
+  push:
+    branches: [qa/public-reset-resolution-77-phone-tv]
+    paths: ['.github/workflows/qa-resolution77-handheld-tv.yml']
+permissions:
+  contents: read
+jobs:
+  native:
+    if: github.repository == 'FatihKoc81/RESET-NIGHT' && github.ref == 'refs/heads/qa/public-reset-resolution-77-phone-tv'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 36
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {api: 34, target: default, profile: pixel_3, form: phone}
+          - {api: 36, target: android-tv, profile: tv_720p, form: tv}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 75893643c9e3cc962878a6fd567abc712a84ca01
+          persist-credentials: false
+      - name: Verify exact public source and build disposable native QA package ONLY
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 75893643c9e3cc962878a6fd567abc712a84ca01
+          echo '05a3740e0da09abded5e8a25b8fab2ecb7698b9f3202d417238523603a79acf5  godot/assets/ui/menu/home/phone_menu_actual.png' | sha256sum -c -
+          sdk="$ANDROID_HOME"
+          java="${JAVA_HOME_17_X64:-$JAVA_HOME}"
+          base=https://github.com/godotengine/godot-builds/releases/download/4.6.3-stable
+          curl -fsSL --retry 3 "$base/Godot_v4.6.3-stable_linux.x86_64.zip" -o "$RUNNER_TEMP/godot.zip"
+          unzip -oq "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/engine"
+          godot="$RUNNER_TEMP/engine/Godot_v4.6.3-stable_linux.x86_64"
+          curl -fsSL --retry 3 "$base/Godot_v4.6.3-stable_export_templates.tpz" -o "$RUNNER_TEMP/templates.tpz"
+          export XDG_DATA_HOME="$RUNNER_TEMP/qa-data" XDG_CONFIG_HOME="$RUNNER_TEMP/qa-config"
+          mkdir -p "$XDG_DATA_HOME/godot/export_templates/4.6.3.stable" "$XDG_CONFIG_HOME/godot"
+          unzip -jq "$RUNNER_TEMP/templates.tpz" templates/android_debug.apk templates/version.txt -d "$XDG_DATA_HOME/godot/export_templates/4.6.3.stable"
+          # No private key, no repository secret, no actual Play package or upload.
+          keytool -genkeypair -noprompt -keystore "$RUNNER_TEMP/disposable-qa.jks" -storepass android -keypass android -alias androiddebugkey -dname "CN=Disposable RESET public source QA" -keyalg RSA -keysize 2048 -validity 2
+          printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\nexport/android/debug_keystore = "%s"\nexport/android/debug_keystore_user = "androiddebugkey"\nexport/android/debug_keystore_pass = "android"\n' "$sdk" "$java" "$RUNNER_TEMP/disposable-qa.jks" > "$XDG_CONFIG_HOME/godot/editor_settings-4.6.tres"
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("godot/export_presets.cfg");s=p.read_text()
+          changes={
+              'name="Android"':'name="Android QA"',
+              'gradle_build/use_gradle_build=true':'gradle_build/use_gradle_build=false',
+              'com.fatihkoc.resetnight.godot3d.internet':'com.fkgame.resetnight.qa.lowres',
+              'package/name="RESET NIGHT Test"':'package/name="RESET NIGHT QA"',
+              'version/name="1.31.7-test"':'version/name="1.31.7-qa"',
+              'scripts/validate_*.gd':'scripts/validate_*.gd,android_updater/*',
+              'permissions/custom_permissions=PackedStringArray("android.permission.REQUEST_INSTALL_PACKAGES")':'',
+              'architectures/armeabi-v7a=true':'architectures/armeabi-v7a=false',
+              'architectures/arm64-v8a=true':'architectures/arm64-v8a=false',
+          }
+          for old,new in changes.items():
+              assert s.count(old)==1,old
+              s=s.replace(old,new)
+          p.write_text(s)
+          assert 'architectures/x86_64=true' in s
+          PY
+          git diff --name-only | grep -Fx godot/export_presets.cfg
+          test "$(git diff --name-only | wc -l)" -eq 1
+          "$godot" --version
+          "$godot" --headless --path godot --editor --import --quit > "$RUNNER_TEMP/import.log" 2>&1
+          if grep -E 'SCRIPT ERROR|Parse Error' "$RUNNER_TEMP/import.log"; then exit 1; fi
+          for lane in phone tv; do
+            flag=0; if [ "$lane" = phone ]; then flag=1; fi
+            RN_TEST=1 RN_FORCE_PHONE_MENU="$flag" XDG_DATA_HOME="$RUNNER_TEMP/logic-$lane" timeout 300 "$godot" --headless --path godot --script res://scripts/validate_resolution.gd > "$RUNNER_TEMP/logic-$lane.log" 2>&1
+            grep -F 'RESOLUTION RESULT failures=0' "$RUNNER_TEMP/logic-$lane.log"
+          done
+          mkdir -p "$RUNNER_TEMP/public-qa"
+          "$godot" --headless --path godot --export-debug "Android QA" "$RUNNER_TEMP/public-qa/RESET-source-QA.apk" > "$RUNNER_TEMP/export.log" 2>&1 || { tail -100 "$RUNNER_TEMP/export.log"; exit 1; }
+          apk="$RUNNER_TEMP/public-qa/RESET-source-QA.apk"; test -s "$apk"
+          tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+          "$tools/apksigner" verify "$apk"
+          "$tools/aapt2" dump badging "$apk" | grep -F "package: name='com.fkgame.resetnight.qa.lowres' versionCode='77' versionName='1.31.7-qa'"
+          "$tools/aapt2" dump permissions "$apk" > "$RUNNER_TEMP/perms.txt"
+          ! grep -F 'REQUEST_INSTALL_PACKAGES' "$RUNNER_TEMP/perms.txt"
+          python3 - "$apk" <<'PY'
+          import sys,zipfile
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              assert any(n.endswith('lib/x86_64/libgodot_android.so') for n in z.namelist())
+              assert not any(b'ResetUpdater' in z.read(n) for n in z.namelist() if n.endswith('.dex'))
+          PY
+          sha256sum "$apk"
+          sudo chmod a+rw /dev/kvm
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq tesseract-ocr
+      - name: Prepare native test script (all evidence logs; no AAB/APK artifact)
+        run: |
+          cat > "$RUNNER_TEMP/qa.sh" <<'SH'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          form="$1"
+          pkg=com.fkgame.resetnight.qa.lowres
+          ev="$RUNNER_TEMP/native-evidence"
+          mkdir -p "$ev"
+          trap 'adb logcat -d -s ActivityManager > "$ev/final-activity.log" || true; adb logcat -d -s godot Godot AndroidRuntime > "$ev/final-app.log" || true; grep -E "RN_MENU_WORLD_READY|RN_RESOLUTION_SELECTED|RN_RENDER_SETTINGS|SCRIPT ERROR|FATAL EXCEPTION|SIGSEGV" "$ev/final-app.log" | tail -50 || true; grep -A5 -E "ANR in .*com.fkgame.resetnight.qa.lowres" "$ev/final-activity.log" || true' EXIT
+          adb install "$RUNNER_TEMP/public-qa/RESET-source-QA.apk"
+          adb shell dumpsys package "$pkg" | grep -F 'versionCode=77'
+          if [ "$form" = tv ]; then
+            adb shell pm list features | grep -F 'android.software.leanback'
+            adb shell wm size 1280x720
+            adb shell wm density 160
+            category=android.intent.category.LEANBACK_LAUNCHER
+            marker='RN_MENU_WORLD_READY live_outpost=1'
+          else
+            adb shell wm size 720x1600
+            adb shell wm density 320
+            category=android.intent.category.LAUNCHER
+            marker='RN_MENU_WORLD_READY static_phone=1'
+          fi
+          adb shell settings put secure immersive_mode_confirmations confirmed || true
+          sleep 35
+          adb logcat -c
+          adb shell am start -W -a android.intent.action.MAIN -c "$category" -p "$pkg" | tee "$ev/launch.txt"
+          grep -F 'Status: ok' "$ev/launch.txt"
+          ocr(){ adb exec-out screencap -p > "$ev/$1.png"; tesseract "$ev/$1.png" stdout --psm 11 2>/dev/null | python3 -c 'import sys,unicodedata;print("".join(c for c in unicodedata.normalize("NFD",sys.stdin.read().upper()) if unicodedata.category(c)!="Mn"))' > "$ev/$1.txt"; }
+          for i in $(seq 1 75); do
+            adb logcat -d -s godot Godot > "$ev/current.log"
+            adb logcat -d -s ActivityManager > "$ev/activity.log"
+            if grep -E "ANR in .*$pkg" "$ev/activity.log"; then exit 1; fi
+            if grep -F "$marker" "$ev/current.log"; then break; fi
+            sleep 4
+          done
+          grep -F "$marker" "$ev/current.log"
+          if [ "$form" = phone ]; then ! grep -F 'RN_MENU_WORLD_READY live_outpost=1' "$ev/current.log"; else ! grep -F 'RN_MENU_WORLD_READY static_phone=1' "$ev/current.log"; fi
+          for i in $(seq 1 25); do
+            ocr menu
+            if grep -Ei 'OYUNA|YUNA|H.KAYE' "$ev/menu.txt"; then break; fi
+            sleep 3
+          done
+          grep -Ei 'OYUNA|YUNA|H.KAYE' "$ev/menu.txt"
+          pid=$(adb shell pidof "$pkg" | tr -d '\r' | awk '{print $1}')
+          test -n "$pid"
+          adb shell dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity' | grep -F "$pkg"
+          for i in $(seq 1 9); do
+            sleep 10
+            adb shell pidof "$pkg" | grep -F "$pid"
+            adb logcat -d -s ActivityManager > "$ev/activity.log"
+            if grep -E "ANR in .*$pkg" "$ev/activity.log"; then exit 1; fi
+          done
+          ocr menu-soak
+          grep -Ei 'OYUNA|YUNA|H.KAYE' "$ev/menu-soak.txt"
+          echo "PASS $form actual 90-second menu stability soak with exact appropriate renderer"
+          if [ "$form" = phone ]; then 
+            adb shell input tap 1550 42
+          else
+            for i in $(seq 1 5); do adb shell input keyevent KEYCODE_DPAD_UP; sleep .3; done
+            for i in $(seq 1 3); do adb shell input keyevent KEYCODE_DPAD_RIGHT; sleep .3; done
+            adb shell input keyevent KEYCODE_DPAD_CENTER
+          fi
+          sleep 4
+          ocr settings-low
+          cat "$ev/settings-low.txt"
+          grep -Ei 'COZUNURLUK|COZUNUR|C.Z.N.RL.K' "$ev/settings-low.txt"
+          grep -Ei '60' "$ev/settings-low.txt"
+          adb shell input keyevent KEYCODE_DPAD_RIGHT
+          adb shell input keyevent KEYCODE_DPAD_RIGHT
+          adb shell input keyevent KEYCODE_DPAD_CENTER
+          sleep 3
+          adb logcat -d --pid="$pid" -s godot Godot > "$ev/selection.log"
+          grep -F 'RN_RESOLUTION_SELECTED value=2 scale=1.00' "$ev/selection.log"
+          adb shell run-as "$pkg" cat files/graphics_settings.cfg | grep -F 'resolution=2'
+          ocr settings-high
+          grep -Ei '100' "$ev/settings-high.txt"
+          adb shell input keyevent KEYCODE_DPAD_LEFT
+          adb shell input keyevent KEYCODE_DPAD_LEFT
+          adb shell input keyevent KEYCODE_DPAD_CENTER
+          sleep 2
+          adb logcat -d --pid="$pid" -s godot Godot > "$ev/selection.log"
+          grep -F 'RN_RESOLUTION_SELECTED value=0 scale=0.60' "$ev/selection.log"
+          adb shell run-as "$pkg" cat files/graphics_settings.cfg | grep -F 'resolution=0'
+          adb shell input keyevent KEYCODE_DPAD_UP
+          adb shell input keyevent KEYCODE_DPAD_CENTER
+          sleep 3
+          ocr home-again
+          grep -Ei 'OYUNA|YUNA|H.KAYE' "$ev/home-again.txt"
+          adb shell input keyevent KEYCODE_DPAD_CENTER
+          sleep 6
+          adb shell input keyevent KEYCODE_DPAD_CENTER
+          for i in $(seq 1 40); do
+            adb logcat -d --pid="$pid" -s godot Godot AndroidRuntime libc DEBUG > "$ev/app.log"
+            if grep -F 'RN_RENDER_SETTINGS preset=0 scale=0.60' "$ev/app.log"; then break; fi
+            adb logcat -d -s ActivityManager > "$ev/activity.log"
+            if grep -E "ANR in .*$pkg" "$ev/activity.log"; then exit 1; fi
+            sleep 4
+          done
+          grep -F 'RN_RENDER_SETTINGS preset=0 scale=0.60' "$ev/app.log"
+          sleep 30
+          adb shell pidof "$pkg" | grep -F "$pid"
+          adb logcat -d --pid="$pid" -s godot Godot AndroidRuntime libc DEBUG > "$ev/app.log"
+          if grep -E 'FATAL EXCEPTION|SIGSEGV|Parse Error|SCRIPT ERROR|Program linking failed|GL_MAX_FRAGMENT_UNIFORM_VECTORS' "$ev/app.log"; then exit 1; fi
+          adb logcat -d -s ActivityManager > "$ev/activity.log"
+          if grep -E "ANR in .*$pkg" "$ev/activity.log"; then exit 1; fi
+          echo "PASS native source QA $form: renderer, actual menu 90s soak, low-high-low, persisted selection, actual game 60%, no app ANR"
+          SH
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: ${{ matrix.api }}
+          target: ${{ matrix.target }}
+          profile: ${{ matrix.profile }}
+          arch: x86_64
+          disable-animations: true
+          disk-size: 7G
+          ram-size: 4096M
+          emulator-options: -cores 2 -no-window -gpu lavapipe -no-boot-anim -no-snapshot-save -noaudio
+          script: bash "$RUNNER_TEMP/qa.sh" "${{ matrix.form }}"
+      - name: Remove ephemeral test key and binary
+        if: always()
+        run: rm -f "$RUNNER_TEMP/disposable-qa.jks" "$RUNNER_TEMP/public-qa/RESET-source-QA.apk"
