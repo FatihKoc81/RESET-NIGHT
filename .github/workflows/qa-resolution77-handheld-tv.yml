@@ -14,7 +14,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {api: 36, target: android-tv, profile: tv_720p, form: tv}
+          - {api: 31, target: android-tv, profile: tv_720p, form: tv}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -51,12 +51,14 @@ jobs:
               'permissions/custom_permissions=PackedStringArray("android.permission.REQUEST_INSTALL_PACKAGES")':'',
               'architectures/armeabi-v7a=true':'architectures/armeabi-v7a=false',
               'architectures/arm64-v8a=true':'architectures/arm64-v8a=false',
+              'architectures/x86=false':'architectures/x86=true',
+              'architectures/x86_64=true':'architectures/x86_64=false',
           }
           for old,new in changes.items():
               assert s.count(old)==1,old
               s=s.replace(old,new)
           p.write_text(s)
-          assert 'architectures/x86_64=true' in s
+          assert 'architectures/x86=true' in s
           PY
           git diff --name-only | grep -Fx godot/export_presets.cfg
           test "$(git diff --name-only | wc -l)" -eq 1
@@ -79,7 +81,7 @@ jobs:
           python3 - "$apk" <<'PY'
           import sys,zipfile
           with zipfile.ZipFile(sys.argv[1]) as z:
-              assert any(n.endswith('lib/x86_64/libgodot_android.so') for n in z.namelist())
+              assert any(n.endswith('lib/x86/libgodot_android.so') for n in z.namelist())
               assert not any(b'ResetUpdater' in z.read(n) for n in z.namelist() if n.endswith('.dex'))
           PY
           sha256sum "$apk"
@@ -211,11 +213,11 @@ jobs:
           api-level: ${{ matrix.api }}
           target: ${{ matrix.target }}
           profile: ${{ matrix.profile }}
-          arch: x86_64
+          arch: x86
           disable-animations: true
           disk-size: 7G
           ram-size: 4096M
-          emulator-options: -cores 2 -no-window -gpu lavapipe -no-boot-anim -no-snapshot-save -noaudio
+          emulator-options: -cores 2 -no-window -gpu swiftshader_indirect -no-boot-anim -no-snapshot-save -noaudio
           script: bash "$RUNNER_TEMP/qa.sh" "${{ matrix.form }}"
       - name: Remove ephemeral test key and binary
         if: always()
