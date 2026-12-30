@@ -1,0 +1,44 @@
+name: reset79 exact config-free APK native rendered screen recheck
+on:
+  push:
+    branches: [candidate/reset-night-presence79-compile-only]
+    paths: ['.github/workflows/reset79-presence-native-visual.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  recheck:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: reset-test79-no-config-not-for-publication
+          run-id: 52782863465
+          github-token: ${{ github.token }}
+      - name: Verify prior release checksum
+        run: |
+          curl -fsSL --retry 4 'https://github.com/FatihKoc81/RESET-NIGHT/releases/download/android-test-permanent-1.32.5-v76/RESET.NIGHT_.apk' -o prior.apk
+          echo '35716a3f1f2033518ef6ecebf3f9ef2a4430f746936685731dd297990192bce3  prior.apk' | sha256sum -c
+          python3 -m pip install Pillow
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_2
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none
+          disable-animations: true
+          script: bash tests/reset79-presence-visual.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reset79-presence-native-visual-proof
+          path: proof/*
+          retention-days: 7
