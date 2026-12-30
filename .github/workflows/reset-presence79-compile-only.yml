@@ -1,4 +1,4 @@
-name: RESET NIGHT Test79 presence compile-only / no config / copy task guard
+name: RESET NIGHT Test79 configured Test candidate / no public release
 on:
   push:
     branches: [ candidate/reset-night-presence79-compile-only ]
@@ -50,34 +50,37 @@ jobs:
           keytool -exportcert -keystore ~/.android/resetnight-debug.keystore -storetype PKCS12 -storepass resetnight-ci-debug -alias resetnightdebug -file "$RUNNER_TEMP/cert.der" >/dev/null
           echo 'ed07f2a4d97f5479b03bf59721273798a79b8c51e17ac3db9063a9f5834d4051  '"$RUNNER_TEMP/cert.der" | sha256sum -c -
           cp ~/.android/resetnight-debug.keystore godot/resetnight-debug.keystore
-      - name: Verify Godot source and export config-free candidate
+      - name: Verify Godot source and export private-config candidate
         env:
           FK_PRESENCE_TEST_BUILD: '1'
-          FK_PRESENCE_COMPILE_WITHOUT_CONFIG: '1'
+          FK_PRESENCE_PRIVATE_CONFIG: '${{ github.workspace }}/qa/fk-presence-test.json'
         run: |
           set -euo pipefail
+          test -s "$FK_PRESENCE_PRIVATE_CONFIG" || { echo 'Scoped QA client config absent'; exit 2; }
           grep -F '1.32.8-presence-test' godot/scripts/main_menu_3d.gd
           godot --headless --path godot --import > "$RUNNER_TEMP/import.log" 2>&1
           if grep -E 'SCRIPT ERROR|Parse Error' "$RUNNER_TEMP/import.log"; then exit 1; fi
-          GODOT_BIN=godot ANDROID_HOME="$ANDROID_HOME" RUNNER_TEMP="$RUNNER_TEMP" godot/build_android.sh > "$RUNNER_TEMP/build.log" 2>&1 || { tail -160 "$RUNNER_TEMP/build.log"; exit 1; }
+          GODOT_BIN=godot ANDROID_HOME="$ANDROID_HOME" RUNNER_TEMP="$RUNNER_TEMP" godot/build_android.sh > "$RUNNER_TEMP/build.log" 2>&1 || { echo 'Configured Android export failed'; exit 1; }
           mkdir -p output
-          cp RESET-NIGHT-GODOT.apk output/RESET-NIGHT-Test79-NO-CONFIG.apk
+          cp RESET-NIGHT-GODOT.apk output/RESET-NIGHT-Test79-CONFIGURED.apk
           BT="$ANDROID_HOME/build-tools/36.1.0"
-          "$BT/apksigner" verify --print-certs output/RESET-NIGHT-Test79-NO-CONFIG.apk | grep -Fi 'ed07f2a4d97f5479b03bf59721273798a79b8c51e17ac3db9063a9f5834d4051'
-          "$BT/aapt" dump badging output/RESET-NIGHT-Test79-NO-CONFIG.apk | grep -F "package: name='com.fatihkoc.resetnight.godot3d.internet' versionCode='79' versionName='1.32.8-presence-test'"
-          "$BT/aapt" dump badging output/RESET-NIGHT-Test79-NO-CONFIG.apk | grep -F "sdkVersion:'24'"
+          "$BT/apksigner" verify --print-certs output/RESET-NIGHT-Test79-CONFIGURED.apk | grep -Fi 'ed07f2a4d97f5479b03bf59721273798a79b8c51e17ac3db9063a9f5834d4051'
+          "$BT/aapt" dump badging output/RESET-NIGHT-Test79-CONFIGURED.apk | grep -F "package: name='com.fatihkoc.resetnight.godot3d.internet' versionCode='79' versionName='1.32.8-presence-test'"
+          "$BT/aapt" dump badging output/RESET-NIGHT-Test79-CONFIGURED.apk | grep -F "sdkVersion:'24'"
           python3 - <<'PY'
-          import zipfile
-          with zipfile.ZipFile('output/RESET-NIGHT-Test79-NO-CONFIG.apk') as z:
-              assert not any(n.endswith('fk-presence-test.json') for n in z.namelist())
+          import zipfile, hashlib
+          with zipfile.ZipFile('output/RESET-NIGHT-Test79-CONFIGURED.apk') as z:
+              matches=[n for n in z.namelist() if n.endswith('fk-presence-test.json')]
+              assert len(matches)==1
+              assert hashlib.sha256(z.read(matches[0])).hexdigest() == '3ae2ad29621147b7234a07db9917b8b5cc429b443ea01817470b01d7fddab2cc'
               assert any(b'FkPresencePlugin' in z.read(n) for n in z.namelist() if n.startswith('classes') and n.endswith('.dex'))
               assert {'armeabi-v7a','arm64-v8a','x86_64'} == {n.split('/')[1] for n in z.namelist() if n.startswith('lib/') and n.endswith('.so')}
           PY
-          sha256sum output/RESET-NIGHT-Test79-NO-CONFIG.apk
+          sha256sum output/RESET-NIGHT-Test79-CONFIGURED.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: reset-test79-no-config-not-for-publication
-          path: output/RESET-NIGHT-Test79-NO-CONFIG.apk
+          name: reset-test79-configured-private-validation
+          path: output/RESET-NIGHT-Test79-CONFIGURED.apk
           retention-days: 1
           compression-level: 0
   native:
@@ -88,7 +91,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: reset-test79-no-config-not-for-publication
+          name: reset-test79-configured-private-validation
       - name: Fetch original published Test76
         run: |
           curl -fsSL --retry 4 'https://github.com/FatihKoc81/RESET-NIGHT/releases/download/android-test-permanent-1.32.5-v76/RESET.NIGHT_.apk' -o prior.apk
@@ -105,12 +108,12 @@ jobs:
           arch: x86_64
           target: google_apis
           profile: pixel_2
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none
+          emulator-options: -no-window -gpu lavapipe -noaudio -no-boot-anim -camera-back none -camera-front none
           disable-animations: true
           script: bash tests/fk-presence79-native.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: reset-test79-no-config-native-proof
+          name: reset-test79-configured-native-proof
           path: proof/*
           retention-days: 7
