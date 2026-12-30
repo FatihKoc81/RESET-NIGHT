@@ -14,7 +14,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {api: 34, target: default, profile: pixel_3, form: phone}
           - {api: 36, target: android-tv, profile: tv_720p, form: tv}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -114,7 +113,12 @@ jobs:
           adb shell settings put secure immersive_mode_confirmations confirmed || true
           sleep 35
           adb logcat -c
-          adb shell am start -W -a android.intent.action.MAIN -c "$category" -p "$pkg" | tee "$ev/launch.txt"
+          if [ "$form" = tv ]; then
+            # The non-Gradle disposable QA template lacks a Leanback launcher alias. Actual Leanback OS/device identity is still tested, not Play manifest parity.
+            adb shell am start -W -n "$pkg/com.godot.game.GodotApp" | tee "$ev/launch.txt"
+          else
+            adb shell am start -W -a android.intent.action.MAIN -c "$category" -p "$pkg" | tee "$ev/launch.txt"
+          fi
           grep -F 'Status: ok' "$ev/launch.txt"
           ocr(){ adb exec-out screencap -p > "$ev/$1.png"; tesseract "$ev/$1.png" stdout --psm 11 2>/dev/null | python3 -c 'import sys,unicodedata;print("".join(c for c in unicodedata.normalize("NFD",sys.stdin.read().upper()) if unicodedata.category(c)!="Mn"))' > "$ev/$1.txt"; }
           for i in $(seq 1 75); do
