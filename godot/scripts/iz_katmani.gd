@@ -196,6 +196,8 @@ func _chip(at: Vector3, speed: Vector3, size: float, tint: Color) -> void:
 
 ## İsabet: ince kan bulutu.
 func mist(at: Vector3, dir: Vector3, amount := 1.0) -> void:
+	if OS.has_feature("play_store"):
+		return
 	for i in range(roundi(3.0 * amount)):
 		var k := _mist_at
 		_mist_at = (_mist_at + 1) % _drops.size()
@@ -286,6 +288,8 @@ func hole(at: Vector3, normal: Vector3, size := 0.2) -> void:
 
 ## Yerdeki kan: isabetin arkasına küçük damla, ölünün altına büyük birikinti (yavaşça yayılır).
 func pool(at: Vector3, size: float, grow := 0.0) -> void:
+	if OS.has_feature("play_store"):
+		return
 	var i := _pool_at
 	_pool_at = (_pool_at + 1) % POOLS
 	var basis := _on_surface(Vector3.UP, 1.0)

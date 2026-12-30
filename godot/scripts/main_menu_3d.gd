@@ -20,7 +20,7 @@ const CHARACTERS := [
 	{"id": "scout", "name": "İZCİ", "model": "raider_punk_f", "slot": Rect2(157, 133, 92, 63), "story": "Sokakları ezbere bilir, çeteden kaçıp geldi."},
 ]
 const CARS := [["polis", "POLİS ARACI"], ["devriye", "DEVRİYE KAMYONETİ"], ["polis_suv", "MÜDAHALE ARACI"], ["sedan", "SEDAN"], ["taksi", "TAKSİ"], ["station", "STATION"], ["minivan", "MİNİBÜS"], ["hatchback", "HATCHBACK"]]
-const VERSION_NAME := "1.32.7-online-test"
+const VERSION_NAME := "1.32.9"
 const GraphicsQuality := preload("res://scripts/graphics_quality.gd")
 const PORT := 2456
 
@@ -59,9 +59,7 @@ var _page_back: Button
 
 func _ready() -> void:
 	_entered_at_ms = Time.get_ticks_msec()
-	if OS.has_feature("android") and Engine.has_singleton("ResetUpdater"):
-		Engine.get_singleton("ResetUpdater").enableLandscapeRotation()
-	DisplayServer.screen_set_orientation(DisplayServer.SCREEN_LANDSCAPE)
+	DisplayServer.screen_set_orientation(DisplayServer.SCREEN_SENSOR_LANDSCAPE)
 	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	get_tree().paused = false
@@ -85,7 +83,7 @@ func _build_shell() -> void:
 	# backdrop. Keep the original real Godot backdrop as a full-quality image
 	# on phones; every interactive foreground element is still live. TV and
 	# desktop retain the actual animated 3D outpost. Gameplay remains 3D.
-	_phone_static=OS.has_feature("android") and Engine.has_singleton("ResetUpdater") and not Engine.get_singleton("ResetUpdater").isTelevision()
+	_phone_static=OS.has_feature("android") and not _is_android_tv()
 	_world = SubViewportContainer.new()
 	_world.name = "OutpostWorld"
 	_world.stretch = true
@@ -607,7 +605,7 @@ func _start_map(mode: String) -> void:
 		return
 	if mode != "local_gamepad" and LocalGamepad.joining:
 		LocalGamepad.stop()
-	DisplayServer.screen_set_orientation(DisplayServer.SCREEN_LANDSCAPE)
+	DisplayServer.screen_set_orientation(DisplayServer.SCREEN_SENSOR_LANDSCAPE)
 	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 	NetworkManager.close_session(false)
 	NetworkManager.chapter = _chapter
@@ -1107,6 +1105,7 @@ func _show_settings() -> void:
 	gamepad.tooltip_text = "Aynı cihazda iki ayrı oyun koluyla birlikte oyna."
 	_button(tools, "NİŞAN VE HAREKET", _show_controls, "celik", Vector2(0, 52), "nisan")
 	_button(tools, "KAYITLI OYUNA DEVAM ET", _continue_game, "celik", Vector2(0, 58), "oynat")
+	_button(tools, "GİZLİLİK POLİTİKASI", _open_privacy_policy, "celik", Vector2(0, 58), "ileri")
 	_button(tools, "GÜNCELLEMELERİ DENETLE", _check_for_updates, "celik", Vector2(0, 58), "ileri")
 	# Yalnız test sürümünde: sahip ileri yılları kazanmadan da deneyebilsin.
 	if VERSION_NAME.ends_with("-test"):
@@ -1461,11 +1460,46 @@ func _show_rewards() -> void:
 	button.disabled = not ready
 	_focus = button
 
+func _is_android_tv() -> bool:
+	if not OS.has_feature("android") or not Engine.has_singleton("AndroidRuntime"):
+		return false
+	var runtime = Engine.get_singleton("AndroidRuntime")
+	var context = runtime.getApplicationContext()
+	if context == null:
+		return false
+	var manager = context.getPackageManager()
+	return manager != null and bool(manager.hasSystemFeature("android.software.leanback"))
+
+func _open_privacy_policy() -> void:
+	if _is_android_tv():
+		_show_tv_privacy_page()
+	else:
+		OS.shell_open("https://fk-game-gizlilik.bluechipmunk4.chatgpt.site/reset-night/")
+
+func _show_tv_privacy_page(index := 0) -> void:
+	var parts := [["Kapsam","RESET NIGHT Google Play sürümü. Yerel profil, ayarlar, oyun kayıtları ve ilerleme cihazda saklanır."],["İsteğe bağlı kullanım ölçümü","Ayarlar bölümündeki kullanım ölçümü, açık izniniz olmadan etkinleştirilmez. Bu özellik kullanılabiliyorsa ayrı anonim Firebase kimliği ve sunucu zamanı kullanır. Google teknik IP/istemci ve uygulama bütünlüğü bilgilerini güvenlik amacıyla işleyebilir."],["Veri ve silme","Oyun kayıtlarını Android ayarlarından silebilirsiniz. Ölçüm iznini ayarlardan geri çekebilirsiniz. Ham ölçüm kayıtları için hedef yedi gündür; silme bağlantı gerektirebilir."],["İletişim","Gizlilik: fatihkoc7@gmail.com. Parola ya da erişim belirteci göndermeyin."]]
+	index = clampi(index, 0, parts.size() - 1)
+	_page("GİZLİLİK POLİTİKASI", "RESET NIGHT • %d/%d" % [index+1, parts.size()], _show_settings, false)
+	var card := UI.make_card("", 24, 18)
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_body.add_child(card)
+	var box := UI.column(18)
+	card.add_child(box)
+	box.add_child(UI.text(str(parts[index][0]), 28, UI.GOLD, true))
+	box.add_child(UI.text(str(parts[index][1]), 23, UI.INK))
+	var nav := UI.line(18)
+	box.add_child(nav)
+	if index > 0:
+		_button(nav, "ÖNCEKİ", _show_tv_privacy_page.bind(index-1), "celik", Vector2(160, 54), "geri")
+	if index + 1 < parts.size():
+		_focus = _button(nav, "SONRAKİ", _show_tv_privacy_page.bind(index+1), "celik", Vector2(160, 54), "ileri")
+	else:
+		_focus = _button(nav, "AYARLARA DÖN", _show_settings, "celik", Vector2(180, 54), "geri")
+
 func _check_for_updates() -> void:
-	if not OS.has_feature("android"):
-		_say("Güncellemeler Android sürümü içindir.")
+	if _is_android_tv():
+		var result := OS.shell_open("market://details?id=com.fatihkoc.resetnight.godot3d")
+		if result != OK:
+			_say("Google Play mağazasından RESET NIGHT güncellemelerini denetleyebilirsiniz.")
 		return
-	if not Engine.has_singleton("ResetUpdater"):
-		_say("Güncelleme bileşeni bulunamadı. Resmî APK sürümünü kullanın.")
-		return
-	Engine.get_singleton("ResetUpdater").check()
+	OS.shell_open("https://play.google.com/store/apps/details?id=com.fatihkoc.resetnight.godot3d")
