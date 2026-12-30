@@ -1,0 +1,114 @@
+name: Publish verified RESET NIGHT Test79 and exact Test-only updater
+on:
+  push:
+    branches: ["candidate/reset-night-presence79-publish"]
+    paths: [".github/workflows/reset-presence79-publish.yml"]
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: reset-night-presence-test-publication
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'FatihKoc81/RESET-NIGHT' && github.ref == 'refs/heads/candidate/reset-night-presence79-publish'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: FatihKoc81/RESET-NIGHT
+      SHA: 98275ebbf4bcbbcb7223d537068bfc434b0ad4bc2eba79854fcf599bb4241e2d
+      CERT: ed07f2a4d97f5479b03bf59721273798a79b8c51e17ac3db9063a9f5834d4051
+      TAG: android-test-presence-1.32.8-v79
+      TARGET: 72954e6a1c29c2beb57a557efdc7478c9fb38986
+    steps:
+      - name: Require exact immutable build job and independent full native consent gate
+        run: |
+          set -euo pipefail
+          test "$(gh run view 52791200406 --repo "$REPO" --json headSha --jq .headSha)" = "$TARGET"
+          test "$(gh run view 52791200406 --repo "$REPO" --json jobs --jq '[.jobs[]|select(.name=="build")|.conclusion]|all(.=="success") and length==1')" = true
+          test "$(gh run view 52792679350 --repo "$REPO" --json headSha --jq .headSha)" = a01efa8ea5971fe268804a4923699703f7220542
+          test "$(gh run view 52792679350 --repo "$REPO" --json conclusion --jq .conclusion)" = success
+          if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then echo "Existing immutable tag; refusing overwrite";exit 1; fi
+      - uses: actions/download-artifact@v4
+        with:
+          name: reset-test79-configured-private-validation
+          run-id: 52791200406
+          github-token: ${{ github.token }}
+          path: verified
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin,java-version: "17"}
+      - uses: android-actions/setup-android@v3
+        with: {packages: "build-tools;36.1.0"}
+      - name: Final exact SHA/certificate/package and immutable prerelease upload
+        run: |
+          set -euo pipefail
+          F=verified/RESET-NIGHT-Test79-CONFIGURED.apk
+          echo "$SHA  $F" | sha256sum -c
+          BT="$ANDROID_HOME/build-tools/36.1.0"
+          "$BT/apksigner" verify --print-certs "$F" | grep -Fi "$CERT"
+          "$BT/aapt" dump badging "$F" | grep -F "package: name='com.fatihkoc.resetnight.godot3d.internet' versionCode='79' versionName='1.32.8-presence-test'"
+          "$BT/aapt" dump badging "$F" | grep -Fx "sdkVersion:'24'"
+          cp "$F" RESET.NIGHT_.apk
+          SIZE=$(stat -c %s "$F");echo "SIZE=$SIZE" >> "$GITHUB_ENV"
+          gh release create "$TAG" --repo "$REPO" --target "$TARGET" --prerelease --latest=false --title "RESET NIGHT 1.32.8 Test79 – isteğe bağlı ölçüm" --notes "Yalnız mevcut Android Test uygulaması. Ölçüm varsayılan kapalı; fiziksel cihazda canlı kullanım sayısı doğrulanmadı. Önceki Test imzası ve veri korunur. Google Play değişmedi." RESET.NIGHT_.apk
+          URL="https://github.com/$REPO/releases/download/$TAG/RESET.NIGHT_.apk"
+          B=$(curl -fsSL --retry 4 --retry-all-errors -o "$RUNNER_TEMP/direct.apk" -w '%{http_code}' "$URL")
+          test "$B" = 200
+          echo "$SHA  $RUNNER_TEMP/direct.apk" | sha256sum -c
+          test "$(stat -c %s "$RUNNER_TEMP/direct.apk")" = "$SIZE"
+          echo "VERIFIED DIRECT HTTP200 $URL $SIZE $SHA"
+      - name: Verify current moving release belongs only to original Internet Test lineage
+        run: |
+          set -euo pipefail
+          T=godot-android-internet-latest
+          test "$(gh release view "$T" --repo "$REPO" --json isPrerelease --jq .isPrerelease)" = true
+          U="https://github.com/$REPO/releases/download/$T"
+          curl -fsSL --retry 3 "$U/update.json" -o "$RUNNER_TEMP/prior-update.json"
+          python3 - <<'PY'
+          import json,os
+          j=json.load(open(os.environ['RUNNER_TEMP']+'/prior-update.json'))
+          assert j=={'packageName':'com.fatihkoc.resetnight.godot3d.internet','versionCode':70,'versionName':'1.31.11-test','asset':'RESET-NIGHT-Test.apk','sha256':'fb07b20ac1308c167c028fbc0cc206545462c14edda9ea80d3dcc9804556719a','bytes':406390803}
+          PY
+          curl -fsSL --retry 4 "$U/RESET-NIGHT-Test.apk" -o "$RUNNER_TEMP/prior.apk"
+          echo 'fb07b20ac1308c167c028fbc0cc206545462c14edda9ea80d3dcc9804556719a  '"$RUNNER_TEMP/prior.apk" | sha256sum -c
+          test "$(stat -c %s "$RUNNER_TEMP/prior.apk")" = 406390803
+          BT="$ANDROID_HOME/build-tools/36.1.0"
+          "$BT/apksigner" verify --print-certs "$RUNNER_TEMP/prior.apk" | grep -Fi "$CERT"
+          "$BT/aapt" dump badging "$RUNNER_TEMP/prior.apk" | grep -F "package: name='com.fatihkoc.resetnight.godot3d.internet' versionCode='70'"
+          curl -fsSL "$U/update.json" | cmp - "$RUNNER_TEMP/prior-update.json"
+      - name: Advance exact moving Test channel; leave Play and other assets untouched
+        run: |
+          set -euo pipefail
+          T=godot-android-internet-latest
+          U="https://github.com/$REPO/releases/download/$T"
+          curl -fsSL "$U/update.json" | cmp - "$RUNNER_TEMP/prior-update.json"
+          cp verified/RESET-NIGHT-Test79-CONFIGURED.apk RESET-NIGHT-Test.apk
+          python3 - <<'PY'
+          import json,os,pathlib
+          j={'packageName':'com.fatihkoc.resetnight.godot3d.internet','versionCode':79,'versionName':'1.32.8-presence-test','asset':'RESET-NIGHT-Test.apk','sha256':os.environ['SHA'],'bytes':int(os.environ['SIZE'])}
+          pathlib.Path('update.json').write_text(json.dumps(j,separators=(',',':'))+'\n')
+          PY
+          # Roll back the exact former Test artifact and metadata if moving-channel update fails.
+          rollback() {
+            rc=$?
+            if [ "$rc" != 0 ]; then
+              echo "Moving update incomplete; restoring independently verified prior Test assets"
+              cp "$RUNNER_TEMP/prior.apk" RESET-NIGHT-Test.apk
+              cp "$RUNNER_TEMP/prior-update.json" update.json
+              gh release upload "$T" RESET-NIGHT-Test.apk --clobber --repo "$REPO" || true
+              gh release upload "$T" update.json --clobber --repo "$REPO" || true
+            fi
+            exit "$rc"
+          }
+          trap rollback EXIT
+          # Update binary first; updater verifies old/new SHA and fails closed if in flight.
+          gh release upload "$T" RESET-NIGHT-Test.apk --clobber --repo "$REPO"
+          B=$(curl -fsSL --retry 4 --retry-all-errors -o "$RUNNER_TEMP/moving.apk" -w '%{http_code}' "$U/RESET-NIGHT-Test.apk")
+          test "$B" = 200
+          echo "$SHA  $RUNNER_TEMP/moving.apk" | sha256sum -c
+          test "$(stat -c %s "$RUNNER_TEMP/moving.apk")" = "$SIZE"
+          gh release upload "$T" update.json --clobber --repo "$REPO"
+          curl -fsSL --retry 4 "$U/update.json" | cmp - update.json
+          trap - EXIT
+          echo "VERIFIED MOVING TEST HTTP200 $U/RESET-NIGHT-Test.apk $SIZE $SHA"
