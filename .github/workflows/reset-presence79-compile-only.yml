@@ -1,0 +1,116 @@
+name: RESET NIGHT Test79 presence compile-only / no config
+on:
+  push:
+    branches: [ candidate/reset-night-presence79-compile-only ]
+    paths: ['.github/workflows/reset-presence79-compile-only.yml']
+permissions:
+  contents: read
+concurrency:
+  group: reset-night-presence79-compile-only
+  cancel-in-progress: true
+jobs:
+  build:
+    if: github.repository == 'FatihKoc81/RESET-NIGHT' && github.ref == 'refs/heads/candidate/reset-night-presence79-compile-only'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install Godot 4.6.3
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 https://github.com/godotengine/godot-builds/releases/download/4.6.3-stable/Godot_v4.6.3-stable_linux.x86_64.zip -o "$RUNNER_TEMP/godot.zip"
+          unzip -oq "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/gd"
+          sudo ln -sf "$RUNNER_TEMP/gd/Godot_v4.6.3-stable_linux.x86_64" /usr/local/bin/godot
+          godot --version
+      - name: Install SDK used by Godot 4.6.3 Gradle
+        uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: 11076708
+          accept-android-sdk-licenses: true
+          packages: "platform-tools platforms;android-36 build-tools;36.1.0 ndk;29.0.14206865"
+      - name: Restore existing verified Internet signer, never generate
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.android/resetnight-debug.keystore
+          key: reset-night-godot-pkcs12-debug-v4
+      - name: Require same pre-existing certificate
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s ~/.android/resetnight-debug.keystore
+          keytool -exportcert -keystore ~/.android/resetnight-debug.keystore -storetype PKCS12 -storepass resetnight-ci-debug -alias resetnightdebug -file "$RUNNER_TEMP/cert.der" >/dev/null
+          echo 'ed07f2a4d97f5479b03bf59721273798a79b8c51e17ac3db9063a9f5834d4051  '"$RUNNER_TEMP/cert.der" | sha256sum -c -
+          cp ~/.android/resetnight-debug.keystore godot/resetnight-debug.keystore
+      - name: Verify Godot source and export config-free candidate
+        env:
+          FK_PRESENCE_TEST_BUILD: '1'
+          FK_PRESENCE_COMPILE_WITHOUT_CONFIG: '1'
+        run: |
+          set -euo pipefail
+          grep -F '1.32.8-presence-test' godot/scripts/main_menu_3d.gd
+          godot --headless --path godot --import > "$RUNNER_TEMP/import.log" 2>&1
+          if grep -E 'SCRIPT ERROR|Parse Error' "$RUNNER_TEMP/import.log"; then exit 1; fi
+          GODOT_BIN=godot ANDROID_HOME="$ANDROID_HOME" RUNNER_TEMP="$RUNNER_TEMP" godot/build_android.sh > "$RUNNER_TEMP/build.log" 2>&1 || { tail -160 "$RUNNER_TEMP/build.log"; exit 1; }
+          mkdir -p output
+          cp RESET-NIGHT-GODOT.apk output/RESET-NIGHT-Test79-NO-CONFIG.apk
+          BT="$ANDROID_HOME/build-tools/36.1.0"
+          "$BT/apksigner" verify --print-certs output/RESET-NIGHT-Test79-NO-CONFIG.apk | grep -Fi 'ed07f2a4d97f5479b03bf59721273798a79b8c51e17ac3db9063a9f5834d4051'
+          "$BT/aapt" dump badging output/RESET-NIGHT-Test79-NO-CONFIG.apk | grep -F "package: name='com.fatihkoc.resetnight.godot3d.internet' versionCode='79' versionName='1.32.8-presence-test'"
+          "$BT/aapt" dump badging output/RESET-NIGHT-Test79-NO-CONFIG.apk | grep -F "sdkVersion:'24'"
+          python3 - <<'PY'
+          import zipfile
+          with zipfile.ZipFile('output/RESET-NIGHT-Test79-NO-CONFIG.apk') as z:
+              assert not any(n.endswith('fk-presence-test.json') for n in z.namelist())
+              assert any(b'FkPresencePlugin' in z.read(n) for n in z.namelist() if n.startswith('classes') and n.endswith('.dex'))
+              assert {'armeabi-v7a','arm64-v8a','x86_64'} == {n.split('/')[1] for n in z.namelist() if n.startswith('lib/') and n.endswith('.so')}
+          PY
+          sha256sum output/RESET-NIGHT-Test79-NO-CONFIG.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reset-test79-no-config-not-for-publication
+          path: output/RESET-NIGHT-Test79-NO-CONFIG.apk
+          retention-days: 1
+          compression-level: 0
+  native:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: reset-test79-no-config-not-for-publication
+      - name: Fetch original published Test76
+        run: |
+          curl -fsSL --retry 4 'https://github.com/FatihKoc81/RESET-NIGHT/releases/download/android-test-permanent-1.32.5-v76/RESET.NIGHT_.apk' -o prior.apk
+          echo '35716a3f1f2033518ef6ecebf3f9ef2a4430f746936685731dd297990192bce3  prior.apk' | sha256sum -c
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Native offline same-signer upgrade and launch
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_2
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none
+          disable-animations: true
+          script: bash tests/fk-presence79-native.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reset-test79-no-config-native-proof
+          path: proof/*
+          retention-days: 7

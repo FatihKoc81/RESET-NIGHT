@@ -33,6 +33,15 @@ fi
 python3 "$GODOT_PROJECT/android_updater/prepare.py" "$TEMPLATE_DIR/android_source.zip"
 chmod +x "$GODOT_PROJECT/android/build/gradlew"
 
+# Explicit isolated Test opt-in build only. No stock build or production package injection.
+if [[ "${FK_PRESENCE_TEST_BUILD:-}" == 1 ]]; then
+  if [[ "${FK_PRESENCE_COMPILE_WITHOUT_CONFIG:-}" == 1 ]]; then
+    python3 "$GODOT_PROJECT/fk_presence/patch_generated.py" resetnight "$GODOT_PROJECT/android/build" --compile-without-config
+  else
+    [[ -f "${FK_PRESENCE_PRIVATE_CONFIG:-}" ]] || { echo "Private verified Test config absent" >&2; exit 2; }
+    python3 "$GODOT_PROJECT/fk_presence/patch_generated.py" resetnight "$GODOT_PROJECT/android/build" "$FK_PRESENCE_PRIVATE_CONFIG"
+  fi
+fi
 CONFIG_DIR="$HOME/.config/godot"
 mkdir -p "$CONFIG_DIR"
 JAVA_HOME_PATH="$(dirname "$(dirname "$(readlink -f "$(command -v java)")")")"
@@ -62,5 +71,5 @@ APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V 
 "$APKSIGNER" verify --verbose "$OUTPUT_APK"
 "$APKSIGNER" verify --print-certs "$OUTPUT_APK"
 echo "APK_PACKAGE=com.fatihkoc.resetnight.godot3d.internet"
-echo "APK_VERSION=1.32.7-online-test (78)"
+echo "APK_VERSION=1.32.8-presence-test (79)"
 echo "APK_PATH=$OUTPUT_APK"
