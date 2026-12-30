@@ -76,6 +76,7 @@ private class PlayTransport(private val ctx:Context,private val cfg:Config,priva
    named.setDataCollectionDefaultEnabled(false)
    val provider=FirebaseAppCheck.getInstance(named)
    provider.installAppCheckProviderFactory(PlayIntegrityAppCheckProviderFactory.getInstance())
+   provider.setTokenAutoRefreshEnabled(false) // fetch only in foreground measurement/deletion attempts
    checkProvider=provider;app=named
   }
   // Fail closed: no Auth sign-in or database operation without an attestation succeeded in this attempt.
