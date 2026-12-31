@@ -703,6 +703,7 @@ func _outpost_tick(delta: float) -> void:
 				if _wave_alive() == 0:
 					wave_active = false
 					score += 400 * wave
+					_milestone(wave >= plan.waves.size())
 					if wave >= plan.waves.size():
 						stage = Stage.EXTRACT
 						_show_extract_beacon()
@@ -788,6 +789,7 @@ func _harbor_tick(delta: float) -> void:
 		if _wave_alive() > 0:
 			return
 		score += 450 * wave
+		_milestone(wave >= plan.waves.size())
 		wave_active = false
 		relay_charge = 0.0
 		if wave >= plan.waves.size():
@@ -935,6 +937,11 @@ func _spawn_wave(count: int, gunners:= 0, boss:= false, extra:= {}) -> void:
 	var spawner:= scene.get_node_or_null("EnemySpawner")
 	if spawner != null and spawner.has_method("spawn_wave"):
 		spawner.spawn_wave(count, gunners, boss, extra)
+
+func _milestone(final_wave: bool) -> void:
+	_sfx("objective", -5.0 if final_wave else -10.0)
+	if OS.has_feature("mobile") and MobileInputManager.vibration:
+		Input.vibrate_handheld(55 if final_wave else 24)
 
 func _sfx(sound: String, volume_db:= 0.0) -> void:
 	var sfx:= get_node_or_null("/root/Sfx")
