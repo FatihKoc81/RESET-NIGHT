@@ -1137,6 +1137,20 @@ func _show_phase(text: String, seconds: float) -> void:
 	_phase_band.offset_bottom = _phase_label.offset_bottom
 	_phase_band.modulate.a = 1.0
 
+func _retry_hint() -> String:
+	if stage == Stage.CACHES:
+		return "Sarı işareti izle ve sandığın yanında açılana kadar bekle."
+	if stage == Stage.EXTRACT:
+		return "İskeleden ayrılma. Alanı temizlersen sayaç hızlanır." if harbor else "Komuta alanında kal. Düşman içerideyken sayaç yavaşlar."
+	if not wave_active and harbor:
+		return "Güç panosundan uzaklaşırsan şarj düşer. Panoya yakın dur."
+	if not wave_active and _task_now() != "":
+		return str(TASKS[_task_now()]["text"]) + "   •   Görev alanında kal."
+	return "Dalga aralarında şarjörü doldur ve siper değiştir."
+
+func _cleared_waves() -> int:
+	return maxi(0, wave - int(wave_active))
+
 func _end(victory: bool) -> void:
 	if is_instance_valid(_hold_root):
 		_hold_root.visible = false
@@ -1173,7 +1187,18 @@ func _end(victory: bool) -> void:
 		if kills >= _star_kills():
 			stars += 1
 	var before:= Years.open_until()
+	var previous := Years.stars_of(int(plan.chapter))
 	var best:= _save_record(final_score, victory, stars)
+	# Yalnızca kalıcı yıldız rekorundaki artışı ödüllendir.
+	var bonus := 0
+	var news := _retry_hint()
+	if victory:
+		bonus = 100 * maxi(0, Years.stars_of(int(plan.chapter)) - previous)
+		news = "%s %s" % [Years.date_of(int(plan.chapter) + 1), "açıldı" if before <= int(plan.chapter) else "seni bekliyor"]
+		if bonus > 0:
+			news += "   •   Yıldız bonusu +%d kredi" % bonus
+		if stars < 3:
+			news += "   •   3 yıldız için %%50 can ve %d imha" % _star_kills()
 	var gains:= []
 	var profile:= get_node_or_null("/root/PlayerProfile")
 	if is_instance_valid(profile):
@@ -1181,15 +1206,15 @@ func _end(victory: bool) -> void:
 		var session:= get_node_or_null("/root/NetworkManager")
 		if is_instance_valid(session):
 			side = str(session.player_side)
-		var gained: Dictionary = profile.finish_match(kills, caches_found, wave if victory else maxi(wave - 1, 0), victory, side, 150 * (int(plan.chapter) - 1))
+		var gained: Dictionary = profile.finish_match(kills, caches_found, _cleared_waves(), victory, side, 150 * (int(plan.chapter) - 1) + bonus)
 		gains = [["jeton", "+" + profile.format_number(int(gained["credits"]) + kill_credits), Color("#ffc65a")], ["simsek", "+%d XP" % int(gained["xp"]), Color("#62b6ff")]]
 		if int(gained["levels"]) > 0:
 			gains.append(["yildiz", "SEVİYE %d" % int(profile.level), Color("#ffc65a")])
 	if lifeline.bonus() > 0:
 		gains.append(["ses", "SON HAT +%d" % lifeline.bonus(), Color("#65e7d8")])
 	_end_root.present({"victory": victory, "date": str(plan.date), "stars": stars, "score": PlayerProfile.format_number(final_score), "best": PlayerProfile.format_number(best), "gains": gains,
-		"facts": [["saat", "%02d:%02d" % [floori(survived / 60.0), survived % 60], "süre"], ["kafa", str(kills), "etkisiz"], ["simsek", "%d / %d" % [wave, plan.waves.size()], "dalga"], ["sandik", "%d / %d" % [caches_found, SUPPLY_CACHE_GOAL], "sandık"]],
-		"news": ("%s gecesi %s." % [Years.date_of(int(plan.chapter) + 1), "açıldı" if before <= int(plan.chapter) else "seni bekliyor"]) if victory else "Şafak her yıl yeniden söker. Bir daha dene."})
+		"facts": [["saat", "%02d:%02d" % [floori(survived / 60.0), survived % 60], "süre"], ["kafa", str(kills), "etkisiz"], ["simsek", "%d / %d" % [_cleared_waves(), plan.waves.size()], "dalga"], ["sandik", "%d / %d" % [caches_found, SUPPLY_CACHE_GOAL], "sandık"]],
+		"news": news})
 	if is_instance_valid(_restart_button):
 		_restart_button.text = "TEKRAR OYNA" if victory else "TEKRAR DENE"
 		_next_button.visible = victory and not NetworkManager.in_match
