@@ -6,7 +6,7 @@ const PadLook := preload("res://scripts/gamepad_look.gd")
 const SETTINGS_PATH:= "user://mobile_settings.cfg"
 
 
-const LOOK_SMOOTHING:= 22.0
+const LOOK_SMOOTHING:= 38.0
 const PITCH_MIN:= -55.0
 const PITCH_MAX:= 35.0
 var move_vector: Vector2 = Vector2.ZERO
@@ -94,6 +94,11 @@ func _input(event: InputEvent) -> void:
 				_find_camera()
 		elif event.index == _look_touch:
 			_look_touch = -1
+			# Son sürüklemeyi kaybetmeden kamera kuyruğunu bitir.
+			if event.canceled:
+				_pending_look = Vector2.ZERO
+			else:
+				finish_drag()
 	elif event is InputEventScreenDrag and event.index == _look_touch:
 		_rotate_camera(event.relative)
 
@@ -191,7 +196,7 @@ func _on_joy_connection_changed(device: int, connected: bool) -> void:
 	_refresh_gamepad()
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_PAUSED:
 		_look_touch = -1
 		move_vector = Vector2.ZERO
 		_event_pad = -1
@@ -256,14 +261,17 @@ func _rotate_camera(relative: Vector2) -> void:
 	_pending_look += relative * touch_sensitivity * _player.look_factor()
 
 
-func _apply_pending_look(delta: float) -> void:
+func finish_drag() -> void:
+	_apply_pending_look(0.0, true)
+
+func _apply_pending_look(delta: float, flush := false) -> void:
 	if _pending_look.length_squared() < 1e-07:
 		_pending_look = Vector2.ZERO
 		return
 	if not _can_look():
 		_pending_look = Vector2.ZERO
 		return
-	var step:= _pending_look * (1.0 - exp( - LOOK_SMOOTHING * delta))
+	var step:= _pending_look if flush else _pending_look * (1.0 - exp(-LOOK_SMOOTHING * delta))
 	_pending_look -= step
 	_player.rotation.y -= step.x
 	_camera_pivot.rotation.x = clampf(_camera_pivot.rotation.x - step.y, deg_to_rad(PITCH_MIN), deg_to_rad(PITCH_MAX))

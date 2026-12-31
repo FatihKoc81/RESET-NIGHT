@@ -79,6 +79,8 @@ func _input(event: InputEvent) -> void:
 				_press()
 				get_viewport().set_input_as_handled()
 		elif touch.index == _touch:
+			if drag_look and not touch.canceled:
+				MobileInputManager.finish_drag()
 			_touch = -1
 			queue_redraw()
 			get_viewport().set_input_as_handled()
