@@ -68,6 +68,7 @@ var kills:= 0
 var kill_credits:= 0
 var score:= 0
 var caches_found:= 0
+var _lit_cache: Node3D
 var _first_night := false
 var _start_point := Vector3.INF
 var _objective_refresh:= 0.0
@@ -955,6 +956,8 @@ func _update_objective() -> void:
 					beacon.queue_free()
 				_beacons.erase(container)
 	caches_found = found
+	if stage == Stage.CACHES:
+		_light_nearest_cache()
 	_sync_tasks()
 	_update_relay()
 	if not is_instance_valid(_objective_label):
@@ -1030,6 +1033,34 @@ func _place_beacons() -> void:
 			container.add_child(beacon)
 			_beacons[container] = beacon
 
+	_light_nearest_cache()
+
+# Yalnızca ana hedefe gerçek ışık ayır. Diğerleri zemindeki halkayla görünür.
+func _light_nearest_cache() -> void:
+	var actor := get_tree().get_first_node_in_group("player") as Node3D
+	if actor == null:
+		return
+	var nearest: Node3D
+	var best := INF
+	for box in _beacons:
+		if not is_instance_valid(box) or box.searched:
+			continue
+		var distance := actor.global_position.distance_squared_to(box.global_position)
+		if distance < best:
+			best = distance
+			nearest = box
+	if is_instance_valid(_lit_cache) and _lit_cache == nearest:
+		return
+	_lit_cache = nearest
+	for box in _beacons:
+		var marker: Node3D = _beacons[box]
+		if not is_instance_valid(marker):
+			continue
+		var selected: bool = box == nearest
+		marker.get_node("Beam").visible = selected
+		marker.get_node("Glow").visible = selected
+		marker.get_node("Ring").material_override.set_shader_parameter("strength", 1.0 if selected else 0.44)
+
 func _show_extract_beacon() -> void:
 	var scene:= get_tree().current_scene
 	if scene == null or is_instance_valid(_extract_beacon):
@@ -1038,10 +1069,10 @@ func _show_extract_beacon() -> void:
 	scene.add_child(_extract_beacon)
 	_extract_beacon.global_position = extract_pos
 
-const RING_SHADER:= "\nshader_type spatial;\nrender_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;\nuniform vec4 tint : source_color = vec4(1.0, 0.7, 0.28, 1.0);\nuniform float strength = 0.85;\nvoid fragment() {\n    float d = length(UV - vec2(0.5)) * 2.0;\n    float edge = smoothstep(0.84, 0.92, d) * (1.0 - smoothstep(0.95, 1.0, d));\n    float p = fract(TIME * 0.42);\n    float wave = smoothstep(p - 0.14, p, d) * (1.0 - smoothstep(p, p + 0.025, d)) * (1.0 - p);\n    float fill = (1.0 - smoothstep(0.2, 0.95, d)) * 0.07;\n    ALBEDO = tint.rgb;\n    ALPHA = clamp((edge * 0.85 + wave * 0.5 + fill) * strength, 0.0, 1.0);\n}\n"
+const RING_SHADER:= "\nshader_type spatial;\nrender_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;\nuniform vec4 tint : source_color = vec4(1.0, 0.7, 0.28, 1.0);\nuniform bool motion = true;\nuniform float strength = 0.85;\nvoid fragment() {\n    float d = length(UV - vec2(0.5)) * 2.0;\n    float edge = smoothstep(0.84, 0.92, d) * (1.0 - smoothstep(0.95, 1.0, d));\n    float p = fract(TIME * 0.42);\n    float wave = smoothstep(p - 0.14, p, d) * (1.0 - smoothstep(p, p + 0.025, d)) * (1.0 - p);\n    float fill = (1.0 - smoothstep(0.2, 0.95, d)) * 0.07;\n    ALBEDO = tint.rgb;\n    ALPHA = clamp((edge * 0.85 + (motion ? wave : 0.0) * 0.5 + fill) * strength, 0.0, 1.0);\n}\n"
 
 
-const COLUMN_SHADER:= "\nshader_type spatial;\nrender_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;\nuniform vec4 tint : source_color = vec4(1.0, 0.7, 0.28, 1.0);\nuniform float strength = 0.3;\nuniform float height = 2.4;\nvarying float vh;\nvoid vertex() {\n    vh = clamp(VERTEX.y / height + 0.5, 0.0, 1.0);\n}\nvoid fragment() {\n    float facing = abs(dot(normalize(NORMAL), normalize(VIEW)));\n    float fade = pow(1.0 - vh, 1.8);\n    ALBEDO = tint.rgb;\n    ALPHA = clamp(fade * facing * facing * strength * (0.85 + 0.15 * sin(TIME * 2.2)), 0.0, 1.0);\n}\n"
+const COLUMN_SHADER:= "\nshader_type spatial;\nrender_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;\nuniform vec4 tint : source_color = vec4(1.0, 0.7, 0.28, 1.0);\nuniform bool motion = true;\nuniform float strength = 0.3;\nuniform float height = 2.4;\nvarying float vh;\nvoid vertex() {\n    vh = clamp(VERTEX.y / height + 0.5, 0.0, 1.0);\n}\nvoid fragment() {\n    float facing = abs(dot(normalize(NORMAL), normalize(VIEW)));\n    float fade = pow(1.0 - vh, 1.8);\n    ALBEDO = tint.rgb;\n    ALPHA = clamp(fade * facing * facing * strength * (motion ? 0.85 + 0.15 * sin(TIME * 2.2) : 1.0), 0.0, 1.0);\n}\n"
 
 
 func _make_beacon(color: Color, ring_radius: float, column_radius: float, column_height: float) -> Node3D:
@@ -1061,7 +1092,9 @@ func _make_beacon(color: Color, ring_radius: float, column_radius: float, column
 	var ring_mat:= ShaderMaterial.new()
 	ring_mat.shader = _ring_shader
 	ring_mat.set_shader_parameter("tint", color)
+	ring_mat.set_shader_parameter("motion", not MobileInputManager.low_motion)
 	ring.material_override = ring_mat
+	ring.name = "Ring"
 	root.add_child(ring)
 	var column:= MeshInstance3D.new()
 	var tube:= CylinderMesh.new()
@@ -1078,14 +1111,17 @@ func _make_beacon(color: Color, ring_radius: float, column_radius: float, column
 	var column_mat:= ShaderMaterial.new()
 	column_mat.shader = _column_shader
 	column_mat.set_shader_parameter("tint", color)
+	column_mat.set_shader_parameter("motion", not MobileInputManager.low_motion)
 	column_mat.set_shader_parameter("height", column_height)
 	column.material_override = column_mat
+	column.name = "Beam"
 	root.add_child(column)
 	var light:= OmniLight3D.new()
 	light.light_color = color.lerp(Color.WHITE, 0.35)
-	light.light_energy = 0.4
+	light.light_energy = 0.65
 	light.omni_range = maxf(3.5, ring_radius + 1.0)
 	light.position.y = 0.9
+	light.name = "Glow"
 	root.add_child(light)
 	return root
 
