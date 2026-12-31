@@ -68,6 +68,7 @@ var _items: Array = []
 var _buttons := {}
 var _labels := {}
 var _xp_bar: Control
+var _night_goal := ""
 var _news_index := 0
 var _news_timer := 0.0
 var start_button: HomeButton
@@ -209,6 +210,15 @@ func refresh() -> void:
 		_labels["news"].text = NEWS[0]
 
 func set_side(side: String, chapter := 1) -> void:
+	var stars := YEARS.stars_of(chapter)
+	_night_goal = "%d/3 yıldız   •   %%50 can + %d imha" % [stars, YEARS.star_target(YEARS.plan(chapter))]
+	if stars == 3:
+		_night_goal = "3/3 yıldız   •   Rekor %d" % YEARS.best_of(chapter)
+	elif chapter == 1 and stars == 0:
+		_night_goal = "İlk hedefin üç ikmal sandığı"
+	_news_index = 0
+	_news_timer = 0.0
+	_labels["news"].text = _night_goal
 	_labels["side"].text = "%s  •  %s  •  %s" % [YEARS.date_of(chapter), YEARS.plan(chapter).name, "SAVUNMA" if side == "defense" else "TAARRUZ"]
 
 func _process(delta: float) -> void:
@@ -219,7 +229,7 @@ func _process(delta: float) -> void:
 	if _news_timer > 6.0:
 		_news_timer = 0.0
 		_news_index = (_news_index + 1) % NEWS.size()
-		label.text = NEWS[_news_index]
+		label.text = _night_goal if _news_index == 0 and _night_goal != "" else NEWS[_news_index]
 	label.modulate.a = clampf(minf(_news_timer * 3.0, (6.0 - _news_timer) * 3.0), 0.0, 1.0)
 
 func _layout() -> void:

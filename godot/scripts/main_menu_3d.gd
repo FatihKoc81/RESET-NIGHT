@@ -487,7 +487,7 @@ func _show_briefing(mode: String, back: Callable = Callable()) -> void:
 	var list := UI.column(18 if roomy else 8)
 	list.alignment = BoxContainer.ALIGNMENT_CENTER
 	aims.add_child(list)
-	_section(list, "HEDEFLER")
+	_section(list, "3 YILDIZ   /   ZAFER + %%50 CAN + %d İMHA" % YEARS.star_target(plan))
 	for i in range(goals.size()):
 		var goal := UI.line(14)
 		list.add_child(goal)

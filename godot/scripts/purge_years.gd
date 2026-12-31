@@ -212,6 +212,12 @@ static func load_of(chapter: int) -> float:
 
 const RECORDS := "user://records.cfg"
 
+static func star_target(plan_data: Dictionary) -> int:
+	var total := int(plan_data.bosses)
+	for count in plan_data.waves + plan_data.rush:
+		total += int(count)
+	return roundi(total * 0.9)
+
 static func _records() -> ConfigFile:
 	var file := ConfigFile.new()
 	file.load(RECORDS)

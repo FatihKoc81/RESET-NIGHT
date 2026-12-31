@@ -1207,10 +1207,7 @@ func _end(victory: bool) -> void:
 
 ## Üçüncü yıldız: gecenin düşmanlarının onda dokuzu.
 func _star_kills() -> int:
-	var total := 0
-	for n in plan.waves + plan.rush:
-		total += int(n)
-	return roundi((total + int(plan.bosses)) * 0.9)
+	return Years.star_target(plan)
 
 func _save_record(final_score: int, victory: bool, stars := 0) -> int:
 	var config:= ConfigFile.new()
