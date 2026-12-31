@@ -3,6 +3,7 @@ extends Control
 
 const RADIUS := 70.0
 var _touch_index := -1
+var _contact := Vector2.ZERO
 var _origin := Vector2.ZERO
 var _current := Vector2.ZERO
 var _input_manager: Node
@@ -27,7 +28,7 @@ func _input(event: InputEvent) -> void:
                 _touch_index = event.index
                 # Merkez parmağın altına gelir (ekran kenarına taşmadan).
                 _origin = Vector2(clampf(event.position.x, RADIUS + 12.0, screen_size.x * 0.40), clampf(event.position.y, screen_size.y * 0.48, screen_size.y - RADIUS - 12.0))
-                _current = event.position
+                _contact = event.position
                 _update_move(event.position)
                 queue_redraw()
         elif event.index == _touch_index:
@@ -40,9 +41,20 @@ func _input(event: InputEvent) -> void:
         queue_redraw()
 
 func _update_move(point: Vector2) -> void:
-    var delta := point - _origin
-    _input_manager.move_vector = (delta / RADIUS).limit_length(1.0)
-    _current = _origin + delta.limit_length(RADIUS)
+    # Görsel merkez kenarda içeri taşınsa bile ilk temas nötr kalır.
+    var motion := stick_vector(point - _contact)
+    _input_manager.move_vector = motion
+    _current = _origin + motion * RADIUS
+
+static func stick_vector(offset: Vector2) -> Vector2:
+    const DEAD := 0.10
+    var amount := minf(1.0, offset.length() / RADIUS)
+    if amount <= DEAD:
+        return Vector2.ZERO
+    # Koşu sınırı ve tam hız için dış halkayı doğrusal bırak.
+    if amount < 0.88:
+        amount = remap(amount, DEAD, 0.88, 0.0, 0.88)
+    return offset.normalized() * amount
 
 func _notification(what: int) -> void:
     if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_PAUSED or (what == NOTIFICATION_VISIBILITY_CHANGED and not is_visible_in_tree()):
