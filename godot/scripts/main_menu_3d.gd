@@ -540,6 +540,8 @@ func _goals(plan: Dictionary, defense: bool) -> Array[String]:
 	var hold := roundi(float(plan.hold))
 	if plan.harbor:
 		return ["Üç ikmal sandığını bul", "%d panoya güç ver, gelen %d saldırıyı durdur" % [waves, waves], "Feribot kalkana kadar iskeleyi %d saniye tut" % hold]
+	if plan.chapter == 1:
+		return ["Üç sandığın her birinde 2 sn bekle", "Siper al ve %d dalgayı püskürt" % waves, "Komuta noktasını %d saniye tut" % hold]
 	var jobs := ""
 	if "generator" in plan.tasks.values():
 		jobs += "Jeneratörü çalıştır, "

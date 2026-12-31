@@ -68,6 +68,8 @@ var kills:= 0
 var kill_credits:= 0
 var score:= 0
 var caches_found:= 0
+var _first_night := false
+var _start_point := Vector3.INF
 var _objective_refresh:= 0.0
 var _flash_alpha:= 0.0
 var _phase_timer:= 0.0
@@ -135,6 +137,7 @@ func _ready() -> void:
 	hold_left = float(plan.hold)
 	chapter_title = "%s   •   %s" % [plan.date, plan.name]
 	_team_round = NetworkManager.in_match
+	_first_night = not _team_round and not LocalGamepad.active and plan.chapter == 1 and not Years.is_done(1)
 	if harbor:
 		extract_pos = Harbor.BERTH
 	_build_ui()
@@ -157,7 +160,7 @@ func _ready() -> void:
 	if harbor:
 		intro = chapter_title + "\nİkmali topla, %s panoya güç ver ve feribotu koru." % _count_word(plan.waves.size())
 	var mobile_input:= get_node_or_null("/root/MobileInputManager")
-	if is_instance_valid(mobile_input) and mobile_input.has_method("has_gamepad") and mobile_input.has_gamepad():
+	if not _first_night and is_instance_valid(mobile_input) and mobile_input.has_method("has_gamepad") and mobile_input.has_gamepad():
 		intro += "\nKOL: Sol çubuk yürü (L3 koş) • Sağ çubuk bak • X/LT vur • RT ateş • B doldur • RB molotof • A ara • ▼ ilk yardım • ▲ fener • Y çanta • START durdur"
 	_show_phase(intro, 7.0)
 	_update_objective()
@@ -364,6 +367,14 @@ func skip_intro() -> void:
 	var player:= get_tree().get_first_node_in_group("player") as Node3D
 	if player != null:
 		player.set("controls_locked", false)
+		if _first_night and not finished:
+			_start_point = player.global_position
+			var controls := "WASD ile yürü   •   Fareyle bak"
+			if MobileInputManager.has_gamepad():
+				controls = "Sol çubukla yürü   •   Sağ çubukla bak"
+			elif OS.has_feature("mobile"):
+				controls = "Sol altta sürükle   •   Sağda kaydırarak bak"
+			_show_phase("İLK GECE   /   HAREKET\n" + controls, 4.0)
 		var cam:= player.get_node_or_null("CameraPivot/SpringArm3D/Camera3D") as Camera3D
 		if cam != null:
 			cam.make_current()
@@ -992,6 +1003,22 @@ func _update_objective() -> void:
 		elif stage == Stage.EXTRACT:
 			title = "LİMAN    /    3 · SON FERİBOT"
 			text = "İskeleyi koru" if _in_zone else "Feribot iskelesine git"
+	if stage == Stage.CACHES and found < SUPPLY_CACHE_GOAL:
+		var actor := get_tree().get_first_node_in_group("player") as Node3D
+		var goal := get_objective_position()
+		if actor != null and goal.is_finite():
+			var offset := goal - actor.global_position
+			var meters := Vector2(offset.x, offset.z).length()
+			title = "İKMAL   %d/%d   •   %d m" % [found, SUPPLY_CACHE_GOAL, ceili(meters)]
+			if _first_night:
+				if meters <= 1.9:
+					text = "Sandığın yanında bekle"
+				elif found == 0 and _start_point.is_finite() and actor.global_position.distance_to(_start_point) < 1.0:
+					text = "Sarı işarete doğru yürü"
+				elif found == 0:
+					text = "Sandığa yaklaş ve 2 sn bekle"
+				else:
+					text = "Son sandığı bul" if found == 2 else "Sıradaki işareti takip et"
 	if is_instance_valid(_objective_title):
 		_objective_title.text = title
 	_objective_label.text = text

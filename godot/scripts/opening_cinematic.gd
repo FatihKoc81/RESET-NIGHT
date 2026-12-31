@@ -71,7 +71,7 @@ func _ready()->void:
 	_skip.offset_right=-20
 	_skip.offset_top=16
 	_skip.offset_bottom=60
-	_skip.modulate.a=0.0
+	_skip.modulate.a=1.0
 	_skip.pressed.connect(func():_finish("skip"))
 	_layer.add_child(_skip)
 	_skip.focus_mode=Control.FOCUS_ALL
@@ -119,8 +119,6 @@ func _phase_at(position:float)->void:
 func _process(delta:float)->void:
 	if _leaving:return
 	_time=float(Time.get_ticks_msec()-_started_ms)/1000.0
-	if _time>1.0 and _skip.modulate.a<1.0:
-		_skip.modulate.a=minf(1.0,_skip.modulate.a+delta*2.0)
 	var pos:=_video.stream_position
 	_last_video_pos=maxf(_last_video_pos,pos)
 	# Log real media position and track actual sync drift (during playback only).
