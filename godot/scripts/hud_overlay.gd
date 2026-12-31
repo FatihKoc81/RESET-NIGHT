@@ -36,9 +36,12 @@ func _draw() -> void:
 	_draw_status()
 	var camera:= get_viewport().get_camera_3d()
 	if camera != null and not get_tree().paused:
-		_draw_compass(camera)
-		_draw_objective(camera)
-		_draw_threats(camera)
+		# Pusula ve kenar göstergeleri aynı karede aynı hedefleri kullanır.
+		var enemies := get_tree().get_nodes_in_group("enemies")
+		var goal: Vector3 = _director.get_objective_position() if is_instance_valid(_director) else Vector3.INF
+		_draw_compass(camera, enemies, goal)
+		_draw_objective(camera, goal)
+		_draw_threats(camera, enemies)
 		_draw_radio(camera)
 	if is_instance_valid(_hud) and not bool(_hud.get("touch_mode")):
 		_draw_pad_prompt()
@@ -76,7 +79,7 @@ func _bearing(rel: Vector3) -> float:
 	return fposmod(rad_to_deg(atan2(rel.x, -rel.z)), 360.0)
 
 ## Pusula şeridi: yönler, hedef ve az önce ateş eden düşmanlar.
-func _draw_compass(camera: Camera3D) -> void:
+func _draw_compass(camera: Camera3D, enemies: Array, goal: Vector3) -> void:
 	var facing:= _bearing(-camera.global_basis.z)
 	var c:= Vector2(size.x * 0.5, 20.0)
 	var half:= 210.0
@@ -97,7 +100,7 @@ func _draw_compass(camera: Camera3D) -> void:
 		else:
 			draw_line(Vector2(x, c.y - 3.0), Vector2(x, c.y + 6.0), Color(1, 1, 1, 0.55 * fade), 1.6)
 	draw_colored_polygon(PackedVector2Array([c + Vector2(-6, 19), c + Vector2(6, 19), c + Vector2(0, 11)]), AMBER)
-	for enemy in get_tree().get_nodes_in_group("enemies"):
+	for enemy in enemies:
 		if not is_instance_valid(enemy) or bool(enemy.dead):
 			continue
 		var age:= float(Engine.get_physics_frames() - int(enemy.last_shot_frame)) / 110.0
@@ -106,11 +109,9 @@ func _draw_compass(camera: Camera3D) -> void:
 		var off:= wrapf(_bearing(enemy.global_position - _player.global_position) - facing, -180.0, 180.0)
 		var x:= c.x + clampf(off / span, -1.0, 1.0) * half
 		draw_circle(Vector2(x, c.y - 9.0), 4.0, Color(1.0, 0.27, 0.2, 1.0 - age))
-	if is_instance_valid(_director):
-		var goal: Vector3 = _director.get_objective_position()
-		if goal != Vector3.INF:
-			var off:= wrapf(_bearing(goal - _player.global_position) - facing, -180.0, 180.0)
-			_diamond(Vector2(c.x + clampf(off / span, -1.0, 1.0) * half, c.y - 10.0), 5.5, AMBER)
+	if goal != Vector3.INF:
+		var off:= wrapf(_bearing(goal - _player.global_position) - facing, -180.0, 180.0)
+		_diamond(Vector2(c.x + clampf(off / span, -1.0, 1.0) * half, c.y - 10.0), 5.5, AMBER)
 
 func _draw_radio(camera: Camera3D) -> void:
 	if not is_instance_valid(_director) or _director.finished:
@@ -149,10 +150,7 @@ func _pin(camera: Camera3D, at: Vector3, tint: Color, rescue: bool) -> void:
 		_diamond(p, 5, tint)
 	_text(FONTS.body(), p + Vector2(0, 29), "%d m" % roundi(_player.global_position.distance_to(at)), 16, tint)
 
-func _draw_objective(camera: Camera3D) -> void:
-	if not is_instance_valid(_director) or not _director.has_method("get_objective_position"):
-		return
-	var target: Vector3 = _director.get_objective_position()
+func _draw_objective(camera: Camera3D, target: Vector3) -> void:
 	if target == Vector3.INF:
 		return
 	var world:= target + Vector3(0, 1.5, 0)
@@ -171,7 +169,8 @@ func _draw_objective(camera: Camera3D) -> void:
 		var a:= clampf((dist - 1.5) / 3.0, 0.0, 1.0)
 		if a <= 0.0:
 			return
-		p.y += sin(_t * 3.0) * 2.0
+		if not MobileInputManager.low_motion:
+			p.y += sin(_t * 3.0) * 2.0
 		_diamond(p, 9.0, Color(AMBER, 0.95 * a))
 		_text(font, p + Vector2(0, 28), text, 17, Color(1, 0.95, 0.86, 0.95 * a))
 		return
@@ -185,12 +184,12 @@ func _draw_objective(camera: Camera3D) -> void:
 	_text(font, mark - dir * 24.0 + Vector2(0, 5), text, 16, Color(1, 0.95, 0.86, 0.9))
 
 ## Ekran dışındaki yakın düşman: ortanın çevresinde yumuşak kızıl yay.
-func _draw_threats(camera: Camera3D) -> void:
+func _draw_threats(camera: Camera3D, enemies: Array) -> void:
 	var center:= size * 0.5
 	var ring:= minf(size.x, size.y) * 0.25
 	var view:= Rect2(Vector2.ZERO, size).grow(-24.0)
 	var shown:= 0
-	for enemy in get_tree().get_nodes_in_group("enemies"):
+	for enemy in enemies:
 		if shown >= 5:
 			break
 		if not is_instance_valid(enemy) or not (enemy is Node3D) or enemy.get("dead") == true:
