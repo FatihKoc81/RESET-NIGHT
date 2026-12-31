@@ -199,9 +199,12 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_PAUSED:
 		_look_touch = -1
 		move_vector = Vector2.ZERO
-		_event_pad = -1
 		_event_look = Vector2.ZERO
 		_pending_look = Vector2.ZERO
+		# Oyun duraklatılınca kol bağlı sayılmaya devam eder; yalnızca hareket sıfırlanır.
+		# Aksi halde yalnız olay gönderen kollarda ekran dokunmatik düzene döner.
+		if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+			_event_pad = -1
 
 func _extend_unknown_android_pad(device: int) -> void:
 	if not OS.has_feature("android") or Input.is_joy_known(device):

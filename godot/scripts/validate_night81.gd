@@ -21,6 +21,12 @@ func _run() -> void:
 	check(is_equal_approx(stick.stick_vector(Vector2.UP * 61.6).length(), 0.88), "Sprint")
 	var profile := root.get_node("PlayerProfile")
 	var input := root.get_node("MobileInputManager")
+	input._event_pad = 7
+	input._event_look = Vector2(0.5, 0)
+	input._notification(Node.NOTIFICATION_PAUSED)
+	check(input._event_pad == 7 and input._event_look == Vector2.ZERO, "Pause keeps event pad")
+	input._notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	check(input._event_pad == -1, "Focus out clears event pad")
 	for attempt in range(2):
 		paused = false
 		root.get_node("SaveManager")._busy = false
