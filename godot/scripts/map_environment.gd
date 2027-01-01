@@ -930,7 +930,7 @@ func _place_player() -> void:
 	if is_harbor:
 		pos = Vector3(0,0.2,6) if side == "defense" else Vector3(0,0.2,28)
 	if is_ship:
-		pos = Vector3(0,.20,7.3) if side=="defense" else Vector3(0,.20,31.5)
+		pos = Vector3(0,.20,9.3) if side=="defense" else Vector3(0,.20,31.5)
 	var facing := 0.0
 	player.global_position = pos
 	if side == "defense" and not is_harbor and not is_ship:

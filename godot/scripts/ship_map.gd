@@ -41,7 +41,7 @@ func build(map: Node3D) -> void:
 	_materials()
 	zone = "shell"
 	_box(Vector3(0,-.45,0),Vector3(31,.9,72),"hull",true,false)
-	_box(Vector3(0,-.065,0),Vector3(30.5,.12,71.5),"teak")
+	_box(Vector3(0,.001,0),Vector3(30.5,.021,71.5),"teak")
 	_box(Vector3(0,-1.9,0),Vector3(30,3,69),"hull")
 	_box(Vector3(0,-3.6,0),Vector3(23,1.2,59),"navy")
 	# deck perimeter rail: shallow visible rail and continuous collision, no off-deck fall.
@@ -65,15 +65,15 @@ func build(map: Node3D) -> void:
 		m._spawn_loot(row[0],row[1])
 
 func _materials() -> void:
-	_make("white", Color("#daddce"), .37, .08)
-	_make("wall", Color("#c5b599"), .55)
+	_make("white", Color("#d4d3c7"), .42, .08,"wall")
+	_make("wall", Color("#b7aa8f"), .65,0.0,"wall")
 	_make("brass", Color("#bb9963"), .27, .72)
 	_make("navy", Color("#253f59"), .45, .3)
 	_make("hull", Color("#d0d5d6"), .5, .25)
 	_make("marble", Color("#e7d7bb"), .19, .16, "marble")
 	_make("marble_dark", Color("#45444f"), .22, .25, "marble")
-	_make("wood", Color("#946346"), .4, .15, "wood")
-	_make("teak", Color("#a98a62"), .58, .03, "teak")
+	_make("wood", Color("#705039"), .40, .08, "wood")
+	_make("teak", Color("#a98a62"), .52, .03, "teak")
 	_make("carpet", Color("#315464"), .92, 0.0, "carpet")
 	_make("steel", Color("#8c9ca6"), .26, .72)
 	_make("glass", Color(.30,.58,.74,.34), .07, .15)
@@ -107,7 +107,8 @@ func _make(id: String, color: Color, rough: float, metallic: float = 0.0, tex: S
 	if tex != "":
 		mat.albedo_texture = load("res://assets/ship/%s.png" % tex)
 		mat.uv1_triplanar = true
-		mat.uv1_scale = Vector3(.62,.62,.62)
+		mat.uv1_world_triplanar = true
+		mat.uv1_scale = Vector3(.70,.70,.70)
 		if id == "marble" or id == "marble_dark":
 			mat.clearcoat_enabled = true
 			mat.clearcoat = .65
@@ -192,7 +193,8 @@ func _door_z(x: float,z: float,width := 3.0,h := 2.65) -> void:
 
 func _atrium() -> void:
 	zone="atrium"
-	_box(Vector3(0,.012,0),Vector3(18,.024,21),"marble")
+	_box(Vector3(0,.015,0),Vector3(18,.030,21),"marble")
+	_box(Vector3(0,.049,3.6),Vector3(3.1,.019,9.0),"carpet")
 	for x in range(-8,9,2):
 		_box(Vector3(x,.032,0),Vector3(.026,.008,20),"marble_dark")
 	for z in range(-10,11,2):
@@ -209,23 +211,23 @@ func _atrium() -> void:
 			_pole(Vector3(s*8.5,.12,z),Vector3(.9,.25,.9),"brass")
 			_pole(Vector3(s*8.5,6.05,z),Vector3(.9,.25,.9),"brass")
 		# Walkable side gallery. 13 steps rise to the actual upper deck with rails.
-		_box(Vector3(s*6.45,3.15,-5.9),Vector3(4.45,.32,9.0),"white",true,false)
-		_box(Vector3(s*4.3,3.75,-5.9),Vector3(.14,.95,9),"glass",true,false)
-		_box(Vector3(s*4.3,4.24,-5.9),Vector3(.18,.14,9),"brass")
+		_box(Vector3(s*5.65,3.15,-5.9),Vector3(4.45,.32,9.0),"white",true,false)
+		_box(Vector3(s*3.48,3.75,-5.9),Vector3(.14,.95,9),"glass",true,false)
+		_box(Vector3(s*3.48,4.24,-5.9),Vector3(.18,.14,9),"brass")
 		for i in range(17):
 			var y: float = (i+1)*.194
 			var z: float = 4.6-i*.40
-			_box(Vector3(s*6.45,y*.5,z),Vector3(2.6,y,.42),"marble_dark",false,false)
-			_box(Vector3(s*6.45,y+.018,z),Vector3(2.66,.045,.425),"marble")
-			_box(Vector3(s*6.45,y+.045,z+.175),Vector3(2.68,.033,.063),"brass")
+			_box(Vector3(s*5.65,y*.5,z),Vector3(2.6,y,.42),"marble_dark",false,false)
+			_box(Vector3(s*5.65,y+.018,z),Vector3(2.66,.045,.425),"marble")
+			_box(Vector3(s*5.65,y+.045,z+.175),Vector3(2.68,.033,.063),"brass")
 			if i%3==0:
 				for k in [-1,1]:
-					_pole(Vector3(s*6.45+k*1.40,y+.48,z),Vector3(.095,.95,.095),"brass")
+					_pole(Vector3(s*5.65+k*1.40,y+.48,z),Vector3(.095,.95,.095),"brass")
 		var ramp := CollisionShape3D.new()
 		var ramp_box := BoxShape3D.new()
 		ramp_box.size=Vector3(2.62,.25,7.42)
 		ramp.shape=ramp_box
-		ramp.position=Vector3(s*6.45,1.54,1.4)
+		ramp.position=Vector3(s*5.65,1.54,1.4)
 		ramp.rotation.x=atan2(3.2,6.8)
 		solid.add_child(ramp)
 		# Collision safety in the gallery, stairs sides only; separate visible diagonal railing.
@@ -235,8 +237,8 @@ func _atrium() -> void:
 			mesh.top_radius=.07
 			mesh.bottom_radius=.07
 			mesh.radial_segments=12
-			var a := Vector3(s*6.45+k*1.40,1.1,4.8)
-			var b := Vector3(s*6.45+k*1.40,4.18,-2.0)
+			var a := Vector3(s*5.65+k*1.40,1.1,4.8)
+			var b := Vector3(s*5.65+k*1.40,4.18,-2.0)
 			mesh.height=a.distance_to(b)
 			mesh.material=mats.brass
 			handrail.mesh=mesh
@@ -249,6 +251,7 @@ func _atrium() -> void:
 	_box(Vector3(0,6.65,0),Vector3(18.5,.4,21.5),"white",true,false)
 	for z in [-8,-4,0,4,8]:
 		_box(Vector3(0,6.38,z),Vector3(18,.18,.24),"wood")
+		_box(Vector3(0,6.31,z),Vector3(15,.07,.14),"brass")
 		for x in [-7,7]:
 			_box(Vector3(x,6.24,z),Vector3(1.2,.13,1.2),"light")
 	# Original chandelier: layered rings, suspended pendants and warm illumination.
@@ -262,8 +265,14 @@ func _atrium() -> void:
 			var zz: float = sin(a)*1.22+float(z)
 			_pole(Vector3(x,4.87,zz),Vector3(.11,.38,.11),"light")
 		_lamp(Vector3(0,4.0,z),true,2.4,11.0)
-	_box(Vector3(0,1.2,-7.5),Vector3(4.8,2.4,.40),"wood",true)
-	_box(Vector3(0,2.47,-7.26),Vector3(4.9,.14,.15),"brass")
+	_box(Vector3(0,.55,-7.6),Vector3(4.2,1.1,.85),"wood",true)
+	_box(Vector3(0,1.14,-7.6),Vector3(4.45,.13,1.00),"marble_dark")
+	_box(Vector3(0,.49,-7.14),Vector3(3.9,.76,.055),"wall")
+	_box(Vector3(0,.87,-7.08),Vector3(3.95,.085,.055),"brass")
+	_sign("RESEPSİYON",Vector3(0,.56,-7.04),0,31)
+	for x in [-1.65,1.65]:
+		_pole(Vector3(x,1.26,-7.6),Vector3(.12,.28,.12),"brass")
+		_pole(Vector3(x,1.45,-7.6),Vector3(.34,.24,.34),"light")
 	_sign("MAVİ UFUK  •  ATRİYUM",Vector3(0,5.5,-9.4),0,51)
 	_sign("KABİNLER  ›",Vector3(0,3.1,10.45),PI,38)
 	_sign("RESTORAN  ›",Vector3(0,3.06,-10.45),0,38)
@@ -290,8 +299,10 @@ func _cabins() -> void:
 		for i in range(4):
 			var z: float = 12.9+i*4.5
 			var x: float = s*5.75
-			_box(Vector3(s*2.22,1.37,z-1.37),Vector3(.25,2.74,.95),"wood",true)
-			_box(Vector3(s*2.22,1.37,z+1.37),Vector3(.25,2.74,.95),"wood",true)
+			_box(Vector3(s*2.22,1.37,z-1.37),Vector3(.25,2.74,.95),"wall",true)
+			_box(Vector3(s*2.07,.75,z-1.37),Vector3(.065,1.35,.92),"wood")
+			_box(Vector3(s*2.22,1.37,z+1.37),Vector3(.25,2.74,.95),"wall",true)
+			_box(Vector3(s*2.07,.75,z+1.37),Vector3(.065,1.35,.92),"wood")
 			_box(Vector3(s*2.22,2.63,z),Vector3(.28,.3,1.85),"wood",true,false)
 			_door_x(s*2.22,z)
 			_box(Vector3(s*5.76,1.38,z-2.17),Vector3(7.0,2.76,.18),"wall",true)
@@ -299,7 +310,15 @@ func _cabins() -> void:
 				_box(Vector3(s*5.76,1.38,z+2.17),Vector3(7.0,2.76,.18),"wall",true)
 			_box(Vector3(x+s*.65,.32,z+.95),Vector3(2.2,.64,1.65),"wood",true)
 			_box(Vector3(x+s*.65,.71,z+.95),Vector3(2.2,.18,1.65),"linen")
-			_box(Vector3(x+s*1.44,.86,z+.94),Vector3(.48,.13,1.38),"cream")
+			_box(Vector3(x+s*.20,.815,z+.95),Vector3(1.25,.07,1.66),"velvet")
+			_box(Vector3(x+s*.85,.85,z+.95),Vector3(.28,.06,1.66),"cream")
+			_box(Vector3(x+s*1.44,.86,z+.64),Vector3(.49,.15,.63),"cream")
+			_box(Vector3(x+s*1.44,.86,z+1.26),Vector3(.49,.15,.63),"cream")
+			_box(Vector3(x+s*1.80,.7,z+.95),Vector3(.16,1.4,1.8),"wood")
+			_box(Vector3(x+s*1.40,1.05,z-1.03),Vector3(.65,.14,.72),"wood")
+			_pole(Vector3(x+s*1.4,1.36,z-1.03),Vector3(.095,.53,.095),"brass")
+			_pole(Vector3(x+s*1.4,1.66,z-1.03),Vector3(.30,.29,.30),"light")
+			_box(Vector3(s*2.36,.10,z),Vector3(.27,.20,4.5),"wood")
 			_box(Vector3(x-s*1.0,.78,z-1.25),Vector3(1.15,1.56,.64),"wood",true)
 			_box(Vector3(s*9.05,1.45,z),Vector3(.08,1.49,1.84),"glass")
 			_box(Vector3(s*9.04,2.21,z),Vector3(.12,.1,1.8),"brass")
@@ -332,13 +351,20 @@ func _restaurant() -> void:
 	for x in [-7.3,-3.8,3.8]:
 		for z in [-15.2,-21.0,-25.5]:
 			_pole(Vector3(x,.37,z),Vector3(.22,.74,.22),"steel")
+			_pole(Vector3(x,.10,z),Vector3(.65,.12,.65),"steel")
 			_pole(Vector3(x,.78,z),Vector3(2.0,.10,2.0),"cream")
+			_pole(Vector3(x,.68,z),Vector3(1.98,.14,1.98),"cream")
 			for zz in [-.65,.65]:
 				_pole(Vector3(x+.48,.84,z+zz),Vector3(.27,.028,.27),"white")
 				_pole(Vector3(x-.48,.84,z+zz),Vector3(.27,.028,.27),"white")
 			for side in [-1,1]:
-				_box(Vector3(x+side*1.08,.42,z),Vector3(.65,.18,.69),"velvet")
-				_box(Vector3(x+side*1.39,.78,z),Vector3(.12,.7,.72),"wood")
+				_box(Vector3(x+side*1.08,.43,z),Vector3(.65,.20,.69),"velvet")
+				_box(Vector3(x+side*1.39,.78,z),Vector3(.13,.76,.72),"wood")
+				_box(Vector3(x+side*1.30,.82,z),Vector3(.14,.47,.57),"velvet")
+				for dx in [-.24,.24]:
+					for dz in [-.25,.25]:
+						_pole(Vector3(x+side*1.08+dx,.20,z+dz),Vector3(.085,.40,.085),"wood")
+			_pole(Vector3(x,3.2,z),Vector3(.055,.4,.055),"brass")
 			_pole(Vector3(x,3.02,z),Vector3(.65,.35,.65),"light")
 			# collision for tables; floor remains accessible along lanes.
 			var sh := CollisionShape3D.new()
@@ -352,6 +378,15 @@ func _restaurant() -> void:
 				_lamp(Vector3(x,2.7,z),true,1.6,6)
 	for z in [-16,-23]:
 		_lamp(Vector3(0,2.75,z),true,2.1,9)
+	# Full panoramic rear window wall with a true walkable central opening.
+	for s in [-1,1]:
+		for x in [3.5,6.3,9.1]:
+			var at: float=s*x
+			_box(Vector3(at,.45,-29.5),Vector3(2.8,.90,.24),"wood",true)
+			_box(Vector3(at,1.92,-29.5),Vector3(2.8,2.04,.17),"glass",true)
+			_box(Vector3(at,3.16,-29.5),Vector3(2.8,.48,.25),"white",true,false)
+			_box(Vector3(at+s*1.38,1.88,-29.5),Vector3(.12,2.10,.25),"brass")
+	_door_z(0,-29.5,4.2,3.15)
 	# Food preparation area with service opening, appliances and counter ledge.
 	_box(Vector3(7.32,1.65,-18.7),Vector3(.24,3.3,10.0),"wall",true)
 	_box(Vector3(7.32,.95,-26.1),Vector3(.24,1.9,2.9),"steel",true)
@@ -361,6 +396,12 @@ func _restaurant() -> void:
 	_box(Vector3(10.7,2.2,-28.55),Vector3(1.7,.65,.52),"steel")
 	_box(Vector3(10.9,.95,-21.1),Vector3(1.3,1.9,1.2),"steel",true)
 	_box(Vector3(10.2,1.25,-20.35),Vector3(1.6,.14,.16),"black")
+	_box(Vector3(11.35,.95,-25.8),Vector3(.7,1.9,2.8),"steel",true)
+	_box(Vector3(10.98,1.28,-25.8),Vector3(.11,.07,2.6),"black")
+	for z in [-27.5,-26.65,-25.8]:
+		_pole(Vector3(9.0,1.04,z),Vector3(.36,.07,.36),"black")
+		_pole(Vector3(9.0,1.09,z),Vector3(.30,.04,.30),"steel")
+	_box(Vector3(9.65,2.4,-28.3),Vector3(3.65,.09,.6),"steel")
 	_box(Vector3(8.9,3.14,-24.5),Vector3(2.8,.13,.45),"light")
 	_lamp(Vector3(9.3,2.8,-25.0),false,1.7,4.6)
 	_sign("UFUK RESTORANI",Vector3(0,3.09,-28.8),0,45)
@@ -371,6 +412,9 @@ func _deck() -> void:
 	for s in [-1,1]:
 		for z in [-1.5,10,25,32]:
 			_box(Vector3(s*13.0,.48,z),Vector3(1.3,.24,1.5),"wood",true)
+			_box(Vector3(s*13.6,.88,z),Vector3(.16,.68,1.5),"wood")
+			_box(Vector3(s*13.0,.62,z-.68),Vector3(1.30,.08,.12),"brass")
+			_box(Vector3(s*13.0,.62,z+.68),Vector3(1.30,.08,.12),"brass")
 			_pole(Vector3(s*13.0,.22,z-.5),Vector3(.17,.45,.17),"steel")
 			_pole(Vector3(s*13.0,.22,z+.5),Vector3(.17,.45,.17),"steel")
 			_ring(Vector3(s*14.4,.72,z+1),Vector3(.8,.12,.8),"orange")
@@ -430,11 +474,11 @@ func _ocean() -> void:
 	var env := world.environment.duplicate() as Environment
 	world.environment=env
 	env.fog_enabled=false
-	env.ambient_light_color=Color("#8a9baa")
-	env.ambient_light_energy=1.15
-	env.tonemap_exposure=1.2
+	env.ambient_light_color=Color("#a1b1c3")
+	env.ambient_light_energy=.65
+	env.tonemap_exposure=1.05
 	var moon:=m.get_node("Moonlight") as DirectionalLight3D
-	moon.light_energy=.75
+	moon.light_energy=.42
 	moon.light_color=Color("#b5daf9")
 
 func _navigation() -> void:

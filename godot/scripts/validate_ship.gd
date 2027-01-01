@@ -117,12 +117,13 @@ func _run()->void:
 	verify(routes==3,"path from spawn to all caches")
 	# Render real game views, no mock image.
 	if capture:
-		await shot("after-atrium",Vector3(0,.2,6.3),0,.06)
+		await shot("after-atrium",Vector3(0,.2,9.4),0,.10)
 		await shot("after-corridor",Vector3(0,.2,26.4),0,.02)
 		await shot("after-cabin",Vector3(-3.3,.2,17.4),PI*.5,0)
 		await shot("after-restaurant",Vector3(0,.2,-13.3),0,.02)
 		await shot("after-deck",Vector3(11.5,.2,22.0),-.42,.08)
-		await shot("after-stair",Vector3(6.45,3.37,-5.2),PI,.02)
+		await shot("after-kitchen",Vector3(8.8,.2,-23.2),0,.01)
+		await shot("after-stair",Vector3(5.65,3.37,-5.2),PI,.02)
 	# Test persistence without destroying prior annual save.
 	verify(root.get_node("SaveManager").save_game(),"ship save")
 	verify(FileAccess.file_exists("user://save_ship.dat"),"separate ship slot")
@@ -140,7 +141,7 @@ func _run()->void:
 	verify(p.get_node("CameraPivot").rotation.x>after_pitch,"right stick upward pitch")
 	# Real motion/collision, not a teleport to the upper gallery.
 	if not capture:
-		p.global_position=Vector3(6.45,.20,5.3)
+		p.global_position=Vector3(5.65,.20,5.3)
 		p.rotation.y=0
 		p.get_node("CameraPivot").rotation.x=0
 		p.velocity=Vector3.ZERO
