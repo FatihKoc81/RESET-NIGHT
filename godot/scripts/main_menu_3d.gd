@@ -20,7 +20,7 @@ const CHARACTERS := [
 	{"id": "scout", "name": "İZCİ", "model": "raider_punk_f", "slot": Rect2(157, 133, 92, 63), "story": "Sokakları ezbere bilir, çeteden kaçıp geldi."},
 ]
 const CARS := [["polis", "POLİS ARACI"], ["devriye", "DEVRİYE KAMYONETİ"], ["polis_suv", "MÜDAHALE ARACI"], ["sedan", "SEDAN"], ["taksi", "TAKSİ"], ["station", "STATION"], ["minivan", "MİNİBÜS"], ["hatchback", "HATCHBACK"]]
-const VERSION_NAME := "1.33.1"
+const VERSION_NAME := "1.33.2"
 const GraphicsQuality := preload("res://scripts/graphics_quality.gd")
 const PORT := 2456
 
@@ -1479,7 +1479,7 @@ func _open_privacy_policy() -> void:
 		OS.shell_open("https://fk-game-gizlilik.bluechipmunk4.chatgpt.site/reset-night/")
 
 func _show_tv_privacy_page(index := 0) -> void:
-	var parts := [["Kapsam","RESET NIGHT Google Play sürümü. Yerel profil, ayarlar, oyun kayıtları ve ilerleme cihazda saklanır."],["Anonim kullanım sayımı","İzin verirseniz uygulama açıkken dakikada bir, bu kuruluma özel rastgele bir kimlik, uygulamanın adı ve sunucu saati Google Firebase üzerinde ayrı bir veritabanına gönderilir. Ad, e-posta, telefon, Google hesabı, reklam kimliği, cihaz kimliği, konum veya oyun içeriği gönderilmez. Sahteciliği önlemek için Google IP adresini ve cihaz bütünlük bilgisini işleyebilir; bunlar sayım kaydında saklanmaz."],["Veri ve silme","Oyun kayıtlarını Android ayarlarından silebilirsiniz. Sayım ilk açılışta size sorulur, izin vermezseniz hiçbir şey gönderilmez. Panel son 7 günü gösterir; daha eski kayıtlar düzenli temizlenir. Sayımı Ayarlar bölümündeki Anonim kullanım sayımı satırından kapatabilirsiniz; kapatınca kendi kaydınız ve anonim sayım hesabınız silinir. Bu veriler satılmaz ve paylaşılmaz."],["İletişim","Gizlilik: fatihkoc7@gmail.com. Parola ya da erişim belirteci göndermeyin."]]
+	var parts := [["Kapsam","RESET NIGHT Google Play sürümü. Yerel profil, ayarlar, oyun kayıtları ve ilerleme cihazda saklanır."],["Anonim kullanım sayımı","Oyun her açıldığında bir kez, bu kuruluma özel rastgele bir kimlik, uygulamanın adı ve sunucu saati Google Firebase üzerinde ayrı bir veritabanına gönderilir. Ad, e-posta, telefon, Google hesabı, reklam kimliği, cihaz kimliği, konum veya oyun içeriği gönderilmez. Sahteciliği önlemek için Google IP adresini ve cihaz bütünlük bilgisini işleyebilir; bunlar sayım kaydında saklanmaz. Sayımı Ayarlar bölümünden kapatabilirsiniz; kapatınca kaydınız silinir."],["Veri ve silme","Oyun kayıtlarını Android ayarlarından silebilirsiniz. Sayım ilk açılışta size sorulur, izin vermezseniz hiçbir şey gönderilmez. Panel son 7 günü gösterir; daha eski kayıtlar düzenli temizlenir. Sayımı Ayarlar bölümündeki Anonim kullanım sayımı satırından kapatabilirsiniz; kapatınca kendi kaydınız ve anonim sayım hesabınız silinir. Bu veriler satılmaz ve paylaşılmaz."],["İletişim","Gizlilik: fatihkoc7@gmail.com. Parola ya da erişim belirteci göndermeyin."]]
 	index = clampi(index, 0, parts.size() - 1)
 	_page("GİZLİLİK POLİTİKASI", "RESET NIGHT • %d/%d" % [index+1, parts.size()], _show_settings, false)
 	var card := UI.make_card("", 24, 18)
