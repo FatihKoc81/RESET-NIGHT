@@ -1,0 +1,28 @@
+name: RESET NIGHT Play 81 download size per device
+on:
+  push:
+    branches: [claude/reset-play-81]
+    paths: ['.github/workflows/reset-play81-size.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  size:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: reset-play81-configured-unsigned
+          run-id: 53145087205
+          github-token: ${{ github.token }}
+          path: exact
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 https://github.com/google/bundletool/releases/download/1.18.2/bundletool-all-1.18.2.jar -o bt.jar
+          ls -l exact/out/
+          java -jar bt.jar build-apks --bundle=exact/out/RESET-NIGHT-1.33.0-81-Play-UNSIGNED.aab --output=all.apks
+          java -jar bt.jar get-size total --apks=all.apks --dimensions=ABI,SCREEN_DENSITY
+          unzip -l exact/out/RESET-NIGHT-1.33.0-81-Play-UNSIGNED.aab | sort -k1 -n -r | head -15
