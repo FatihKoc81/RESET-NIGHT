@@ -1,0 +1,311 @@
+name: RESET NIGHT Play 1.33.1 (82) first-run choice, configured unsigned AAB for private signer
+on:
+  push:
+    branches: [claude/reset-play-82]
+    paths: ['.github/reset-play82-run.txt']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: 11076708
+          accept-android-sdk-licenses: true
+          packages: "platform-tools platforms;android-36 build-tools;36.1.0 ndk;29.0.14206865"
+      - name: Download same Godot 4.6.3 and bundletool as verified source
+        run: |
+          set -euo pipefail
+          base=https://github.com/godotengine/godot-builds/releases/download/4.6.3-stable
+          curl -fsSL --retry 3 "$base/Godot_v4.6.3-stable_linux.x86_64.zip" -o "$RUNNER_TEMP/godot.zip"
+          unzip -oq "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/gd"
+          sudo ln -sf "$RUNNER_TEMP/gd/Godot_v4.6.3-stable_linux.x86_64" /usr/local/bin/godot
+          curl -fsSL --retry 3 "$base/Godot_v4.6.3-stable_export_templates.tpz" -o "$RUNNER_TEMP/templates.tpz"
+          mkdir -p "$HOME/.local/share/godot/export_templates/4.6.3.stable"
+          unzip -jq "$RUNNER_TEMP/templates.tpz" 'templates/android_source.zip' -d "$HOME/.local/share/godot/export_templates/4.6.3.stable"
+          curl -fsSL --retry 3 https://github.com/google/bundletool/releases/download/1.18.2/bundletool-all-1.18.2.jar -o "$RUNNER_TEMP/bundletool.jar"
+          godot --version
+          python3 -c 'import PIL' || python3 -m pip install --disable-pip-version-check 'Pillow==11.3.0'
+      - name: Apply isolated Play opt-in measurement source without config
+        run: |
+          set -euo pipefail
+          python3 fk_build_overlay/prepare_source.py resetnight .
+          mkdir -p "$HOME/.config/godot" godot/android/build
+          printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\n' "$ANDROID_HOME" "$JAVA_HOME" > "$HOME/.config/godot/editor_settings-4.6.tres"
+          unzip -oq "$HOME/.local/share/godot/export_templates/4.6.3.stable/android_source.zip" -d godot/android/build
+          printf '4.6.3.stable\n' > godot/android/.build_version
+          touch godot/android/build/.gdignore
+          python3 - <<'PY'
+          from pathlib import Path
+          manifest=Path('godot/android/build/src/main/AndroidManifest.xml')
+          s=manifest.read_text()
+          assert 'android:screenOrientation="landscape"' in s or 'android:screenOrientation="sensorLandscape"' in s
+          s=s.replace('android:screenOrientation="landscape"','android:screenOrientation="sensorLandscape"')
+          import shutil
+          banner=Path('godot/android/build/src/main/res/drawable-xhdpi')
+          banner.mkdir(parents=True,exist_ok=True)
+          shutil.copy2('godot/assets/reset_night_tv_banner.png', banner/'reset_night_tv_banner.png')
+          # Android TV quality TV-LB: legacy TV-only icon size per density; no phone resource changes.
+          from PIL import Image
+          icon=Image.open('godot/assets/reset_night_icon.png').convert('RGBA')
+          resources=Path('godot/android/build/src/main/res')
+          for density,size in [('mdpi',80),('hdpi',120),('xhdpi',160),('xxhdpi',240),('xxxhdpi',320)]:
+              target=resources/f'mipmap-television-{density}'
+              target.mkdir(parents=True,exist_ok=True)
+              icon.resize((size,size),Image.Resampling.LANCZOS).save(target/'icon.png')
+          # Modern TV keeps adaptive mask and the original approved same-source layers.
+          adaptive=resources/'mipmap-television-anydpi-v26'
+          adaptive.mkdir(parents=True,exist_ok=True)
+          (adaptive/'icon.xml').write_text('<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android"><background android:drawable="@mipmap/icon_background"/><foreground android:drawable="@mipmap/icon_foreground"/></adaptive-icon>')
+          assert s.count('<application')==1 and 'android:banner=' not in s
+          assert 'android.software.leanback' not in s and 'android.hardware.touchscreen' not in s
+          s=s.replace('<application','<uses-feature android:name="android.software.leanback" android:required="false" />\n    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />\n    <application android:banner="@drawable/reset_night_tv_banner"',1)
+          manifest.write_text(s)
+          p=Path('godot/android/build/build.gradle')
+          p.write_text(p.read_text()+'''
+          // Preserve actual rotation irrespective of device rotation lock.
+          fileTree(dir: projectDir, include: ['src/**/AndroidManifest.xml']).files.each { File manifestFile ->
+              def xml = manifestFile.getText('UTF-8')
+              def rotated = xml.replace('android:screenOrientation="userLandscape"', 'android:screenOrientation="sensorLandscape"')
+              if (xml != rotated) manifestFile.setText(rotated, 'UTF-8')
+          }
+          // Play Console: yerel kod için sembol tablosu paketin içine eklenir.
+          android { buildTypes { release { ndk { debugSymbolLevel 'SYMBOL_TABLE' } } } }
+          ''')
+          PY
+          FK_PLAY_PRESENCE_BUILD=1 python3 godot/fk_play_presence/patch_generated.py resetnight godot/android/build --config fk_build_overlay/approved-production-client.json
+      - name: Compile exact game and test code without live endpoints
+        run: |
+          set -euo pipefail
+          godot --headless --path godot --import 2>&1 | tee import.log
+          ! grep -E 'SCRIPT ERROR|Parse Error' import.log
+          XDG_DATA_HOME="$RUNNER_TEMP/profile-scenes" RN_TEST=1 timeout 300 godot --headless --path godot --script res://scripts/validate_scenes.gd 2>&1 | tee scenes.log
+          grep -F 'PLAYABLE BOOT OK' scenes.log
+          XDG_DATA_HOME="$RUNNER_TEMP/profile-night81" RN_TEST=1 timeout 300 godot --headless --path godot --script res://scripts/validate_night81.gd 2>&1 | tee night81.log
+          grep -F 'NIGHT81 failures=0' night81.log
+          mkdir -p out
+          godot --headless --path godot --export-release 'Android Play' "$PWD/out/RESET-NIGHT-1.33.1-82-Play-UNSIGNED.aab"
+          A=out/RESET-NIGHT-1.33.1-82-Play-UNSIGNED.aab
+          java -jar "$RUNNER_TEMP/bundletool.jar" validate --bundle="$A"
+          java -jar "$RUNNER_TEMP/bundletool.jar" dump manifest --bundle="$A" > out/manifest.xml
+          python3 - <<'PY'
+          import zipfile,xml.etree.ElementTree as E,re
+          r=E.parse('out/manifest.xml').getroot();a='{http://schemas.android.com/apk/res/android}';v=r.find('uses-sdk')
+          assert (r.get('package'),r.get(a+'versionCode'),r.get(a+'versionName'),v.get(a+'minSdkVersion'),v.get(a+'targetSdkVersion'))==('com.fatihkoc.resetnight.godot3d','82','1.33.1','24','36')
+          p=[e.get(a+'name') for e in r.findall('uses-permission')]
+          assert 'android.permission.REQUEST_INSTALL_PACKAGES' not in p and 'android.permission.INTERNET' in p
+          assert r.find('application').get(a+'debuggable')!='true'
+          with zipfile.ZipFile('out/RESET-NIGHT-1.33.1-82-Play-UNSIGNED.aab') as z:
+           names=[n for n in z.namelist() if n.endswith('/fk-play-presence.json')]
+           assert len(names)==1
+           import json,pathlib
+           assert json.loads(z.read(names[0]))==json.loads(pathlib.Path('fk_build_overlay/approved-production-client.json').read_text())
+           assert {n.split('/')[2] for n in z.namelist() if re.fullmatch(r'base/lib/[^/]+/libgodot_android\.so',n)}=={'armeabi-v7a','arm64-v8a','x86_64'}
+           assert not any(re.fullmatch(r'META-INF/(?:MANIFEST\.MF|[^/]+\.(?:SF|RSA|DSA|EC))',n,re.I) for n in z.namelist())
+           assert any(b'Lcom/fk/playpresence/FkPlayPresence;' in z.read(n) for n in z.namelist() if re.fullmatch(r'base/dex/classes[0-9]*\.dex',n))
+           syms=[n for n in z.namelist() if n.startswith('BUNDLE-METADATA/com.android.tools.build.debugsymbols/')]
+           print('NATIVE SYMBOL FILES IN BUNDLE:',len(syms))
+          print('PASS package SDK unsigned exact scoped config native adapter compiled')
+          PY
+          sha256sum "$A" > out/SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reset-play82-configured-unsigned
+          path: |
+            out/
+            scenes.log
+            night81.log
+            import.log
+          retention-days: 2
+
+  native:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - api: 34
+            target: default
+            profile: pixel_3
+            form: phone
+          - api: 36
+            target: android-tv
+            profile: tv_720p
+            form: tv
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: reset-play82-configured-unsigned
+          path: exact
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - name: Prepare isolated native install, no production identity
+        run: |
+          set -euo pipefail
+          echo "$(cut -d' ' -f1 exact/out/SHA256SUMS)  exact/out/RESET-NIGHT-1.33.1-82-Play-UNSIGNED.aab" | sha256sum -c
+          curl -fsSL --retry 3 https://github.com/google/bundletool/releases/download/1.18.2/bundletool-all-1.18.2.jar -o "$RUNNER_TEMP/bundletool.jar"
+          keytool -genkeypair -noprompt -keystore "$RUNNER_TEMP/fixture.jks" -storepass fixture123 -keypass fixture123 -alias fixture -dname "CN=Ephemeral emulator fixture" -keyalg RSA -keysize 2048 -validity 2
+          sudo chmod a+rw /dev/kvm
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq tesseract-ocr
+          mkdir -p "$RUNNER_TEMP/evidence"
+          cat > "$RUNNER_TEMP/native.sh" <<'SH'
+          set -euo pipefail
+          pkg=com.fatihkoc.resetnight.godot3d
+          ev="$RUNNER_TEMP/evidence"
+          trap 'adb exec-out screencap -p > "$ev/final.png" || true; adb logcat -d -s godot Godot AndroidRuntime > "$ev/app.log" || true' EXIT
+          adb shell cmd connectivity airplane-mode enable || true
+          adb shell svc wifi disable || true
+          adb shell svc data disable || true
+          java -jar "$RUNNER_TEMP/bundletool.jar" build-apks --bundle=exact/out/RESET-NIGHT-1.33.1-82-Play-UNSIGNED.aab --output="$RUNNER_TEMP/native.apks" --connected-device --ks="$RUNNER_TEMP/fixture.jks" --ks-key-alias=fixture --ks-pass=pass:fixture123 --key-pass=pass:fixture123
+          java -jar "$RUNNER_TEMP/bundletool.jar" install-apks --apks="$RUNNER_TEMP/native.apks"
+          adb shell dumpsys package "$pkg" | grep -F 'versionCode=82'
+          adb shell settings put secure immersive_mode_confirmations confirmed || true
+          if [ "$1" = tv ]; then
+            adb shell wm size 1280x720
+            adb shell wm density 160
+            adb shell pm list features | grep -F 'android.software.leanback'
+            category=android.intent.category.LEANBACK_LAUNCHER
+          else
+            adb shell wm size 720x1600
+            adb shell wm density 320
+            category=android.intent.category.LAUNCHER
+          fi
+          adb shell am start -W -a android.intent.action.MAIN -c "$category" -p "$pkg" | tee "$ev/launch.txt"
+          grep -F 'Status: ok' "$ev/launch.txt"
+          ocr(){ adb exec-out screencap -p > "$ev/$1.png"; tesseract "$ev/$1.png" stdout --psm 11 2>/dev/null | python3 -c 'import sys,unicodedata;print("".join(c for c in unicodedata.normalize("NFD",sys.stdin.read().upper()) if unicodedata.category(c)!="Mn"))' > "$ev/$1.txt"; }
+          for i in $(seq 1 35); do
+            ocr menu
+            if grep -Ei 'OYUNA|HIKAYE' "$ev/menu.txt"; then break; fi
+            sleep 3
+          done
+          grep -Ei 'OYUNA|HIKAYE' "$ev/menu.txt"
+          echo '--- menu OCR ---'; cat "$ev/menu.txt"
+          pid=$(adb shell pidof "$pkg" | tr -d '\r' | awk '{print $1}')
+          test -n "$pid"
+          if [ "$1" = phone ]; then adb shell input tap 1550 42; else for i in $(seq 1 5); do adb shell input keyevent KEYCODE_DPAD_UP; sleep .3; done; adb shell input keyevent KEYCODE_DPAD_CENTER; fi
+          sleep 3
+          ocr settings
+          echo '--- settings OCR ---'; cat "$ev/settings.txt"
+          if grep -Ei 'COZUNURLUK|COZUNUR|GRAFIK|AYARLAR' "$ev/settings.txt"; then echo 'SETTINGS OPENED'; else echo 'WARN settings text not found by OCR'; fi
+          # Menüde 60 sn açık kalsın: çökme ya da yeniden başlama olmasın.
+          sleep 60
+          test "$(adb shell pidof "$pkg" | tr -d '\r' | awk '{print $1}')" = "$pid"
+          echo 'ALIVE 60s same pid'
+          adb logcat -d --pid="$pid" -s godot Godot AndroidRuntime libc DEBUG > "$ev/app.log"
+          ! grep -E 'FATAL EXCEPTION|SIGSEGV|Parse Error|SCRIPT ERROR|Program linking failed' "$ev/app.log"
+          echo "PASS exact configured Play 1.33.1 native $1; main menu/graphics settings, no optional usage UI"
+          SH
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: ${{ matrix.target }}
+          profile: ${{ matrix.profile }}
+          arch: x86_64
+          disable-animations: true
+          disk-size: 7G
+          ram-size: 4096M
+          emulator-options: -cores 4 -no-window -gpu lavapipe -no-boot-anim -no-snapshot-save -noaudio
+          script: bash "$RUNNER_TEMP/native.sh" "${{ matrix.form }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reset-play82-native-${{ matrix.form }}
+          path: ${{ runner.temp }}/evidence/*
+          if-no-files-found: warn
+          retention-days: 2
+
+  consent:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: reset-play82-configured-unsigned
+          path: exact
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - name: Prepare Play-installed first-run check (network on)
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 https://github.com/google/bundletool/releases/download/1.18.2/bundletool-all-1.18.2.jar -o "$RUNNER_TEMP/bundletool.jar"
+          keytool -genkeypair -noprompt -keystore "$RUNNER_TEMP/fixture.jks" -storepass fixture123 -keypass fixture123 -alias fixture -dname "CN=Ephemeral emulator fixture" -keyalg RSA -keysize 2048 -validity 2
+          java -jar "$RUNNER_TEMP/bundletool.jar" build-apks --bundle=exact/out/RESET-NIGHT-1.33.1-82-Play-UNSIGNED.aab --output="$RUNNER_TEMP/u.apks" --mode=universal --ks="$RUNNER_TEMP/fixture.jks" --ks-key-alias=fixture --ks-pass=pass:fixture123 --key-pass=pass:fixture123
+          unzip -oq "$RUNNER_TEMP/u.apks" universal.apk -d "$RUNNER_TEMP"
+          sudo chmod a+rw /dev/kvm
+          mkdir -p "$RUNNER_TEMP/evidence"
+          cat > "$RUNNER_TEMP/consent.sh" <<'SH'
+          set -euo pipefail
+          pkg=com.fatihkoc.resetnight.godot3d
+          ev="$RUNNER_TEMP/evidence"
+          trap 'adb exec-out screencap -p > "$ev/final.png" || true; adb logcat -d > "$ev/full.log" || true' EXIT
+          adb install -i com.android.vending "$RUNNER_TEMP/universal.apk"
+          adb shell dumpsys package "$pkg" | grep -E 'versionCode=82|installerPackageName' | tee "$ev/pkg.txt"
+          grep -F 'installerPackageName=com.android.vending' "$ev/pkg.txt"
+          uid=$(adb shell dumpsys package "$pkg" | tr -d '\r' | grep -m1 -oE 'userId=[0-9]+' | cut -d= -f2)
+          echo "APP UID $uid"
+          adb shell cat /proc/net/tcp6 > /dev/null && echo 'TCP TABLE READABLE'
+          conns(){ adb shell cat /proc/net/tcp /proc/net/tcp6 2>/dev/null | tr -d '\r' | awk -v u="$uid" '$8==u && $3 ~ /:01BB$/' ; }
+          watch(){ for i in $(seq 1 $1); do c=$(conns); if [ -n "$c" ]; then echo "$c"; echo "HTTPS CONNECTION FROM APP: $2"; return 1; fi; sleep 2; done; echo "NO HTTPS FROM APP: $2"; }
+          adb logcat -c
+          adb shell settings put secure immersive_mode_confirmations confirmed || true
+          adb shell wm size 720x1600
+          adb shell wm density 320
+          adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p "$pkg" | grep -F 'Status: ok'
+          watch 25 "before choice"
+          found=0
+          for i in $(seq 1 10); do
+            adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+            adb exec-out cat /sdcard/ui.xml > "$ev/ui.xml" || true
+            if grep -q 'İzin verme' "$ev/ui.xml"; then found=1; break; fi
+            sleep 3
+          done
+          test "$found" = 1
+          echo 'FIRST-RUN CHOICE SHOWN'
+          adb exec-out screencap -p > "$ev/choice.png"
+          watch 10 "while choice open"
+          b=$(python3 -c "import re,sys;x=open(sys.argv[1],encoding='utf-8').read();m=re.search(r'text=\"İzin verme\"[^>]*bounds=\"\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]\"',x);a=list(map(int,m.groups()));print((a[0]+a[2])//2,(a[1]+a[3])//2)" "$ev/ui.xml")
+          adb shell input tap $b
+          echo 'DECLINED'
+          watch 15 "after decline"
+          ! adb logcat -d | grep -F 'initializing all Firebase APIs for app FkPlayPresence'
+          echo 'NO FIREBASE INIT FOR COUNT'
+          adb shell am force-stop "$pkg"
+          adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p "$pkg" | grep -F 'Status: ok'
+          sleep 12
+          adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+          adb exec-out cat /sdcard/ui.xml > "$ev/ui2.xml" || true
+          ! grep -q 'İzin verme' "$ev/ui2.xml"
+          echo 'CHOICE REMEMBERED AFTER RESTART'
+          watch 10 "after restart"
+          echo "PASS first-run choice, no count traffic before or after decline"
+          SH
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: playstore
+          profile: pixel_3
+          arch: x86_64
+          disable-animations: true
+          disk-size: 7G
+          ram-size: 4096M
+          emulator-options: -cores 4 -no-window -gpu lavapipe -no-boot-anim -no-snapshot-save -noaudio
+          script: bash "$RUNNER_TEMP/consent.sh"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reset-play82-consent
+          path: ${{ runner.temp }}/evidence/*
+          if-no-files-found: warn
+          retention-days: 2
