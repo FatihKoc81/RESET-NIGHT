@@ -40,7 +40,7 @@ class Afis extends Control:
 			draw_polygon(PackedVector2Array([Vector2(p.x, top), Vector2(e.x, top), Vector2(e.x, e.y - 130), Vector2(p.x, e.y - 130)]), dark)
 			draw_polygon(PackedVector2Array([Vector2(p.x, e.y - 130.5), Vector2(e.x, e.y - 130.5), Vector2(e.x, e.y - cut), Vector2(e.x - cut, e.y), Vector2(p.x + small, e.y), Vector2(p.x, e.y - small)]), PackedColorArray([dark[2]]))
 		# Kırmızı tarih şeridi.
-		var tag := "20 TEMMUZ %d" % int(plan.get("year", 2025))
+		var tag := "ÖZEL GÖREV" if plan.get("ship",false) else "20 TEMMUZ %d" % int(plan.get("year", 2025))
 		var body := FONTS.body()
 		var wide := body.get_string_size(tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 21).x + 34
 		draw_colored_polygon(PackedVector2Array([Vector2(24, 20), Vector2(24 + wide, 20), Vector2(14 + wide, 52), Vector2(14, 52)]), Color("#c5231b"))
@@ -56,7 +56,7 @@ class Afis extends Control:
 		var y := bottom - 34 - lines
 		draw_string_outline(big, Vector2(26, y - 38), title, HORIZONTAL_ALIGNMENT_LEFT, room, px, 8, Color(0, 0, 0, 0.7))
 		draw_string(big, Vector2(26, y - 38), title, HORIZONTAL_ALIGNMENT_LEFT, room, px, UI.INK)
-		draw_string(body, Vector2(26, y - 10), "%d. BÖLÜM   •   %s   •   %s" % [chapter, map_name, str(plan.get("tag", ""))], HORIZONTAL_ALIGNMENT_LEFT, room, 20, UI.GOLD)
+		draw_string(body, Vector2(26, y - 10), "MAVİ UFUK   •   AÇIK DENİZ" if plan.get("ship",false) else "%d. BÖLÜM   •   %s   •   %s" % [chapter, map_name, str(plan.get("tag", ""))], HORIZONTAL_ALIGNMENT_LEFT, room, 20, UI.GOLD)
 		draw_multiline_string(body, Vector2(26, y + 18), str(plan.get("news", "")), HORIZONTAL_ALIGNMENT_LEFT, room, 20, -1, Color("#dcd5ce"))
 		draw_string(body, Vector2(26, bottom + 1), "TEHLİKE", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, UI.SOFT)
 		var danger := int(plan.get("stars", 1))

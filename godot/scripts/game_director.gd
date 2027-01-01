@@ -713,13 +713,13 @@ func _outpost_tick(delta: float) -> void:
 				if caches_found == 1:
 					say("SELİM (telsiz)" if _defense() else "REİS (telsiz)", "Güzel, birini buldun! İki tane daha var. Maskelilere dikkat et." if _defense() else "Bir sandık bizde. Devam et.", 4.5)
 				elif caches_found == 2:
-					say("SELİM (telsiz)" if _defense() else "REİS (telsiz)", "Son sandık kaldı. Öncüleri sokağın başına geldi, acele et!" if _defense() else "Son sandığı al, milisler toparlanıyor.", 4.5)
+					say("MAVİ UFUK" if ship else ("SELİM (telsiz)" if _defense() else "REİS (telsiz)"), "Bir ikmal daha kaldı." if ship else ("Son sandık kaldı. Öncüleri sokağın başına geldi, acele et!" if _defense() else "Son sandığı al, milisler toparlanıyor."), 4.5)
 			if caches_found >= SUPPLY_CACHE_GOAL:
 				score += SUPPLY_CACHE_REWARD
 				stage = Stage.WAVES
 				wave_break = 4.0
 				_show_phase("SANDIKLAR TAMAM — " + ("SALDIRGANLAR GELİYOR!" if _defense() else "SAVUNMA KARŞI SALDIRIYA GEÇİYOR!"), 4.0)
-				say("SELİM (telsiz)" if _defense() else "REİS (telsiz)", "Geliyorlar! Arabaların arkasına siper al ve onları püskürt!" if _defense() else "Milisler karşı saldırıda! Siper al!", 4.5)
+				say("MAVİ UFUK" if ship else ("SELİM (telsiz)" if _defense() else "REİS (telsiz)"), "İkmal tamam, atriyum seni bekliyor." if ship else ("Geliyorlar! Arabaların arkasına siper al ve onları püskürt!" if _defense() else "Milisler karşı saldırıda! Siper al!"), 4.5)
 		Stage.WAVES:
 			if wave_active:
 				if _wave_alive() == 0:
@@ -749,7 +749,7 @@ func _outpost_tick(delta: float) -> void:
 					if wave == 2 and not last:
 						say("SELİM (telsiz)" if _defense() else "REİS (telsiz)", "Dikkat, silahlı olanlar var! Açıkta durma, hareket et!" if _defense() else "Milislerin tüfekçileri var, açıkta durma!", 4.0)
 					elif last:
-						say("%s (megafon)" % plan.boss if _defense() else "YÜZBAŞI DEMİR (megafon)", "Karakol! Bu gece duvarlarınız size yetmeyecek!" if _defense() else "Bu karakola kimse giremez! Geri çekilin!", 5.0)
+						say("%s (megafon)" % plan.boss if _defense() else "YÜZBAŞI DEMİR (megafon)", "Mavi Ufuk! Gece bitmedi!" if ship else ("Karakol! Bu gece duvarlarınız size yetmeyecek!" if _defense() else "Bu karakola kimse giremez! Geri çekilin!"), 5.0)
 					_send_wave(wave - 1, last)
 					boss_spawned = boss_spawned or last
 
@@ -766,7 +766,7 @@ func _team_inside(point: Vector3, radius: float) -> bool:
 		if member.dead or member.is_queued_for_deletion():
 			continue
 		var diff: Vector3 = member.global_position - point
-		if Vector2(diff.x, diff.z).length_squared() <= radius * radius:
+		if (not ship or absf(diff.y)<1.3) and Vector2(diff.x, diff.z).length_squared() <= radius * radius:
 			return true
 	return false
 
@@ -934,7 +934,7 @@ func _update_alarm() -> void:
 		var player:= get_tree().get_first_node_in_group("player") as Node3D
 		if player != null and map.has_method("is_inside") and map.is_inside(player.global_position):
 			_entered_said = true
-			_show_phase("KARAKOLA GİRİLDİ!", 2.5)
+			_show_phase("MAVİ UFUK" if ship else "KARAKOLA GİRİLDİ!", 2.5)
 			_sfx("horn", -8.0)
 			say("REİS (telsiz)", "İçerideyiz! Alarm çaldı, projektörler bizi arıyor. Sandıkları bulun!", 4.5)
 		on = on or (_entered_said and stage == Stage.CACHES and elapsed < 40.0)

@@ -2,7 +2,7 @@ extends RefCounted
 ## Original fictional passenger liner. Geometry grouped into per-room/material MultiMeshes.
 ## Main mission is all on deck 6; the atrium balcony is an explorable second storey.
 const HOLD := Vector3(0,0,-3)
-const ENTRIES := [Vector3(0,.06,30), Vector3(0,.06,-29), Vector3(-12,.06,0), Vector3(12,.06,0), Vector3(-12,.06,-26), Vector3(12,.06,26), Vector3(12,.06,-26), Vector3(-12,.06,26)]
+const ENTRIES := [Vector3(0,.06,30), Vector3(0,.06,-31), Vector3(-11,.06,0), Vector3(11,.06,0), Vector3(-8,.06,-32), Vector3(11,.06,26), Vector3(8,.06,-32), Vector3(-11,.06,26)]
 const Q := preload("res://scripts/graphics_quality.gd")
 var m: Node3D
 var root: Node3D
@@ -10,6 +10,8 @@ var geometry: Dictionary = {}
 var solid: StaticBody3D
 var blocked: Array[Rect2] = []
 var paths := AStarGrid2D.new()
+var route_cache: Dictionary = {}
+var cache_epoch := -1
 var mats: Dictionary = {}
 var quality := 0
 var zone := "atrium"
@@ -278,7 +280,13 @@ func _cabins() -> void:
 	_box(Vector3(0,2.97,20.1),Vector3(18.7,.30,20),"white",true,false)
 	for s in [-1,1]:
 		# A long 4 m corridor with 4 cabins on each side, every doorway is traversable.
-		_box(Vector3(s*9.2,1.42,20),Vector3(.22,2.84,19.5),"wall",true)
+		for i in range(4):
+			var zz: float=12.9+i*4.5
+			_box(Vector3(s*9.2,.36,zz),Vector3(.25,.72,4.5),"white",true)
+			_box(Vector3(s*9.2,2.51,zz),Vector3(.25,.65,4.5),"white",true)
+			_box(Vector3(s*9.2,1.45,zz),Vector3(.20,1.46,1.8),"glass",true)
+			for t in [-1,1]:
+				_box(Vector3(s*9.2,1.45,zz+t*1.57),Vector3(.25,1.46,1.35),"wall",true)
 		for i in range(4):
 			var z: float = 12.9+i*4.5
 			var x: float = s*5.75
@@ -293,13 +301,17 @@ func _cabins() -> void:
 			_box(Vector3(x+s*.65,.71,z+.95),Vector3(2.2,.18,1.65),"linen")
 			_box(Vector3(x+s*1.44,.86,z+.94),Vector3(.48,.13,1.38),"cream")
 			_box(Vector3(x-s*1.0,.78,z-1.25),Vector3(1.15,1.56,.64),"wood",true)
-			_box(Vector3(s*8.2,1.52,z),Vector3(.07,1.12,1.7),"window")
-			_box(Vector3(s*8.15,2.1,z),Vector3(.12,.1,1.8),"brass")
+			_box(Vector3(s*9.05,1.45,z),Vector3(.08,1.49,1.84),"glass")
+			_box(Vector3(s*9.04,2.21,z),Vector3(.12,.1,1.8),"brass")
+			_box(Vector3(s*9.04,.69,z),Vector3(.12,.10,1.8),"brass")
+			_box(Vector3(s*8.7,2.68,z),Vector3(.32,.16,1.05),"light")
 			_box(Vector3(s*2.1,2.3,z-1.38),Vector3(.06,.24,.55),"blue_light")
 			_sign("6%02d" % (i+1 if s==-1 else i+5),Vector3(s*2.04,2.28,z-1.37),-PI*.5*s,18)
 			_box(Vector3(0,2.77,z),Vector3(1.05,.12,.40),"light")
 			if i%2==0:
 				_lamp(Vector3(0,2.38,z),true,1.4,5.3)
+				if quality>=Q.MEDIUM:
+					_lamp(Vector3(s*6.4,2.45,z),true,1.1,3.5)
 	_box(Vector3(0,.041,20),Vector3(.04,.008,19),"brass")
 	_sign("GÜVERTE 06",Vector3(0,2.58,28.6),0,38)
 
@@ -414,7 +426,9 @@ func _ocean() -> void:
 	material.shader=load("res://shaders/ship_ocean.gdshader")
 	ocean.material_override=material
 	root.add_child(ocean)
-	var env: Environment=m.get_node("WorldEnvironment").environment
+	var world := m.get_node("WorldEnvironment") as WorldEnvironment
+	var env := world.environment.duplicate() as Environment
+	world.environment=env
 	env.fog_enabled=false
 	env.ambient_light_color=Color("#8a9baa")
 	env.ambient_light_energy=1.15
@@ -451,6 +465,22 @@ func route(from:Vector3,to:Vector3)->Vector3:
 	var a:=_closest(from)
 	var b:=_closest(to)
 	if paths.is_point_solid(a) or paths.is_point_solid(b):return Vector3.INF
-	var p:=paths.get_id_path(a,b)
+	var epoch:=floori(float(Engine.get_physics_frames())/15.0)
+	if cache_epoch!=epoch:
+		cache_epoch=epoch
+		route_cache.clear()
+	var key:=Vector4i(a.x,a.y,b.x,b.y)
+	var p: Array[Vector2i]
+	if route_cache.has(key):
+		p=route_cache[key]
+	else:
+		p=paths.get_id_path(a,b)
+		route_cache[key]=p
 	if p.size()<3:return Vector3.INF
-	return Vector3(p[1].x,0,p[1].y)
+	var next:=p[1]
+	# Look ahead only on straight portions; a one-metre waypoint stalls allied movement.
+	var direction:=p[1]-p[0]
+	for i in range(2,mini(p.size(),5)):
+		if p[i]-p[i-1]!=direction:break
+		next=p[i]
+	return Vector3(next.x,0,next.y)

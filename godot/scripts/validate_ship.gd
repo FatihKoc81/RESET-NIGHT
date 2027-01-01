@@ -71,12 +71,12 @@ func _run()->void:
 	verify(YEARS.plan(1).name=="KARAKOL OPERASYONU" and YEARS.plan(2).name=="SON FERİBOT","old year names")
 	verify(YEARS.plan(YEARS.SHIP_CHAPTER).get("ship",false),"independent chapter")
 	verify(YEARS.open_until()==1 and YEARS.is_open(YEARS.SHIP_CHAPTER),"new mission does not unlock annual progression")
-	var existing:=FileAccess.open("user://save_game.dat",FileAccess.WRITE)
-	existing.store_string('{"sentinel":"existing annual slot"}')
-	existing.close()
 	if capture:
 		await load_map(2)
 		await shot("before-harbor",Vector3(0,.2,20),0,-.05)
+	var existing:=FileAccess.open("user://save_game.dat",FileAccess.WRITE)
+	existing.store_string('{"sentinel":"existing annual slot"}')
+	existing.close()
 	change_scene_to_file("res://scenes/ui/MainMenu3D.tscn")
 	await scene_changed
 	await frames(6)
@@ -134,11 +134,46 @@ func _run()->void:
 	var pad_look:=preload("res://scripts/gamepad_look.gd")
 	pad_look.apply_look(p,p.get_node("CameraPivot"),Vector2(.45,.35),2.8,.12,false)
 	verify(absf(p.rotation.y-old_yaw)>.01 and absf(p.get_node("CameraPivot").rotation.x-old_pitch)>.01,"two-axis gamepad camera mapping")
+	# Signed values preserve up/down and left/right, test platform helper both directions.
+	var after_pitch:float=p.get_node("CameraPivot").rotation.x
+	pad_look.apply_look(p,p.get_node("CameraPivot"),Vector2(-.45,-.60),2.8,.12,false)
+	verify(p.get_node("CameraPivot").rotation.x>after_pitch,"right stick upward pitch")
+	# Real motion/collision, not a teleport to the upper gallery.
+	if not capture:
+		p.global_position=Vector3(6.45,.20,5.3)
+		p.rotation.y=0
+		p.get_node("CameraPivot").rotation.x=0
+		p.velocity=Vector3.ZERO
+		Input.action_press("move_forward")
+		for n in range(100):
+			await physics_frame
+		Input.action_release("move_forward")
+		verify(p.global_position.y>2.7,"walkable stair ramp")
+		p.global_position=Vector3(0,.20,6.3)
+		p.velocity=Vector3.ZERO
 	for box in get_nodes_in_group("loot_containers"):
 		box.searched=true
 	director.tick(.3)
 	director.tick(.3)
 	verify(director.stage==director.Stage.WAVES,"cache stage progresses")
+	if not capture:
+		director.tick(6.0)
+		verify(director.wave==1 and director.wave_active,"first wave starts")
+		for turn in range(100):
+			await physics_frame
+			if spawner.pending()==0:break
+		verify(spawner.pending()==0 and director._wave_alive()>0,"wave enemies enter ship")
+		# Check that a new ship save roundtrips independently from annual save.
+		verify(root.get_node("SaveManager").save_game(),"ship checkpoint saved")
+		var resume_data: Variant=JSON.parse_string(FileAccess.get_file_as_string("user://save_ship.dat"))
+		verify(resume_data is Dictionary and int(resume_data.chapter)==YEARS.SHIP_CHAPTER,"ship checkpoint owns correct chapter")
+		verify(root.get_node("SaveManager").resume(true),"resume from isolated ship save")
+		await scene_changed
+		await frames(12)
+		p=get_first_node_in_group("player")
+		director=get_first_node_in_group("director")
+		verify(director.ship and director.stage==director.Stage.WAVES,"ship checkpoint roundtrip")
+		verify("existing annual slot" in FileAccess.get_file_as_string("user://save_game.dat"),"annual slot unchanged after resume")
 	# Validate record isolation without altering game rules or faking a full played wave.
 	director._save_record(1200,true,2)
 	verify(YEARS.stars_of(YEARS.SHIP_CHAPTER)==2 and YEARS.open_until()==1,"record isolation")
