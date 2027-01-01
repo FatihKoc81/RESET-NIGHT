@@ -1,0 +1,113 @@
+name: RESET NIGHT Test 1.33.1 (82) Mavi Ufuk ship play recheck (same APK)
+on:
+  push:
+    branches: [claude/reset-night-gemi-test]
+    paths: ['.github/reset-gemi-ship-recheck.txt']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  ship-recheck:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: reset-gemi-configured-unsigned
+          run-id: 53183469243
+          github-token: ${{ github.token }}
+          path: exact
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - name: Prepare ship play on phone emulator
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 https://github.com/google/bundletool/releases/download/1.18.2/bundletool-all-1.18.2.jar -o "$RUNNER_TEMP/bundletool.jar"
+          keytool -genkeypair -noprompt -keystore "$RUNNER_TEMP/fixture.jks" -storepass fixture123 -keypass fixture123 -alias fixture -dname "CN=Ephemeral emulator fixture" -keyalg RSA -keysize 2048 -validity 2
+          sudo chmod a+rw /dev/kvm
+          sudo apt-get update -qq && sudo apt-get install -y -qq tesseract-ocr
+          mkdir -p "$RUNNER_TEMP/evidence"
+          cat > "$RUNNER_TEMP/ship.sh" <<'SH'
+          set -euo pipefail
+          play=com.fatihkoc.resetnight.godot3d
+          pkg=$play.test
+          ev="$RUNNER_TEMP/evidence"
+          trap 'adb exec-out screencap -p > "$ev/final.png" || true; adb logcat -d -s godot Godot AndroidRuntime > "$ev/app.log" || true' EXIT
+          java -jar "$RUNNER_TEMP/bundletool.jar" build-apks --bundle=exact/out/RESET-NIGHT-1.33.1-82-Play-UNSIGNED.aab --output="$RUNNER_TEMP/p.apks" --connected-device --ks="$RUNNER_TEMP/fixture.jks" --ks-key-alias=fixture --ks-pass=pass:fixture123 --key-pass=pass:fixture123
+          java -jar "$RUNNER_TEMP/bundletool.jar" install-apks --apks="$RUNNER_TEMP/p.apks"
+          adb install exact/out/RESET-NIGHT-Test-1.33.1-82.apk
+          adb shell pm list packages | tr -d '\r' > "$ev/packages.txt"
+          grep -Fx "package:$play" "$ev/packages.txt"
+          grep -Fx "package:$pkg" "$ev/packages.txt"
+          echo 'BOTH INSTALLED side by side'
+          adb shell settings put secure immersive_mode_confirmations confirmed || true
+          adb shell wm size 720x1600
+          adb shell wm density 320
+          adb shell mkdir -p /sdcard/Android/data/$pkg/files
+          adb shell touch /sdcard/Android/data/$pkg/files/rn_test_ship
+          adb logcat -c
+          adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p "$pkg" | grep -F 'Status: ok'
+          pid=$(adb shell pidof "$pkg" | tr -d '\r' | awk '{print $1}')
+          # Açılış videosu kendi bitsin; sağ üstteki çanta düğmesine dokunulmaz.
+          for i in $(seq 1 40); do adb logcat -d -s godot | grep -q 'RN_TEST_SHIP_STARTED' && break; sleep 3; done
+          adb logcat -d -s godot | grep -F 'RN_TEST_SHIP_STARTED'
+          for i in $(seq 1 30); do adb logcat -d -s godot | grep -q 'RN_TEST_FPS.*scene=Main3D' && break; sleep 3; done
+          sleep 15
+          # Girişi geç: ekranın üst ortasına dokun.
+          adb shell input tap 800 200
+          sleep 6
+          adb shell input tap 800 200
+          sleep 6
+          adb exec-out screencap -p > "$ev/gemi-1.png"
+          tesseract "$ev/gemi-1.png" stdout --psm 11 2>/dev/null | tr '\n' ' ' | head -c 600; echo
+          # Sol altta yürü, sağda kaydırarak bak.
+          for k in 1 2 3 4; do
+            adb shell input swipe 250 560 250 380 9000
+            adb shell input swipe 1100 400 1400 400 3000
+            adb shell input swipe 250 560 380 450 6000
+          done
+          adb exec-out screencap -p > "$ev/gemi-2.png"
+          sleep 30
+          adb exec-out screencap -p > "$ev/gemi-3.png"
+          test "$(adb shell pidof "$pkg" | tr -d '\r' | awk '{print $1}')" = "$pid"
+          echo 'ALIVE same pid during ship play'
+          adb logcat -d -s godot > "$ev/godot.log"
+          grep -F 'RN_TEST_FPS' "$ev/godot.log" | tail -40
+          python3 - "$ev/godot.log" <<'PY'
+          import re,sys
+          rows=[l for l in open(sys.argv[1],errors='ignore') if 'RN_TEST_FPS' in l and 'scene=Main3D' in l]
+          assert len(rows)>=10, 'too few in-game samples %d'%len(rows)
+          assert all('map=MAVİ UFUK' in l for l in rows[-5:]), 'not on ship map'
+          fps=[int(re.search(r'fps=(\d+)',l).group(1)) for l in rows]
+          pos=[tuple(map(float,re.search(r'pos=([-0-9.]+),([-0-9.]+),([-0-9.]+)',l).groups())) for l in rows]
+          yaw=[float(re.search(r'yaw=([-0-9.]+)',l).group(1)) for l in rows]
+          moved=max(((p[0]-pos[0][0])**2+(p[2]-pos[0][2])**2)**0.5 for p in pos)
+          turned=max(abs(y-yaw[0]) for y in yaw)
+          print('SHIP FPS min=%d avg=%.1f max=%d samples=%d'%(min(fps),sum(fps)/len(fps),max(fps),len(fps)))
+          print('SHIP MOVED %.2f m TURNED %.2f rad'%(moved,turned))
+          assert moved>0.5, 'player did not move'
+          assert turned>0.1, 'camera did not turn'
+          PY
+          ! grep -E 'FATAL EXCEPTION|SIGSEGV|SCRIPT ERROR|Parse Error' "$ev/godot.log"
+          adb logcat -d | grep -E 'FATAL EXCEPTION|ANR in '"$pkg" && exit 1 || true
+          echo 'PASS ship mission played on phone emulator'
+          SH
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: default
+          profile: pixel_3
+          arch: x86_64
+          disable-animations: true
+          disk-size: 7G
+          ram-size: 4096M
+          emulator-options: -cores 4 -no-window -gpu lavapipe -no-boot-anim -no-snapshot-save -noaudio
+          script: bash "$RUNNER_TEMP/ship.sh"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reset-gemi-ship-play
+          path: ${{ runner.temp }}/evidence/*
+          if-no-files-found: warn
+          retention-days: 3
