@@ -1,7 +1,7 @@
 name: RESET NIGHT Play80 configured unsigned AAB validation
 on:
   push:
-    branches: [candidate/reset-play-presence80-configured]
+    branches: [candidate/reset-play-presence80-configured, 'claude/sayim-izinsiz']
     paths: ['.github/workflows/reset-play-presence80-compile.yml']
 permissions:
   contents: read
