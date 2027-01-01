@@ -35,7 +35,7 @@ def apply(slug,root):
    s=repl(s,old,old+'\n\t\tif preload("res://fk_play_presence/FkPlayPresence.gd").available():\n\t\t\t_button(vb2, "İSTEĞE BAĞLI KULLANIM ÖLÇÜMÜ", preload("res://fk_play_presence/FkPlayPresence.gd").show_consent, 720, 74, 23)')
   elif slug=='resetnight':
    old='\t_button(tools, "EMEĞİ GEÇENLER", _show_credits, "celik", Vector2(0, 58), "yildiz")'
-   s=repl(s,old,old+'\n\tif preload("res://fk_play_presence/FkPlayPresence.gd").available():\n\t\t_button(tools, "İSTEĞE BAĞLI KULLANIM ÖLÇÜMÜ", preload("res://fk_play_presence/FkPlayPresence.gd").show_consent, "celik",Vector2(0,52),"yildiz")')
+   s=repl(s,old,old+'\n\tif preload("res://fk_play_presence/FkPlayPresence.gd").available():\n\t\t_button(tools, "ANONİM KULLANIM SAYIMI", preload("res://fk_play_presence/FkPlayPresence.gd").show_consent, "celik",Vector2(0,52),"yildiz")')
   else:
    old='\tbrow.add_child(back)'
    s=repl(s,old,old+'\n\tif preload("res://fk_play_presence/FkPlayPresence.gd").available():\n\t\tvar usage := _g_btn("KULLANIM ÖLÇÜMÜ", 22, Vector2(320,70), Color(0.35,0.6,1.0))\n\t\tusage.pressed.connect(preload("res://fk_play_presence/FkPlayPresence.gd").show_consent)\n\t\tbrow.add_child(usage)')
