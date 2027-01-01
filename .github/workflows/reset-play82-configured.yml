@@ -253,9 +253,10 @@ jobs:
           adb install -i com.android.vending "$RUNNER_TEMP/universal.apk"
           adb shell dumpsys package "$pkg" | grep -E 'versionCode=82|installerPackageName' | tee "$ev/pkg.txt"
           grep -F 'installerPackageName=com.android.vending' "$ev/pkg.txt"
-          uid=$(adb shell dumpsys package "$pkg" | tr -d '\r' | grep -m1 -oE 'userId=[0-9]+' | cut -d= -f2)
+          uid=$(adb shell pm list packages -U "$pkg" | tr -d '\r' | sed -n "s/^package:$pkg uid:\([0-9]*\)$/\1/p")
+          test -n "$uid"
           echo "APP UID $uid"
-          adb shell cat /proc/net/tcp6 > /dev/null && echo 'TCP TABLE READABLE'
+          if adb shell cat /proc/net/tcp6 > /dev/null; then echo 'TCP TABLE READABLE'; else echo 'WARN tcp table not readable'; fi
           conns(){ adb shell cat /proc/net/tcp /proc/net/tcp6 2>/dev/null | tr -d '\r' | awk -v u="$uid" '$8==u && $3 ~ /:01BB$/' ; }
           watch(){ for i in $(seq 1 $1); do c=$(conns); if [ -n "$c" ]; then echo "$c"; echo "HTTPS CONNECTION FROM APP: $2"; return 1; fi; sleep 2; done; echo "NO HTTPS FROM APP: $2"; }
           adb logcat -c
