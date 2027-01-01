@@ -149,6 +149,8 @@ static func icon(name: String) -> Texture2D:
 	return part
 
 static func gun_icon(model: String) -> Texture2D:
+	if model in ["kartal50","mt76"]:
+		return ICONS.fictional_icon(model)
 	if model == "durbunlu":
 		return ICONS.scope_icon()
 	var key := "silah/" + model

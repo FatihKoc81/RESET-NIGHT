@@ -109,6 +109,11 @@ func _make(id: String, color: Color, rough: float, metallic: float = 0.0, tex: S
 		mat.uv1_triplanar = true
 		mat.uv1_world_triplanar = true
 		mat.uv1_scale = Vector3(.70,.70,.70)
+		if quality != Q.LOW:
+			mat.normal_enabled = true
+			mat.normal_texture = preload("res://scripts/night_surface_detail.gd").grain()
+			mat.normal_scale = .14 if id in ["marble","marble_dark"] else .24
+
 		if id == "marble" or id == "marble_dark":
 			mat.clearcoat_enabled = true
 			mat.clearcoat = .65

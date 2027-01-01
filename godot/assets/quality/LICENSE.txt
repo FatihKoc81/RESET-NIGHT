@@ -1,0 +1,4 @@
+RESET NIGHT 1.33.2 — original game-only additions.
+CC0 1.0 Universal: procedural grain, ambient scene shader, virtual sleeve/hand geometry, synthesized surface ambience and step effects, UI glyph/layout edits and authored tuning code created for FK Game in this branch. No third-party game, artwork, recording or music copied. Existing repository files retain their separate attribution; see assets/kisiler/LICENSE.txt, assets/silahlar/LICENSE.txt, assets/gercek/LICENSE.txt, assets/ship/LICENSE.txt and assets/audio/gercek/LICENSE.txt. The pre-existing opening recording and all music are unchanged.
+https://creativecommons.org/publicdomain/zero/1.0/
+kartal50.glb, mt76.glb, corresponding SVG icons, tools/fiction_props83.py: original nonfunctional fictional visual props and game-only abstract Foley (mt76_fx, kartal_fx), CC0. Not representations or designs of real-world weapons.

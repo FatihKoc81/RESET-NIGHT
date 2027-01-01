@@ -23,6 +23,8 @@ const HIP := {"survivor": 1.1266, "swat": 1.0581, "raider_punk_f": 1.0072}
 const HIP_DEFAULT := 0.9765
 const ARSENAL := preload("res://scripts/arsenal.gd")
 const WEAPONS := {
+	"kartal50": "res://assets/quality/kartal50.glb",
+	"mt76": "res://assets/quality/mt76.glb",
 	"tufek": "res://assets/silahlar/tufek.glb",
 	"makineli": "res://assets/silahlar/makineli.glb",
 	"kalas": "res://assets/silahlar/kalas.glb",
@@ -176,6 +178,9 @@ func build() -> void:
 		_attach_mask(mask_style if mask_style >= 0 else randi() % MASK_COUNT)
 	_armed_idle = _idle_clip()
 	_apply_outfit()
+	var quality := preload("res://scripts/graphics_quality.gd").quality()
+	if quality > 0:
+		preload("res://scripts/night_surface_detail.gd").apply_actor(body, quality == 2)
 	for mesh in body.find_children("*", "MeshInstance3D", true, false):
 		var mi := mesh as MeshInstance3D
 		mi.visibility_range_end = 75.0
@@ -193,7 +198,7 @@ func _idle_clip() -> String:
 	if ARSENAL.two_handed(weapon):
 		return "Idle_Gun"
 	match weapon:
-		"pistol": return "Idle_Pistol"
+		"pistol", "kartal50": return "Idle_Pistol"
 		"bat": return "Idle_Sword"
 	return "Idle"
 
@@ -446,7 +451,7 @@ func _gait_set(shooting: bool) -> String:
 		return "crouch"
 	if ARSENAL.two_handed(weapon):
 		return "gun_fire" if shooting and not _beden.active else "gun"
-	return "pistol" if weapon == "pistol" else "free"
+	return "pistol" if weapon in ["pistol", "kartal50"] else "free"
 
 ## Hareket hızına göre bekle/yürü/koş. Tek seferlik hareket sürerken beklenir.
 func locomotion(speed: float, shooting := false) -> void:
@@ -537,7 +542,7 @@ func head_point() -> Vector3:
 func trigger_reload(seconds := 0.0) -> void:
 	if dead or _oneshot > 0.0 or not ARSENAL.is_firearm(weapon):
 		return
-	var clip := "Reload_Pistol" if weapon == "pistol" else "Reload_Gun"
+	var clip := "Reload_Pistol" if weapon in ["pistol", "kartal50"] else "Reload_Gun"
 	var length := anim.get_animation(clip).length
 	_layer_play(clip, length / seconds if seconds > 0.0 else 1.7, false)
 	if clip == "Reload_Gun" and weapon != "shotgun":
@@ -665,9 +670,9 @@ func _bone_attachment(bone: String) -> BoneAttachment3D:
 ## Avuç içi yerleşim (el kemiğinin yerel ekseninde; +Y parmaklara, +Z işaret parmağı tarafına).
 static func grip(kind: String) -> Transform3D:
 	match kind:
-		"shotgun", "tufek", "makineli", "kalas", "durbunlu":
+		"shotgun", "tufek", "makineli", "kalas", "durbunlu", "mt76":
 			return Transform3D(Vector3(0.9878, 0.156, 0.0), Vector3(0.0392, -0.2485, 0.9678), Vector3(0.1509, -0.956, -0.2516), Vector3(-0.036, 0.088, 0.012))
-		"pistol":
+		"pistol", "kartal50":
 			# Model 30 derece aşağı bakıyor; elde düz dursun.
 			return Transform3D(Vector3(0.9996, 0.03, 0.0), Vector3(0.0021, -0.0698, 0.9976), Vector3(0.0299, -0.9971, -0.0698), Vector3(-0.034, 0.088, 0.022)) * Transform3D(Basis(Vector3.RIGHT, 0.524), Vector3.ZERO)
 	return Transform3D(Vector3(0.9988, 0.0059, 0.0492), Vector3(-0.0496, 0.119, 0.9917), Vector3(0.0, -0.9929, 0.1191), Vector3(-0.036, 0.09, 0.01 if kind == "bottle" else 0.0))

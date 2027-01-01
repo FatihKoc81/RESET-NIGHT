@@ -35,6 +35,7 @@ uniform float gece = 2.2;
 uniform float mavi = 0.6;
 uniform float ay_guc = 0.34;
 uniform float ton = 1.0;
+uniform float close_detail = 0.0;
 varying vec3 wp;
 varying vec3 wn;
 varying float ay;
@@ -88,6 +89,13 @@ void fragment() {
 #endif
 	float kaba = m.g;
 	vec3 renk = dogrusal(a.rgb) * ton;
+#ifdef DETAIL
+	// Original micro-surface tone from the existing noise atlas, only close to camera.
+	float dn = (texture(gurultu, wp.xz * 5.0 + vec2(wp.y*1.8, wp.y*3.1)).r - .5);
+	float detail_fade = (1.0-smoothstep(5.,18.,length(wp-CAMERA_POSITION_WORLD)))*close_detail;
+	renk *= 1.0 + dn*0.22*detail_fade;
+	kaba = clamp(kaba+dn*0.10*detail_fade,.04,1.0);
+#endif
 	vec3 yn = wn;
 #ifdef ZEMIN
 	float g1 = texture(gurultu, wp.xz * 0.031).r;
@@ -362,16 +370,19 @@ func _material(key: String, wet: float, rain: bool) -> ShaderMaterial:
 	var baked := not key.ends_with("_vc")
 	var kind := key.trim_suffix("_vc")
 	var flags := ""
+	var quality := preload("res://scripts/graphics_quality.gd").quality()
+	if quality >= 1 and not kind in ["bitki", "leke", "yazi"]:
+		flags += "#define DETAIL\n"
 	var leaf := kind == "bitki"
 	var see_through := kind.begins_with("tel") or kind == "leke"
 	if baked:
 		flags += "#define HARITA\n"
 	var bump := _doku(kind, "nor")
-	if bump != null:
+	if bump != null and (quality > 0 or GROUND.has(kind)):
 		flags += "#define KABARTMA\n"
 	if GROUND.has(kind):
 		flags += "#define ZEMIN\nuniform vec3 kutu_a;\nuniform vec3 kutu_b;\nuniform vec3 merkez;\n"
-		if rain:
+		if rain and quality > 0:
 			flags += "#define YAGMUR\n"
 	elif kind.begins_with("c_"):
 		flags += "#define CAM\n"
@@ -399,6 +410,7 @@ func _material(key: String, wet: float, rain: bool) -> ShaderMaterial:
 	mat.shader = _shaders[flags]
 	mat.set_shader_parameter("alb", _doku(kind, "alb", "png" if see_through or leaf else "jpg"))
 	mat.set_shader_parameter("ton", TON.get(kind, 1.0))
+	mat.set_shader_parameter("close_detail", [0.0,.82,1.0][quality])
 	if bump != null:
 		mat.set_shader_parameter("nor", bump)
 	var orm := _doku(kind, "orm")

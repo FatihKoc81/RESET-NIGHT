@@ -33,3 +33,16 @@ static func configure_viewport(viewport: Viewport, value: int) -> void:
 	viewport.scaling_3d_scale = render_scale(value)
 	viewport.mesh_lod_threshold = [4.0, 2.0, 1.0][value]
 	viewport.msaa_3d = Viewport.MSAA_DISABLED if value < HIGH else Viewport.MSAA_2X
+
+
+# Independent, device-local camera preference; old saves are never migrated.
+static func first_person() -> bool:
+	var cfg := ConfigFile.new()
+	cfg.load(PATH)
+	return bool(cfg.get_value("graphics", "first_person", false))
+
+static func save_first_person(value: bool) -> bool:
+	var cfg := ConfigFile.new()
+	cfg.load(PATH)
+	cfg.set_value("graphics", "first_person", value)
+	return cfg.save(PATH) == OK

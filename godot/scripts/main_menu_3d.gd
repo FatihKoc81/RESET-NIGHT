@@ -20,7 +20,7 @@ const CHARACTERS := [
 	{"id": "scout", "name": "İZCİ", "model": "raider_punk_f", "slot": Rect2(157, 133, 92, 63), "story": "Sokakları ezbere bilir, çeteden kaçıp geldi."},
 ]
 const CARS := [["polis", "POLİS ARACI"], ["devriye", "DEVRİYE KAMYONETİ"], ["polis_suv", "MÜDAHALE ARACI"], ["sedan", "SEDAN"], ["taksi", "TAKSİ"], ["station", "STATION"], ["minivan", "MİNİBÜS"], ["hatchback", "HATCHBACK"]]
-const VERSION_NAME := "1.33.1"
+const VERSION_NAME := "1.33.2"
 const GraphicsQuality := preload("res://scripts/graphics_quality.gd")
 const PORT := 2456
 
@@ -738,9 +738,15 @@ func _show_weapons(selected := "", back := Callable()) -> void:
 	var row := UI.line(18)
 	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_body.add_child(row)
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size.x = 330
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = true
+	row.add_child(scroll)
 	var list := UI.column(8)
-	list.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	row.add_child(list)
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(list)
 	for id in PlayerProfile.GEAR:
 		if PlayerProfile.GEAR[id][0] in ["primary", "weapon"]:
 			_weapon_card(list, id)
@@ -1143,6 +1149,7 @@ func _show_controls() -> void:
 	_switch(cols[1], "kos", "Görünmez joystick", "Yalnızca parmağın ekrandayken göster.", m.floating_stick, func(v: bool) -> void: m.set_option("floating_stick", v))
 	_switch(cols[1], "ates", "Soldaki ateş tuşu", "İkinci ateş tuşunu göster.", m.left_trigger, func(v: bool) -> void: m.set_option("left_trigger", v))
 	_switch(cols[1], "titresim", "Kamera hareketini azalt", "Sarsıntıyı ve koşu sırasında açının değişimini azalt.", m.low_motion, func(v: bool) -> void: m.set_option("low_motion", v))
+	_switch(cols[1], "nisan", "Birinci şahıs kamera", "Tek oyunculu eski yıllarda ayrıca FPS görüşü. Gemi zaten FPS.", GraphicsQuality.first_person(), func(v: bool) -> void: GraphicsQuality.save_first_person(v))
 	var tools := UI.line(10)
 	cols[1].add_child(tools)
 	_button(tools, "TUŞ DÜZENİ", _show_editor, "kizil", Vector2(0, 58), "parmak")

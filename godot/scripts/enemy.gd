@@ -248,7 +248,7 @@ func _physics_process(delta: float) -> void:
 	if ((NetworkManager.in_match and NetworkManager.is_host) or LocalGamepad.active) and not dead:
 		_retarget -= delta
 		if _retarget<=0 and pending_hit<=0:
-			_retarget = .32
+			_retarget = .26 + float(get_instance_id() % 13) * .01
 			_choose_target()
 
 	if dead:

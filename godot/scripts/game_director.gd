@@ -962,6 +962,10 @@ func _spawn_wave(count: int, gunners:= 0, boss:= false, extra:= {}) -> void:
 
 func _milestone(final_wave: bool) -> void:
 	_sfx("objective", -5.0 if final_wave else -10.0)
+	var hud := get_tree().get_first_node_in_group("hud")
+	if is_instance_valid(hud):
+		hud.show_message("GÖREV AŞAMASI TAMAMLANDI" if final_wave else "DALGA TAMAMLANDI")
+
 	if OS.has_feature("mobile") and MobileInputManager.vibration:
 		Input.vibrate_handheld(55 if final_wave else 24)
 

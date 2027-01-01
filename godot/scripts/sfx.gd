@@ -16,7 +16,7 @@ var _noise:= RandomNumberGenerator.new()
 var _cache_lock:= Mutex.new()
 var _synth_lock:= Mutex.new()
 var _bake_task:= -1
-const ALL_SOUNDS:= ["logo_hit", "heli", "explosion", "eas", "siren", "wind", "radio", "shotgun", "swing", "hit", "step1", "step2", "step3", "step4", "punch", "pistol", "reload", "objective", "pickup", "glass", "fire_burst", "horn", "heartbeat", "fire", "clang", "rain", "thunder"]
+const ALL_SOUNDS:= ["logo_hit", "heli", "explosion", "eas", "siren", "wind", "radio", "shotgun", "swing", "hit", "step1", "step2", "step3", "step4", "wet_step", "deck_step", "sea_air", "mt76_fx", "kartal_fx", "punch", "pistol", "reload", "objective", "pickup", "glass", "fire_burst", "horn", "heartbeat", "fire", "clang", "rain", "thunder"]
 ## Gerçek kayıtlar (assets/audio/gercek, hepsi CC0): ad -> [dosya, çeşit sayısı, ses farkı dB, perde oynaması].
 ## Listede olmayan adlar aşağıda sentezlenir.
 const REAL:= {
@@ -236,6 +236,13 @@ func _make(sound: String) -> AudioStreamWAV:
 			data = _impact(0.2, 115.0, 650.0, 0.75)
 		"step1", "step2", "step3", "step4":
 			data = _step(int(sound.substr(4)))
+		"mt76_fx", "kartal_fx":
+			data = _fictional_fx(sound == "kartal_fx")
+		"wet_step", "deck_step":
+			data = _quality_step(sound == "wet_step")
+		"sea_air":
+			data = _quality_sea()
+			looping = true
 		"reload":
 			data = _pump()
 		"pickup":
@@ -702,4 +709,42 @@ func _radio(seconds: float) -> PackedFloat32Array:
 		hp = 0.9 * (hp + n - prev)
 		prev = n
 		a[i] = hp * 0.35 * exp( - t * 4.0) + sin(TAU * 1200.0 * t) * 0.15 * (1.0 if t < 0.08 else 0.0)
+	return a
+
+# Original virtual material Foley. Not a recording and no musical phrase.
+func _quality_step(wet: bool) -> PackedFloat32Array:
+	var samples := _buffer(.19 if wet else .24)
+	var hiss := 0.0
+	for i in range(samples.size()):
+		var t := float(i)/RATE
+		hiss = lerpf(hiss,_noise.randf_range(-1.0,1.0),.35 if wet else .13)
+		var soft := sin(TAU*(106.0 if wet else 145.0)*t)*exp(-t*27.0)
+		var contact := (hiss*.65+soft*.35)*minf(t*130.0,1.0)*exp(-t*(14.0 if wet else 21.0))
+		samples[i] = contact*.56
+	return samples
+
+func _quality_sea() -> PackedFloat32Array:
+	var a := _buffer(5.0)
+	var slow := 0.0
+	var fine := 0.0
+	for i in range(a.size()):
+		var t := float(i)/RATE
+		var n := _noise.randf_range(-1.0,1.0)
+		slow = lerpf(slow,n,.010)
+		fine = lerpf(fine,n,.045)
+		var swell := .36+.16*cos(TAU*t*.4)+.09*sin(TAU*t*.6)
+		a[i]=(slow*.75+fine*.25)*swell
+	_seam(a,.4)
+	return a
+
+## Stylized action-game audio. A synthetic abstract impact/noise envelope;
+## not modeled after a real weapon or copied recording.
+func _fictional_fx(heavy: bool) -> PackedFloat32Array:
+	var a := _buffer(.27 if heavy else .20)
+	var n := 0.0
+	for i in range(a.size()):
+		var t:=float(i)/RATE
+		n=lerpf(n,_noise.randf_range(-1.0,1.0),.32)
+		var impact:= sin(TAU*(84.0 if heavy else 121.0)*t)*exp(-t*19.0)
+		a[i]=(n*.66*exp(-t*31.0)+impact*.34)*minf(t*1200.0,1.0)
 	return a

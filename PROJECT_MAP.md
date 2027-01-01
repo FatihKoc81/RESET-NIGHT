@@ -57,3 +57,9 @@ Her yeni sahne, script, oyun modu, faction, kontrol veya export adımı eklendi�
 ## Mavi Ufuk (bağımsız yolcu gemisi görevi)
 - `godot/scripts/ship_map.gd`, `godot/shaders/ship_ocean.gdshader`, `godot/assets/ship/`, `godot/GEMI.md`.
 - Hikâye ekranındaki ayrı görev düğmesi, ayrı görev kaydı; ilk bölüm ve yıllık kayıt anahtarları korunur.
+
+## 1.33.2 / 83 — Kalite
+- `night_quality_atmosphere.gd` / `night_air.gdshader`: bütün harita/yıl varyantları için düşük maliyetli hareketli ortam.
+- `night_surface_detail.gd`: özgün, ortak yüzey mikro detayı.
+- `graphics_quality.gd`: yerel, isteğe bağlı FPS kamerası; mevcut grafik ayarları ve kontrol eşleşmeleri korunur.
+- `validate_quality83.gd`: izole kayıt profili, yerleşik bölüm girişleri, kalite ölçümleri ve ekran yakalama.

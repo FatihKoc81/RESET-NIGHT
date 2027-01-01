@@ -101,7 +101,7 @@ func gun(model: String) -> void:
 	var body := (load(HUMAN_MODEL.WEAPONS[model]) as PackedScene).instantiate() as Node3D
 	holder.add_child(body)
 	body.rotation.y = -PI / 2
-	if model == "pistol":
+	if model in ["pistol","kartal50"]:
 		body.rotation = Vector3(0, -PI / 2, 0)
 		holder.rotation.z = -0.52
 	elif model == "bat":

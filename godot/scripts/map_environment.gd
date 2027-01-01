@@ -79,6 +79,7 @@ func _ready() -> void:
 	weather.dark = bool(plan.blackout)
 	add_child(weather)
 	_isik_ortami()
+	_quality_atmosphere()
 	if not is_ship:
 		_glow_layer = preload("res://scripts/parilti.gd").new()
 		add_child(_glow_layer)
@@ -996,3 +997,22 @@ func route(from: Vector3, to: Vector3) -> Vector3:
 	var mid := (near + far) * 0.5
 	var flat := Vector2(from.x - mid.x, from.z - mid.z).length()
 	return near if flat > 3.8 else far
+
+## Map-wide atmosphere and color response; no new collision or mission changes.
+func _quality_atmosphere() -> void:
+	var quality := preload("res://scripts/graphics_quality.gd").quality()
+	var env := ($WorldEnvironment as WorldEnvironment).environment
+	env.adjustment_brightness = 1.025 if not bool(plan.blackout) else 1.06
+	env.adjustment_contrast = [1.025,1.055,1.075][quality]
+	env.adjustment_saturation = 0.94 if str(plan.weather) in ["rain","storm","fog"] else 1.04
+	# Leave the existing baked light-volume / power state alone. Only the standard
+	# ship scene uses its own sky ambient reflection and engine fog.
+	if is_ship:
+		env.ambient_light_sky_contribution = .26
+		env.ambient_light_energy = maxf(env.ambient_light_energy, .64)
+		env.fog_enabled = false
+	var air := preload("res://scripts/night_quality_atmosphere.gd").new()
+	air.name = "QualityAtmosphere"
+	air.weather = str(plan.weather)
+	air.interior = is_ship
+	add_child(air)

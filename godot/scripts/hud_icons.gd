@@ -14,6 +14,12 @@ const GUN_ORDER := ["tufek", "makineli", "kalas", "shotgun", "pistol", "sopa"]
 static var _sheet: Texture2D
 static var _guns: Texture2D
 static var _scope_icon: Texture2D
+static var _fictional_icons := {}
+static func fictional_icon(model: String) -> Texture2D:
+	if not _fictional_icons.has(model):
+		_fictional_icons[model] = load("res://assets/quality/%s.svg" % model)
+	return _fictional_icons[model]
+
 
 static func scope_icon() -> Texture2D:
 	if _scope_icon == null:
@@ -38,6 +44,9 @@ static func draw_icon(ci: CanvasItem, name: String, c: Vector2, s: float, col: C
 
 ## Silah silueti; kutuya oranı bozulmadan sığar.
 static func draw_gun(ci: CanvasItem, model: String, box: Rect2, col: Color) -> void:
+	if model in ["kartal50","mt76"]:
+		ci.draw_texture_rect(fictional_icon(model),box,false,col)
+		return
 	if model == "durbunlu":
 		ci.draw_texture_rect(scope_icon(), box, false, col)
 		return

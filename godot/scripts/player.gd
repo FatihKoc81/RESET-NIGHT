@@ -75,6 +75,10 @@ var _camera_distance:= -1.0
 var _ship_view := false
 var _ship_weapon: Node3D
 var _ship_weapon_id := ""
+var _view_sleeve: Node3D
+var _view_model_offset := Vector3(.19,-.19,-.28)
+var _view_model_roll := Vector3.ZERO
+var _view_quality := 0
 
 @onready var camera: Camera3D = $CameraPivot/SpringArm3D/Camera3D
 @onready var flashlight: SpotLight3D = $CameraPivot/Flashlight
@@ -115,7 +119,9 @@ func _ready() -> void:
 	var pivot:= get_node_or_null("CameraPivot") as Node3D
 	if pivot != null:
 		_pivot_base = pivot.position
-	_ship_view = NetworkManager.chapter == preload("res://scripts/purge_years.gd").SHIP_CHAPTER
+	var graphics := preload("res://scripts/graphics_quality.gd")
+	_view_quality = graphics.quality()
+	_ship_view = NetworkManager.chapter == preload("res://scripts/purge_years.gd").SHIP_CHAPTER or (graphics.first_person() and not NetworkManager.in_match and not LocalGamepad.active)
 	if _ship_view:
 		_pivot_base.x = 0.0
 		visual_ship_view()
@@ -424,15 +430,59 @@ func visual_ship_view() -> void:
 	if _ship_weapon_id != kind:
 		if is_instance_valid(_ship_weapon):
 			_ship_weapon.queue_free()
-		var scene := load("res://assets/silahlar/%s.glb" % kind) as PackedScene
+		var scene := load(HUMAN_MODEL_SCRIPT.WEAPONS.get(kind, "res://assets/silahlar/%s.glb" % kind)) as PackedScene
 		if scene != null:
 			_ship_weapon=scene.instantiate() as Node3D
 			camera.add_child(_ship_weapon)
 			_ship_weapon_id=kind
 	if is_instance_valid(_ship_weapon):
+		if _view_sleeve == null:
+			_create_view_sleeve()
+		var walking := clampf(Vector2(velocity.x,velocity.z).length()/7.0,0.0,1.0)
+		var motion := .14 if MobileInputManager.low_motion else 1.0
+		var reload_fraction := float(ammo_state(weapon_slot)[3])
+		var animation := sin(clampf(reload_fraction,0.0,1.0)*PI) if reload_fraction>=0 else 0.0
+		var sway := Vector3(sin(_sway*1.15)*.012, cos(_sway*2.3)*.009, 0)*walking*motion*(.23 if focused else 1.0)
+		var target := Vector3(.19 if not focused else .04,-.19-animation*.075,-.28+_recoil*.036)+sway
+		_view_model_offset = _view_model_offset.lerp(target, .32)
+		_view_model_roll = _view_model_roll.lerp(Vector3(-_recoil*.065-animation*.11, animation*.10,animation*-.26+sway.x*.5),.3)
 		_ship_weapon.visible=not scoped() and not dead
-		_ship_weapon.position=Vector3(.19 if not focused else .04,-.19,-.28+_recoil*.035)
-		_ship_weapon.rotation=Vector3(-_recoil*.045,0,0)
+		_ship_weapon.position=_view_model_offset
+		_ship_weapon.rotation=_view_model_roll
+		if is_instance_valid(_view_sleeve):
+			_view_sleeve.visible=_ship_weapon.visible
+			_view_sleeve.position=_view_model_offset+Vector3(.06,-.08,.07)
+			_view_sleeve.rotation=_view_model_roll
+
+# Stylized fictional sleeve detail for the optional camera. Purely visual; no weapon
+# operation, aim ray, ammunition, input bindings, or saved data modified.
+func _create_view_sleeve() -> void:
+	_view_sleeve=Node3D.new()
+	_view_sleeve.name="QualityViewSleeve"
+	camera.add_child(_view_sleeve)
+	var fabric := StandardMaterial3D.new()
+	fabric.albedo_color=Color("#222b31")
+	fabric.roughness=.90
+	fabric.normal_enabled=_view_quality>0
+	if _view_quality>0:
+		fabric.normal_texture=preload("res://scripts/night_surface_detail.gd").grain()
+		fabric.normal_scale=.23
+	var cuff := StandardMaterial3D.new()
+	cuff.albedo_color=Color("#566069")
+	cuff.roughness=.81
+	for i in range(2):
+		var mesh:= CapsuleMesh.new()
+		mesh.radial_segments=10 if _view_quality==0 else 14
+		mesh.rings=4 if _view_quality==0 else 6
+		mesh.radius=.049 if i==0 else .04
+		mesh.height=.17 if i==0 else .07
+		mesh.material=fabric if i==0 else cuff
+		var part:=MeshInstance3D.new()
+		part.mesh=mesh
+		part.rotation.x=PI*.4
+		part.position=Vector3(.045,-.045,.095 if i==0 else .035)
+		part.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_view_sleeve.add_child(part)
 
 func _smooth_camera_arm(delta: float) -> void:
 	var arm:= get_node_or_null("CameraPivot/SpringArm3D") as SpringArm3D
@@ -552,7 +602,7 @@ func _physics_process(delta: float) -> void:
 		velocity.x = planar.x
 		velocity.z = planar.y
 		var gamepad_active: bool = _pad_local() or (is_instance_valid(mobile_input) and mobile_input.has_gamepad())
-		if not OS.has_feature("mobile") and not gamepad_active and not focused:
+		if not OS.has_feature("mobile") and not gamepad_active and not focused and not _ship_view:
 			rotation.y = lerp_angle(rotation.y, atan2( - direction.x, - direction.z), delta * 8.0)
 	else:
 		velocity.x = move_toward(velocity.x, 0.0, move_speed * 5.0 * delta)
@@ -601,6 +651,16 @@ func _footsteps(delta: float, sprinting: bool) -> void:
 		var sfx:= get_node_or_null("/root/Sfx")
 		if sfx != null and sfx.has_method("step"):
 			sfx.step(-24.0 if crouched else (-11.0 if sprinting else -14.0))
+			var map := get_tree().get_first_node_in_group("karakol_map")
+			if is_instance_valid(map):
+				var weather: String = str(map.plan.weather)
+				if weather in ["rain","storm"]:
+					sfx.play("wet_step", -24.0 if crouched else -18.0)
+					var layer: Node = preload("res://scripts/iz_katmani.gd").of(get_tree().current_scene)
+					if layer != null: layer.splash(global_position + Vector3.UP*.055)
+				elif bool(map.is_ship):
+					sfx.play("deck_step", -25.0 if crouched else -20.0)
+
 
 ## Bir birim: ikinci silaha bir fişek, ana silaha beş mermi.
 const ROUNDS_PER_SHELL:= 5
@@ -610,7 +670,7 @@ func add_ammo(amount: int) -> void:
 	shotgun_reserve += amount
 	rifle_reserve += rounds
 	_sfx("pickup", -8.0)
-	_notify("+%d mermi, +%d %s" % [rounds, amount, "tabanca mermisi" if secondary_id == "pistol" else "kartuş"])
+	_notify("+%d mermi, +%d %s" % [rounds, amount, "tabanca mermisi" if secondary_id in ["pistol", "kartal50"] else "kartuş"])
 
 func add_first_aid(amount: int) -> void:
 	var overflow: int = $InventoryManager.add_item("first_aid", amount)

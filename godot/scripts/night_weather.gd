@@ -68,7 +68,8 @@ func _ready() -> void:
 	_moon_base = _moon.light_energy
 	_ambient_base = _env.ambient_light_energy
 	if kind in ["rain", "storm"]:
-		_make_rain(260 if kind == "rain" else 380)
+		var grade := preload("res://scripts/graphics_quality.gd").quality()
+		_make_rain(int((260 if kind == "rain" else 380) * [0.48,0.78,1.0][grade]))
 		Sfx.loop("rain", self, -15.0 if kind == "rain" else -11.0)
 	set_process(kind == "storm")
 

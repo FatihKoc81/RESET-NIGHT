@@ -135,14 +135,15 @@ func _draw() -> void:
 	var down := is_held()
 	var r := radius * (0.95 if down else 1.0)
 	var alpha := 0.42 if dimmed else 1.0
-	var skin := "tus_ates" if fire else "tus"
-	if down:
-		skin = "tus_ates_basili" if fire else "tus_basili"
-	elif active:
-		skin = "tus_basili"
-	# Plakanın görünen çemberi resmin beşte dördüdür.
-	var wide := r / 0.8
-	draw_texture_rect(plate(skin + ".png"), Rect2(c - Vector2(wide, wide), Vector2(wide, wide) * 2.0), false, Color(1, 1, 1, 0.95 if not dimmed else 0.6))
+	# Thin, translucent glass-style buttons preserve thumb targets and contrast.
+	var fill := Color(.16,.075,.055,.62) if fire else Color(.025,.043,.060,.44)
+	if active: fill = Color(.27,.19,.10,.64)
+	if down: fill = Color(.46,.28,.12,.78)
+	draw_circle(c,r,Color(fill, fill.a * alpha))
+	draw_arc(c,r-1.0,0,TAU,48,Color(.84,.90,.97,.50*alpha) if not fire else Color(1.0,.46,.24,.85*alpha),1.8,true)
+	if active or down:
+		draw_arc(c,r-5.0,0,TAU,48,Color(1.0,.72,.31,.52*alpha),2.0,true)
+
 	if _pop > 0.0:
 		draw_arc(c, r + (1.0 - _pop) * 14.0, 0.0, TAU, 48, Color(1.0, 0.75, 0.4, _pop * 0.6), 2.5, true)
 	if progress >= 0.0:

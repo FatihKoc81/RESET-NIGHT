@@ -389,3 +389,11 @@ func _process(delta: float) -> void:
 		s[1] = speed
 		_shells.set_instance_transform(i, Transform3D(Basis(s[2], s[3]).scaled(Vector3.ONE * float(s[5])), at))
 	set_process(busy)
+
+
+## Wet pavement and rain footsteps, original visual sparkles. Budgeted to 2/4/6
+## particles using the existing fixed pool, without affecting collision.
+func splash(at: Vector3) -> void:
+	var grade := preload("res://scripts/graphics_quality.gd").quality()
+	for i in range([2,4,6][grade]):
+		_chip(at+Vector3(randf_range(-.10,.10),.02,randf_range(-.10,.10)),Vector3(randf_range(-.8,.8),randf_range(.45,1.35),randf_range(-.8,.8)),randf_range(.012,.032),Color(.53,.69,.80))
