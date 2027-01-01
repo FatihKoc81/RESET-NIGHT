@@ -111,6 +111,15 @@ jobs:
           sha256sum "$A" > out/SHA256SUMS
           # Ayrı test uygulaması: yalnız bu derlemede paket adı .test ve ad "RESET NIGHT Test".
           cp godot/export_presets.cfg "$RUNNER_TEMP/presets.play"
+          cp godot/android/build/build.gradle "$RUNNER_TEMP/build.gradle.play"
+          # Ölçüm yapılandırılmadı; paket denetimi yalnız bu test derlemesinde .test paketine göre yapılır.
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('godot/android/build/build.gradle');s=p.read_text()
+          a="android.defaultConfig.applicationId != 'com.fatihkoc.resetnight.godot3d')"
+          assert s.count(a)==1
+          p.write_text(s.replace(a,"android.defaultConfig.applicationId != 'com.fatihkoc.resetnight.godot3d.test')"))
+          PY
           python3 - <<'PY'
           from pathlib import Path
           p=Path('godot/export_presets.cfg');s=p.read_text()
@@ -122,6 +131,7 @@ jobs:
           T=out/RESET-NIGHT-Test-1.33.0-81.aab
           godot --headless --path godot --export-release 'Android Play' "$PWD/$T"
           cp "$RUNNER_TEMP/presets.play" godot/export_presets.cfg
+          cp "$RUNNER_TEMP/build.gradle.play" godot/android/build/build.gradle
           java -jar "$RUNNER_TEMP/bundletool.jar" validate --bundle="$T"
           java -jar "$RUNNER_TEMP/bundletool.jar" dump manifest --bundle="$T" > out/test-manifest.xml
           python3 - <<'PY'
