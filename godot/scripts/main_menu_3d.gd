@@ -388,6 +388,12 @@ func _on_home_action(id: String) -> void:
 			_show_briefing("solo", _show_home)
 		"story":
 			_show_chapters("story")
+		"ship":
+			var previous := _chapter
+			_chapter = YEARS.SHIP_CHAPTER
+			_show_briefing("solo", func() -> void:
+				_chapter = previous
+				_show_home())
 		"attack", "defense":
 			_set_side(id)
 			_show_briefing("solo", _show_home)

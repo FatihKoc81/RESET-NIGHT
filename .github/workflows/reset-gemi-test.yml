@@ -419,20 +419,23 @@ jobs:
           adb logcat -c
           adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p "$pkg" | grep -F 'Status: ok'
           pid=$(adb shell pidof "$pkg" | tr -d '\r' | awk '{print $1}')
-          # Açılış videosunu geç.
-          for i in 1 2 3; do sleep 4; adb shell input tap 1500 60; done
-          for i in $(seq 1 30); do adb logcat -d -s godot | grep -q 'RN_TEST_SHIP_STARTED' && break; sleep 3; adb shell input tap 1500 60; done
+          # Açılış videosu kendi bitsin; sağ üstteki çanta düğmesine dokunulmaz.
+          for i in $(seq 1 40); do adb logcat -d -s godot | grep -q 'RN_TEST_SHIP_STARTED' && break; sleep 3; done
           adb logcat -d -s godot | grep -F 'RN_TEST_SHIP_STARTED'
-          sleep 20
-          adb shell input tap 800 360
-          sleep 3
+          for i in $(seq 1 30); do adb logcat -d -s godot | grep -q 'RN_TEST_FPS.*scene=Main3D' && break; sleep 3; done
+          sleep 15
+          # Girişi geç: ekranın üst ortasına dokun.
+          adb shell input tap 800 200
+          sleep 6
+          adb shell input tap 800 200
+          sleep 6
           adb exec-out screencap -p > "$ev/gemi-1.png"
           tesseract "$ev/gemi-1.png" stdout --psm 11 2>/dev/null | tr '\n' ' ' | head -c 600; echo
           # Sol altta yürü, sağda kaydırarak bak.
-          for k in 1 2 3; do
-            adb shell input swipe 250 560 250 380 5000
-            adb shell input swipe 1100 360 1350 360 700
-            adb shell input swipe 250 560 380 450 4000
+          for k in 1 2 3 4; do
+            adb shell input swipe 250 560 250 380 9000
+            adb shell input swipe 1100 400 1400 400 3000
+            adb shell input swipe 250 560 380 450 6000
           done
           adb exec-out screencap -p > "$ev/gemi-2.png"
           sleep 30
@@ -495,4 +498,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh release create reset-night-test-1331-gemi apk/RESET-NIGHT-Test-1.33.1-82.apk apk/SHA256SUMS --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "RESET NIGHT Test 1.33.1 (82) Mavi Ufuk gemi" --notes "Ayrı test uygulaması (com.fatihkoc.resetnight.godot3d.test). Play sürümünün yanına kurulur. Geçici test anahtarıyla imzalı; Play'e gönderilmez. Sanal cihaz sonuçları: ship=${{ needs.ship.result }} consent=${{ needs.consent.result }}. Gerçek telefonda denenmedi."
+          gh release create reset-night-test-1331-gemi-2 apk/RESET-NIGHT-Test-1.33.1-82.apk apk/SHA256SUMS --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "RESET NIGHT Test 1.33.1 (82) Mavi Ufuk gemi, ana ekranda gemi düğmesi" --notes "Ayrı test uygulaması (com.fatihkoc.resetnight.godot3d.test). Play sürümünün yanına kurulur. Geçici test anahtarıyla imzalı; Play'e gönderilmez. Gemi görevi ana ekrandaki MAVİ UFUK • GEMİ GÖREVİ düğmesiyle açılır. Sanal cihaz sonuçları: gemi oyunu=${{ needs.ship.result }}, izin seçimi=${{ needs.consent.result }}. Gerçek telefonda denenmedi."

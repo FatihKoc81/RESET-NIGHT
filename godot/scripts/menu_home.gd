@@ -156,6 +156,15 @@ func _build() -> void:
 	_button("defense", "card_savunma", "SAVUNMA  •  Karakolu Koru", Rect2(1248, 396, 602, 116), "r")
 	_button("coop", "card_ekip", "EKİP (CO-OP)", Rect2(1248, 510, 602, 122), "r")
 	start_button = _button("start", "btn_start", "OYUNA BAŞLA", Rect2(1268, 656, 568, 140), "r")
+	# Mavi Ufuk gemi görevi: ana ekrandan doğrudan seçilir.
+	var ship := Button.new()
+	ship.name = "ship"
+	ship.text = "MAVİ UFUK  •  GEMİ GÖREVİ"
+	ship.custom_minimum_size = Vector2(0, 64)
+	preload("res://scripts/arayuz.gd").style(ship, "kizil", 26)
+	ship.pressed.connect(func(): action.emit("ship"))
+	_add(ship, Rect2(386, 566, 482, 70), "l")
+	_buttons["ship"] = ship
 	_text("side", Rect2(1300, 796, 520, 34), "r", 22, Color("#f5d7c0"), false, HORIZONTAL_ALIGNMENT_CENTER)
 	# TV/gamepad route: from the default Start focus, UP follows the right
 	# column to the real Settings button, and DOWN returns in reverse.
