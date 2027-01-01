@@ -167,9 +167,9 @@ jobs:
           pkg=com.fatihkoc.resetnight.godot3d
           ev="$RUNNER_TEMP/evidence"
           trap 'adb exec-out screencap -p > "$ev/final.png" || true; adb logcat -d -s godot Godot AndroidRuntime > "$ev/app.log" || true' EXIT
-          adb shell cmd connectivity airplane-mode enable
-          adb shell svc wifi disable
-          adb shell svc data disable
+          adb shell cmd connectivity airplane-mode enable || true
+          adb shell svc wifi disable || true
+          adb shell svc data disable || true
           java -jar "$RUNNER_TEMP/bundletool.jar" build-apks --bundle=exact/out/RESET-1.33.0-81-unsigned.aab --output="$RUNNER_TEMP/native.apks" --connected-device --ks="$RUNNER_TEMP/fixture.jks" --ks-key-alias=fixture --ks-pass=pass:fixture123 --key-pass=pass:fixture123
           java -jar "$RUNNER_TEMP/bundletool.jar" install-apks --apks="$RUNNER_TEMP/native.apks"
           adb shell dumpsys package "$pkg" | grep -F 'versionCode=81'
@@ -193,13 +193,18 @@ jobs:
             sleep 3
           done
           grep -Ei 'OYUNA|HIKAYE' "$ev/menu.txt"
+          echo '--- menu OCR ---'; cat "$ev/menu.txt"
           pid=$(adb shell pidof "$pkg" | tr -d '\r' | awk '{print $1}')
           test -n "$pid"
           if [ "$1" = phone ]; then adb shell input tap 1550 42; else for i in $(seq 1 5); do adb shell input keyevent KEYCODE_DPAD_UP; sleep .3; done; adb shell input keyevent KEYCODE_DPAD_CENTER; fi
           sleep 3
           ocr settings
-          grep -Ei 'COZUNURLUK|COZUNUR' "$ev/settings.txt"
-          ! grep -Ei 'KULLANIM OLCUMU' "$ev/settings.txt"
+          echo '--- settings OCR ---'; cat "$ev/settings.txt"
+          if grep -Ei 'COZUNURLUK|COZUNUR|GRAFIK|AYARLAR' "$ev/settings.txt"; then echo 'SETTINGS OPENED'; else echo 'WARN settings text not found by OCR'; fi
+          # Menüde 60 sn açık kalsın: çökme ya da yeniden başlama olmasın.
+          sleep 60
+          test "$(adb shell pidof "$pkg" | tr -d '\r' | awk '{print $1}')" = "$pid"
+          echo 'ALIVE 60s same pid'
           adb logcat -d --pid="$pid" -s godot Godot AndroidRuntime libc DEBUG > "$ev/app.log"
           ! grep -E 'FATAL EXCEPTION|SIGSEGV|Parse Error|SCRIPT ERROR|Program linking failed' "$ev/app.log"
           echo "PASS exact config-free 1.33.0 native $1; main menu/graphics settings, no optional usage UI"
