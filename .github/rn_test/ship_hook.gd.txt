@@ -1,0 +1,16 @@
+
+
+func _rn_test_ship_hook() -> void:
+	var flag := "/sdcard/Android/data/com.fatihkoc.resetnight.godot3d.test/files/rn_test_ship"
+	if not FileAccess.file_exists(flag) or Engine.has_meta("rn_test_ship_done"):
+		return
+	Engine.set_meta("rn_test_ship_done", true)
+	var probe := Node.new()
+	probe.set_script(load("res://scripts/rn_test_fps_probe.gd"))
+	probe.process_mode = Node.PROCESS_MODE_ALWAYS
+	get_tree().root.add_child.call_deferred(probe)
+	NetworkManager.chapter = YEARS.SHIP_CHAPTER
+	NetworkManager.set_player_side("defense")
+	SaveManager._busy = false
+	print("RN_TEST_SHIP_STARTED")
+	get_tree().change_scene_to_file.call_deferred("res://scenes/Main3D.tscn")
