@@ -5,6 +5,7 @@ const Clock := preload("res://scripts/purge_clock.gd")
 signal chosen(chapter: int)
 signal back
 signal resume
+signal ship_resume
 
 const YEARS := preload("res://scripts/purge_years.gd")
 const FONTS := preload("res://scripts/ui_fonts.gd")
@@ -192,12 +193,18 @@ func refresh(saved_chapter := 0) -> void:
 		card.pressed.connect(func(): chosen.emit(chapter))
 		_row.add_child(card)
 		cards[chapter] = card
-	_foot_button("‹   ANA MENÜ", func(): back.emit())
+	_foot_button("‹   ANA MENÜ", func(): back.emit(),190)
+	_foot_button("MAVİ UFUK  •  GEMİ",func(): chosen.emit(YEARS.SHIP_CHAPTER),230)
+	if FileAccess.file_exists("user://save_ship.dat"):
+		_foot_button("GEMİ KAYDI",func(): ship_resume.emit(),185)
 	if saved_chapter > 0:
 		_foot_button("KAYITTAN DEVAM ET   •   %s" % YEARS.date_of(saved_chapter), func(): resume.emit(), 430)
 	_show_current.call_deferred(top)
 
 func _picture(chapter: int) -> Texture2D:
+	if chapter == YEARS.SHIP_CHAPTER:
+		var shot := "res://assets/ship/atrium.jpg"
+		return load(shot) as Texture2D if ResourceLoader.exists(shot) else load("res://assets/ship/mini_gemi.jpg") as Texture2D
 	var id := chapter
 	if chapter > YEARS.BUILT.size():
 		id = 9 if chapter % 2 == 1 else 10

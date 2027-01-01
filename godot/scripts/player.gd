@@ -72,6 +72,9 @@ const CAMERA_RETURN_SPEED:= 5.0
 
 const MOVE_ACCEL_FACTOR:= 10.0
 var _camera_distance:= -1.0
+var _ship_view := false
+var _ship_weapon: Node3D
+var _ship_weapon_id := ""
 
 @onready var camera: Camera3D = $CameraPivot/SpringArm3D/Camera3D
 @onready var flashlight: SpotLight3D = $CameraPivot/Flashlight
@@ -112,6 +115,10 @@ func _ready() -> void:
 	var pivot:= get_node_or_null("CameraPivot") as Node3D
 	if pivot != null:
 		_pivot_base = pivot.position
+	_ship_view = NetworkManager.chapter == preload("res://scripts/purge_years.gd").SHIP_CHAPTER
+	if _ship_view:
+		_pivot_base.x = 0.0
+		visual_ship_view()
 	_apply_profile_upgrades()
 	if NetworkManager.in_match:
 		max_health = 100.0
@@ -407,9 +414,34 @@ func _process(delta: float) -> void:
 	_auto_search()
 
 
+func visual_ship_view() -> void:
+	if not _ship_view or not is_instance_valid(camera):
+		return
+	var visual := _visual() as Node3D
+	if is_instance_valid(visual):
+		visual.visible=false
+	var kind := str(current_gun().model)
+	if _ship_weapon_id != kind:
+		if is_instance_valid(_ship_weapon):
+			_ship_weapon.queue_free()
+		var scene := load("res://assets/silahlar/%s.glb" % kind) as PackedScene
+		if scene != null:
+			_ship_weapon=scene.instantiate() as Node3D
+			camera.add_child(_ship_weapon)
+			_ship_weapon_id=kind
+	if is_instance_valid(_ship_weapon):
+		_ship_weapon.visible=not scoped() and not dead
+		_ship_weapon.position=Vector3(.19 if not focused else .04,-.19,-.28+_recoil*.035)
+		_ship_weapon.rotation=Vector3(-_recoil*.045,0,0)
+
 func _smooth_camera_arm(delta: float) -> void:
 	var arm:= get_node_or_null("CameraPivot/SpringArm3D") as SpringArm3D
 	if arm == null or not is_instance_valid(camera):
+		return
+	if _ship_view:
+		arm.spring_length=0.0
+		camera.position=Vector3.ZERO
+		visual_ship_view()
 		return
 	arm.spring_length = lerpf(arm.spring_length, 1.62 if focused else (2.55 if roll_left > 0.0 else 2.35), 1.0 - exp(-9.0 * delta))
 	var hit:= arm.get_hit_length()

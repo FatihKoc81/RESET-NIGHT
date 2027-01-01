@@ -1,0 +1,4 @@
+Original fictional Mavi Ufuk passenger liner artwork, procedural material textures, minimap and geometry for FK GAME, 2027.
+New files created for this project; CC0-1.0 dedication to the extent applicable.
+No external ship, commercial game graphics, logos, or copied reference assets.
+Existing game character/weapon, sky, audio and HUD are not newly imported; their existing notices remain in assets/*/LICENSE.txt.

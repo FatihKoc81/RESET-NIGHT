@@ -21,6 +21,9 @@ const Years := preload("res://scripts/purge_years.gd")
 ## Oynanan yılın bütün kuralları (purge_years.gd). Bölüm = bir yılın 20 Temmuz gecesi.
 var plan := Years.plan(1)
 var harbor := false
+var ship := false
+var _ship_chain := 0
+var _ship_chain_at := -10.0
 var lifeline := preload("res://scripts/son_hat.gd").new()
 ## Karakol'da dalga öncesi görevler: hangi dalgadan önce bitirildiyse o bit açılır.
 var task_mask := 0
@@ -133,13 +136,16 @@ func _ready() -> void:
 		plan.health = float(plan.health) * 0.92
 		plan.reaction = float(plan.reaction) * 1.12
 	harbor = bool(plan.harbor)
+	ship = bool(plan.get("ship",false))
 	add_child(lifeline)
 	lifeline.setup(self)
 	hold_left = float(plan.hold)
 	chapter_title = "%s   •   %s" % [plan.date, plan.name]
 	_team_round = NetworkManager.in_match
 	_first_night = not _team_round and not LocalGamepad.active and plan.chapter == 1 and not Years.is_done(1)
-	if harbor:
+	if ship:
+		extract_pos = preload("res://scripts/ship_map.gd").HOLD
+	elif harbor:
 		extract_pos = Harbor.BERTH
 	_build_ui()
 	_music = preload("res://scripts/muzik.gd").new()
@@ -158,7 +164,9 @@ func _ready() -> void:
 	if not NetworkManager.in_match:
 		call_deferred("_start_intro")
 	var intro:= chapter_title + "\n" + ("Karakolun erzak ve cephanesini topla, saldırı dalgalarını püskürt, komuta noktasını şafağa kadar tut." if _defense() else "Kapıdan gir, karakolun cephane ve erzağını ele geçir, karşı saldırıyı kır, komuta noktasını tut.")
-	if harbor:
+	if ship:
+		intro = chapter_title + "\nKabin, restoran ve açık güverte ikmalini topla; atriyumda görevi bitir."
+	elif harbor:
 		intro = chapter_title + "\nİkmali topla, %s panoya güç ver ve feribotu koru." % _count_word(plan.waves.size())
 	var mobile_input:= get_node_or_null("/root/MobileInputManager")
 	if not _first_night and is_instance_valid(mobile_input) and mobile_input.has_method("has_gamepad") and mobile_input.has_gamepad():
@@ -353,6 +361,9 @@ func _end_broadcast() -> void:
 	if not _anons_playing():
 		_sfx("horn", -6.0)
 	_show_phase("RESET NIGHT\n" + chapter_title, 5.0)
+	if ship:
+		say("MAVİ UFUK", "Kabin, restoran ve güvertede üç ikmal sandığı var. Atriyuma dön.", 4.5)
+		return
 	if harbor:
 		say("DENİZ (kaptan)", "Üç sandığı bul. Panolara güç gelene kadar feribot kalkamaz.", 4.5)
 		say("DENİZ (kaptan)", str(plan.news), 5.5)
@@ -436,6 +447,10 @@ func _next_line() -> void:
 		sfx.play("radio", -10.0)
 
 func hit_marker(kill: bool, head:= false) -> void:
+	if ship and not kill:
+		var hud := get_tree().get_first_node_in_group("hud")
+		if hud != null:
+			hud.show_message("İSABET")
 	if is_instance_valid(_battle):
 		_battle.hit(kill, head)
 	_sfx("hit_tick" if not kill else "kill_tick", -13.0 if not kill else -8.0)
@@ -604,6 +619,13 @@ func register_kill(points: int, head:= false, kind:= "", title:= "") -> void:
 		reward.x += 50
 	if is_instance_valid(_battle):
 		_battle.kill(title if title != "" else str(KIND_NAMES.get(kind, "Saldırgan" if _defense() else "Nöbetçi")), head, reward.x)
+	if ship:
+		_ship_chain = _ship_chain + 1 if elapsed - _ship_chain_at < 2.0 else 1
+		_ship_chain_at = elapsed
+		if _ship_chain == 2:
+			var notice := get_tree().get_first_node_in_group("hud")
+			if notice != null:
+				notice.show_message("İKİLİ SERİ")
 	kills += 1
 	score += reward.x
 	kill_credits += reward.y
@@ -1201,7 +1223,7 @@ func _end(victory: bool) -> void:
 	var news := _retry_hint()
 	if victory:
 		bonus = 100 * maxi(0, Years.stars_of(int(plan.chapter)) - previous)
-		news = "%s %s" % [Years.date_of(int(plan.chapter) + 1), "açıldı" if before <= int(plan.chapter) else "seni bekliyor"]
+		news = "Mavi Ufuk görevi tamamlandı." if ship else "%s %s" % [Years.date_of(int(plan.chapter) + 1), "açıldı" if before <= int(plan.chapter) else "seni bekliyor"]
 		if bonus > 0:
 			news += "   •   Yıldız bonusu +%d kredi" % bonus
 		if stars < 3:
@@ -1213,7 +1235,7 @@ func _end(victory: bool) -> void:
 		var session:= get_node_or_null("/root/NetworkManager")
 		if is_instance_valid(session):
 			side = str(session.player_side)
-		var gained: Dictionary = profile.finish_match(kills, caches_found, _cleared_waves(), victory, side, 150 * (int(plan.chapter) - 1) + bonus)
+		var gained: Dictionary = profile.finish_match(kills, caches_found, _cleared_waves(), victory, side, (300 if ship else 150 * (int(plan.chapter) - 1)) + bonus)
 		gains = [["jeton", "+" + profile.format_number(int(gained["credits"]) + kill_credits), Color("#ffc65a")], ["simsek", "+%d XP" % int(gained["xp"]), Color("#62b6ff")]]
 		if int(gained["levels"]) > 0:
 			gains.append(["yildiz", "SEVİYE %d" % int(profile.level), Color("#ffc65a")])
@@ -1224,7 +1246,7 @@ func _end(victory: bool) -> void:
 		"news": news})
 	if is_instance_valid(_restart_button):
 		_restart_button.text = "TEKRAR OYNA" if victory else "TEKRAR DENE"
-		_next_button.visible = victory and not NetworkManager.in_match
+		_next_button.visible = victory and not NetworkManager.in_match and not ship
 		_next_button.text = "SIRADAKİ YIL  •  %s" % Years.date_of(int(plan.chapter) + 1)
 		if NetworkManager.in_match:
 			_restart_button.text = "EKİP LOBİSİNE DÖN"
@@ -1233,8 +1255,9 @@ func _end(victory: bool) -> void:
 	if is_instance_valid(saver):
 		saver.set("_busy", true)
 		saver.set("_dirty", false)
-	if not _team_round and FileAccess.file_exists(SAVE_PATH):
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH))
+	var active_save: String = SaveManager.path_for(int(plan.chapter))
+	if not _team_round and FileAccess.file_exists(active_save):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(active_save))
 	get_tree().paused = true
 
 ## Üçüncü yıldız: gecenin düşmanlarının onda dokuzu.
@@ -1251,8 +1274,9 @@ func _save_record(final_score: int, victory: bool, stars := 0) -> int:
 		best = final_score
 		config.set_value("records", record_key, best)
 	if victory:
-		config.set_value("records", "chapter%d_done" % chapter, true)
-		config.set_value("records", "chapter%d_stars" % chapter, maxi(stars, int(config.get_value("records", "chapter%d_stars" % chapter, 0))))
+		config.set_value("records", "ship_done" if ship else "chapter%d_done" % chapter, true)
+		var star_key := "ship_stars" if ship else "chapter%d_stars" % chapter
+		config.set_value("records", star_key, maxi(stars, int(config.get_value("records", star_key, 0))))
 	config.save(RECORD_PATH)
 	return best
 

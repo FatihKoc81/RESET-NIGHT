@@ -2,6 +2,11 @@ extends Node
 ## Local Android/desktop persistence. File lives in Godot's user:// directory.
 
 const SAVE_PATH := "user://save_game.dat"
+const SHIP_SAVE_PATH := "user://save_ship.dat"
+const YEARS := preload("res://scripts/purge_years.gd")
+
+func path_for(chapter: int) -> String:
+    return SHIP_SAVE_PATH if chapter == YEARS.SHIP_CHAPTER else SAVE_PATH
 ## Harita yeniden yapılınca artar: eski kayıttaki konum/barikat/sandık durumu yeni haritaya uymaz.
 const MAP_VERSION := 2
 const BARRICADE_SCENE := preload("res://scenes/Barricade.tscn")
@@ -119,7 +124,8 @@ func save_game() -> bool:
         "placed_barricades": barricades,
         "loot_containers": searched_containers
     }
-    var file := FileAccess.open(SAVE_PATH + ".tmp", FileAccess.WRITE)
+    var active_path := path_for(NetworkManager.chapter)
+    var file := FileAccess.open(active_path + ".tmp", FileAccess.WRITE)
     if file == null:
         _busy = false
         push_warning("RESET NIGHT save failed: " + error_string(FileAccess.get_open_error()))
@@ -129,12 +135,13 @@ func save_game() -> bool:
     var ok := file.get_error() == OK
     file.close()
     _busy = false
-    return ok and DirAccess.rename_absolute(ProjectSettings.globalize_path(SAVE_PATH + ".tmp"), ProjectSettings.globalize_path(SAVE_PATH)) == OK
+    return ok and DirAccess.rename_absolute(ProjectSettings.globalize_path(active_path + ".tmp"), ProjectSettings.globalize_path(active_path)) == OK
 
-func resume() -> bool:
-    if NetworkManager.in_match or not FileAccess.file_exists(SAVE_PATH):
+func resume(ship: bool = false) -> bool:
+    var active_path := SHIP_SAVE_PATH if ship else SAVE_PATH
+    if NetworkManager.in_match or not FileAccess.file_exists(active_path):
         return false
-    var data = JSON.parse_string(FileAccess.get_file_as_string(SAVE_PATH))
+    var data = JSON.parse_string(FileAccess.get_file_as_string(active_path))
     if not data is Dictionary or not data.get("player_stats") is Dictionary:
         return false
     if int(data.get("chapter",1)) < 1 or not data.get("side","defense") in ["defense","attack"]:
@@ -152,9 +159,10 @@ func resume() -> bool:
     return true
 
 func load_game() -> bool:
-    if not FileAccess.file_exists(SAVE_PATH):
+    var active_path := path_for(NetworkManager.chapter)
+    if not FileAccess.file_exists(active_path):
         return false
-    var file := FileAccess.open(SAVE_PATH, FileAccess.READ)
+    var file := FileAccess.open(active_path, FileAccess.READ)
     if file == null:
         push_warning("RESET NIGHT save could not be opened")
         return false

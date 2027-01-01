@@ -53,3 +53,7 @@ Proje geçmişinde Godot 4 3D hedefi belirlenmişti; ancak mevcut README tek ba�
 
 ## Harita güncelleme kuralı
 Her yeni sahne, script, oyun modu, faction, kontrol veya export adımı eklendiğinde bu dosyayı güncelle.
+
+## Mavi Ufuk (bağımsız yolcu gemisi görevi)
+- `godot/scripts/ship_map.gd`, `godot/shaders/ship_ocean.gdshader`, `godot/assets/ship/`, `godot/GEMI.md`.
+- Hikâye ekranındaki ayrı görev düğmesi, ayrı görev kaydı; ilk bölüm ve yıllık kayıt anahtarları korunur.

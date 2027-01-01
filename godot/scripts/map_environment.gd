@@ -4,6 +4,9 @@ extends Node3D
 ## yanan araçlar ve Arınma gecesi aydınlatması. Oynanış koordinatları (sandıklar, tahliye
 ## noktası, sınırlar) game_director.gd ve doğrulama betiğiyle aynıdır.
 
+const SHIP := preload("res://scripts/ship_map.gd")
+var is_ship := false
+var ship_map: RefCounted
 const HARBOR := preload("res://scripts/harbor.gd")
 const YEARS := preload("res://scripts/purge_years.gd")
 const WEATHER := preload("res://scripts/night_weather.gd")
@@ -49,7 +52,11 @@ func _ready() -> void:
 	_make_materials()
 	plan = YEARS.plan(NetworkManager.chapter)
 	is_harbor = bool(plan.harbor)
-	if is_harbor:
+	is_ship = bool(plan.get("ship",false))
+	if is_ship:
+		ship_map = SHIP.new()
+		ship_map.build(self)
+	elif is_harbor:
 		HARBOR.new().build(self)
 	else:
 		gercek = GERCEK.new()
@@ -72,9 +79,10 @@ func _ready() -> void:
 	weather.dark = bool(plan.blackout)
 	add_child(weather)
 	_isik_ortami()
-	_glow_layer = preload("res://scripts/parilti.gd").new()
-	add_child(_glow_layer)
-	_glow_layer.build("liman" if is_harbor else "karakol", str(plan.weather))
+	if not is_ship:
+		_glow_layer = preload("res://scripts/parilti.gd").new()
+		add_child(_glow_layer)
+		_glow_layer.build("liman" if is_harbor else "karakol", str(plan.weather))
 	if plan.blackout:
 		set_power(false)
 	_start_director()
@@ -620,6 +628,8 @@ func set_alarm(on: bool) -> void:
 var cover_points: Array[Vector3] = []
 
 func entry_points(faction: String) -> Array:
+	if is_ship:
+		return SHIP.ENTRIES
 	if is_harbor:
 		return HARBOR.SPAWNS[faction]
 	return KARAKOL_ENTRIES.get(faction, [])
@@ -919,9 +929,11 @@ func _place_player() -> void:
 	var pos := Vector3(0, 0.2, 1.5) if side == "defense" else Vector3(0, 0.2, 27.0)
 	if is_harbor:
 		pos = Vector3(0,0.2,6) if side == "defense" else Vector3(0,0.2,28)
+	if is_ship:
+		pos = Vector3(0,.20,7.3) if side=="defense" else Vector3(0,.20,31.5)
 	var facing := 0.0
 	player.global_position = pos
-	if side == "defense" and not is_harbor:
+	if side == "defense" and not is_harbor and not is_ship:
 		facing = PI
 	player.rotation.y = facing
 	if "yaw" in player:
@@ -955,11 +967,15 @@ func _spawn_allies(side: String, pos: Vector3, facing: float) -> void:
 const OPENINGS := [[Vector3(0, 0, 15.5), Vector3(0, 0, 8.5)], [Vector3(25.5, 0, -4), Vector3(18.5, 0, -4)], [Vector3(-25.5, 0, 4), Vector3(-18.5, 0, 4)]]
 
 func is_inside(p: Vector3) -> bool:
+	if is_ship:
+		return absf(p.x)<15.0 and absf(p.z)<35.0
 	if is_harbor:
 		return p.z <= 12.0
 	return absf(p.x) < 22.4 and p.z > -20.4 and p.z < 12.4
 
 func route(from: Vector3, to: Vector3) -> Vector3:
+	if is_ship:
+		return ship_map.route(from,to)
 	if is_harbor:
 		return Vector3.INF
 	var a := is_inside(from)

@@ -1,0 +1,148 @@
+name: RESET NIGHT Mavi Ufuk • unsigned Android and real scene checks
+on:
+  push:
+    branches: [chatgpt/reset-night-gemi]
+    paths: ['godot/**', '.github/workflows/reset-ship-unsigned.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: 11076708
+          accept-android-sdk-licenses: true
+          packages: "platform-tools platforms;android-36 build-tools;36.1.0 ndk;29.0.14206865"
+      - name: Download same Godot 4.6.3 and bundletool as verified source
+        run: |
+          set -euo pipefail
+          base=https://github.com/godotengine/godot-builds/releases/download/4.6.3-stable
+          curl -fsSL --retry 3 "$base/Godot_v4.6.3-stable_linux.x86_64.zip" -o "$RUNNER_TEMP/godot.zip"
+          unzip -oq "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/gd"
+          sudo ln -sf "$RUNNER_TEMP/gd/Godot_v4.6.3-stable_linux.x86_64" /usr/local/bin/godot
+          curl -fsSL --retry 3 "$base/Godot_v4.6.3-stable_export_templates.tpz" -o "$RUNNER_TEMP/templates.tpz"
+          mkdir -p "$HOME/.local/share/godot/export_templates/4.6.3.stable"
+          unzip -jq "$RUNNER_TEMP/templates.tpz" 'templates/android_source.zip' -d "$HOME/.local/share/godot/export_templates/4.6.3.stable"
+          curl -fsSL --retry 3 https://github.com/google/bundletool/releases/download/1.18.2/bundletool-all-1.18.2.jar -o "$RUNNER_TEMP/bundletool.jar"
+          godot --version
+          python3 -c 'import PIL' || python3 -m pip install --disable-pip-version-check 'Pillow==11.3.0'
+      - name: Apply isolated Play opt-in measurement source without config
+        run: |
+          set -euo pipefail
+          python3 fk_build_overlay/prepare_source.py resetnight .
+          mkdir -p "$HOME/.config/godot" godot/android/build
+          printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\n' "$ANDROID_HOME" "$JAVA_HOME" > "$HOME/.config/godot/editor_settings-4.6.tres"
+          unzip -oq "$HOME/.local/share/godot/export_templates/4.6.3.stable/android_source.zip" -d godot/android/build
+          printf '4.6.3.stable\n' > godot/android/.build_version
+          touch godot/android/build/.gdignore
+          python3 - <<'PY'
+          from pathlib import Path
+          manifest=Path('godot/android/build/src/main/AndroidManifest.xml')
+          s=manifest.read_text()
+          assert 'android:screenOrientation="landscape"' in s or 'android:screenOrientation="sensorLandscape"' in s
+          s=s.replace('android:screenOrientation="landscape"','android:screenOrientation="sensorLandscape"')
+          import shutil
+          banner=Path('godot/android/build/src/main/res/drawable-xhdpi')
+          banner.mkdir(parents=True,exist_ok=True)
+          shutil.copy2('godot/assets/reset_night_tv_banner.png', banner/'reset_night_tv_banner.png')
+          # Android TV quality TV-LB: legacy TV-only icon size per density; no phone resource changes.
+          from PIL import Image
+          icon=Image.open('godot/assets/reset_night_icon.png').convert('RGBA')
+          resources=Path('godot/android/build/src/main/res')
+          for density,size in [('mdpi',80),('hdpi',120),('xhdpi',160),('xxhdpi',240),('xxxhdpi',320)]:
+              target=resources/f'mipmap-television-{density}'
+              target.mkdir(parents=True,exist_ok=True)
+              icon.resize((size,size),Image.Resampling.LANCZOS).save(target/'icon.png')
+          # Modern TV keeps adaptive mask and the original approved same-source layers.
+          adaptive=resources/'mipmap-television-anydpi-v26'
+          adaptive.mkdir(parents=True,exist_ok=True)
+          (adaptive/'icon.xml').write_text('<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android"><background android:drawable="@mipmap/icon_background"/><foreground android:drawable="@mipmap/icon_foreground"/></adaptive-icon>')
+          assert s.count('<application')==1 and 'android:banner=' not in s
+          assert 'android.software.leanback' not in s and 'android.hardware.touchscreen' not in s
+          s=s.replace('<application','<uses-feature android:name="android.software.leanback" android:required="false" />\n    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />\n    <application android:banner="@drawable/reset_night_tv_banner"',1)
+          manifest.write_text(s)
+          p=Path('godot/android/build/build.gradle')
+          p.write_text(p.read_text()+'''
+          // Preserve actual rotation irrespective of device rotation lock.
+          fileTree(dir: projectDir, include: ['src/**/AndroidManifest.xml']).files.each { File manifestFile ->
+              def xml = manifestFile.getText('UTF-8')
+              def rotated = xml.replace('android:screenOrientation="userLandscape"', 'android:screenOrientation="sensorLandscape"')
+              if (xml != rotated) manifestFile.setText(rotated, 'UTF-8')
+          }
+          ''')
+          PY
+          FK_PLAY_PRESENCE_BUILD=1 FK_PLAY_PRESENCE_COMPILE_ONLY=1 python3 godot/fk_play_presence/patch_generated.py resetnight godot/android/build
+      - name: Compile isolated unsigned Android package
+        run: |
+          set -euo pipefail
+          godot --headless --path godot --import 2>&1 | tee import.log
+          ! grep -E 'SCRIPT ERROR|Parse Error' import.log
+          XDG_DATA_HOME="$RUNNER_TEMP/ship-profile" RN_TEST=1 RN_SHIP_QUALITY=0 timeout 250 godot --headless --path godot --script res://scripts/validate_ship.gd 2>&1 | tee ship-test.log
+          grep -F 'failures=0' ship-test.log
+          ! grep -E 'SCRIPT ERROR|Parse Error|SHIP CHECK' ship-test.log
+          mkdir -p out
+          godot --headless --path godot --export-release 'Android Play' "$PWD/out/RESET-NIGHT-SHIP-UNSIGNED.aab"
+          A=out/RESET-NIGHT-SHIP-UNSIGNED.aab
+          java -jar "$RUNNER_TEMP/bundletool.jar" validate --bundle="$A"
+          java -jar "$RUNNER_TEMP/bundletool.jar" dump manifest --bundle="$A" > out/manifest.xml
+          python3 - <<'PY'
+          import zipfile,xml.etree.ElementTree as E,re,os
+          r=E.parse('out/manifest.xml').getroot();a='{http://schemas.android.com/apk/res/android}';v=r.find('uses-sdk')
+          assert (r.get('package'),r.get(a+'versionCode'),r.get(a+'versionName'),v.get(a+'minSdkVersion'),v.get(a+'targetSdkVersion'))==('com.fatihkoc.resetnight.godot3d','82','1.33.1','24','36')
+          with zipfile.ZipFile('out/RESET-NIGHT-SHIP-UNSIGNED.aab') as z:
+           assert not any('fk-play-presence.json' in n for n in z.namelist())
+           assert not any(re.fullmatch(r'META-INF/(?:MANIFEST\.MF|[^/]+\.(?:SF|RSA|DSA|EC))',n,re.I) for n in z.namelist())
+           assert any(b'Lcom/fk/playpresence/FkPlayPresence;' in z.read(n) for n in z.namelist() if re.fullmatch(r'base/dex/classes[0-9]*\.dex',n))
+          print('PASS unsigned 1.33.1/82 package, native consent adapter compiled without config, size',os.path.getsize('out/RESET-NIGHT-SHIP-UNSIGNED.aab'))
+          PY
+          sha256sum "$A" > out/SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reset-ship-unsigned
+          path: |
+            out/
+            ship-test.log
+          retention-days: 7
+          if-no-files-found: error
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        quality: [0, 1]
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - name: Install matching renderer
+        run: |
+          set -euo pipefail
+          base=https://github.com/godotengine/godot-builds/releases/download/4.6.3-stable
+          curl -fsSL --retry 3 "$base/Godot_v4.6.3-stable_linux.x86_64.zip" -o "$RUNNER_TEMP/godot.zip"
+          unzip -oq "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/gd"
+          sudo ln -sf "$RUNNER_TEMP/gd/Godot_v4.6.3-stable_linux.x86_64" /usr/local/bin/godot
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb libgl1-mesa-dri
+      - name: Capture real game scene at specified quality
+        run: |
+          set -euo pipefail
+          mkdir -p shots
+          godot --headless --path godot --import > "$RUNNER_TEMP/import.log" 2>&1
+          ! grep -E 'SCRIPT ERROR|Parse Error' "$RUNNER_TEMP/import.log"
+          XDG_DATA_HOME="$RUNNER_TEMP/profile" RN_TEST=1 RN_SHIP_QUALITY=${{ matrix.quality }} RN_SHIP_SHOTS="$PWD/shots" LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s "-screen 0 1280x720x24" godot --audio-driver Dummy --path godot --resolution 1280x720 --script res://scripts/validate_ship.gd 2>&1 | tee shots/render.log
+          grep -F 'failures=0' shots/render.log
+          ! grep -E 'SCRIPT ERROR|Parse Error|SHIP CHECK' shots/render.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reset-ship-real-views-${{ matrix.quality }}
+          path: shots/
+          retention-days: 7
+          if-no-files-found: error

@@ -5,6 +5,8 @@ const FIRST_YEAR := 2025
 const NIGHT := "20 TEMMUZ"
 ## Bu bölümden sonra sayılar artık büyümez; yalnız koşullar değişerek döner. Gece hep kazanılabilir kalır.
 const HARDEST := 20
+## Independent bonus mission; never consumes an annual record or unlock.
+const SHIP_CHAPTER := 9001
 
 ## Elle kurulan yıllar. Her dizinin elemanı bir dalgadır (Liman'da bir pano saldırısı).
 ## tasks: hangi dalgadan önce hangi görev yapılır.
@@ -89,19 +91,19 @@ const LATER := [
 ]
 
 static func year_of(chapter: int) -> int:
-	return FIRST_YEAR + maxi(1, chapter) - 1
+	return 2027 if chapter == SHIP_CHAPTER else FIRST_YEAR + maxi(1, chapter) - 1
 
 static func date_of(chapter: int) -> String:
-	return "%s %d" % [NIGHT, year_of(chapter)]
+	return "ÖZEL GÖREV" if chapter == SHIP_CHAPTER else "%s %d" % [NIGHT, year_of(chapter)]
 
 static func is_harbor(chapter: int) -> bool:
 	return chapter % 2 == 0
 
 static func map_name(chapter: int) -> String:
-	return "LİMAN" if is_harbor(chapter) else "KARAKOL"
+	return "MAVİ UFUK" if chapter == SHIP_CHAPTER else ("LİMAN" if is_harbor(chapter) else "KARAKOL")
 
 static func title_of(chapter: int) -> String:
-	return "%d. BÖLÜM   •   %s   •   %s" % [chapter, date_of(chapter), str(_raw(chapter)["name"])]
+	return "MAVİ UFUK • AÇIK DENİZ" if chapter == SHIP_CHAPTER else "%d. BÖLÜM   •   %s   •   %s" % [chapter, date_of(chapter), str(_raw(chapter)["name"])]
 
 static func _raw(chapter: int) -> Dictionary:
 	if chapter <= BUILT.size():
@@ -117,6 +119,10 @@ static func _fill(source: Dictionary, key: String, size: int) -> Array:
 
 ## Bir bölümün bütün kuralları. Eksik alanlar bölüm numarasından hesaplanır.
 static func plan(chapter: int) -> Dictionary:
+	if chapter == SHIP_CHAPTER:
+		var ship := plan(3)
+		ship.merge({"chapter":SHIP_CHAPTER,"year":2027,"date":"ÖZEL GÖREV","name":"MAVİ UFUK","tag":"AÇIK DENİZ","news":"Üç ikmal noktasını bul, ekibini koru ve atriyuma dön.","ship":true,"harbor":false,"blackout":false,"weather":"clear","tasks":{},"waves":[5,6,8],"gunners":[0,1,2],"shields":[0,0,1],"throwers":[0,0,0],"snipers":[0,0,0],"rush":[5],"boss":"GÖLGE","bosses":1},true)
+		return ship
 	chapter = maxi(1, chapter)
 	var raw := _raw(chapter)
 	var step := mini(chapter, HARDEST) - 1
@@ -225,12 +231,14 @@ static func _records() -> ConfigFile:
 
 static func score_key(chapter: int) -> String:
 	# İlk iki anahtar eski sürümlerdendir; rekorlar kaybolmasın diye aynen kalır.
+	if chapter == SHIP_CHAPTER:
+		return "ship_score"
 	return "best_score" if chapter == 1 else ("harbor_score" if chapter == 2 else "chapter%d_score" % chapter)
 
 static func is_done(chapter: int, file: ConfigFile = null) -> bool:
 	if file == null:
 		file = _records()
-	return bool(file.get_value("records", "chapter%d_done" % chapter, false))
+	return bool(file.get_value("records", "ship_done" if chapter == SHIP_CHAPTER else "chapter%d_done" % chapter, false))
 
 static func best_of(chapter: int, file: ConfigFile = null) -> int:
 	if file == null:
@@ -240,7 +248,7 @@ static func best_of(chapter: int, file: ConfigFile = null) -> int:
 static func stars_of(chapter: int, file: ConfigFile = null) -> int:
 	if file == null:
 		file = _records()
-	return int(file.get_value("records", "chapter%d_stars" % chapter, 1 if is_done(chapter, file) else 0))
+	return int(file.get_value("records", "ship_stars" if chapter == SHIP_CHAPTER else "chapter%d_stars" % chapter, 1 if is_done(chapter, file) else 0))
 
 ## Açık olan en ileri bölüm: kazanılan son gecenin bir sonrası.
 static func open_until(file: ConfigFile = null) -> int:
@@ -254,7 +262,7 @@ static func open_until(file: ConfigFile = null) -> int:
 	return maxi(1, top)
 
 static func is_open(chapter: int, file: ConfigFile = null) -> bool:
-	return chapter <= open_until(file)
+	return chapter == SHIP_CHAPTER or chapter <= open_until(file)
 
 ## Yıl sisteminden önce Liman kilitsizdi. O sürümde oynamış birinin Liman'ı açık kalır.
 static func keep_old_access(played_before: bool) -> void:

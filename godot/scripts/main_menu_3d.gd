@@ -142,6 +142,7 @@ func _build_shell() -> void:
 	_years.chosen.connect(func(chapter: int) -> void: _choose_chapter(chapter, _year_mode))
 	_years.back.connect(_show_home)
 	_years.resume.connect(_continue_game)
+	_years.ship_resume.connect(func()->void: _continue_game(true))
 
 	_panel_wrap = MarginContainer.new()
 	_panel_wrap.name = "PanelPage"
@@ -538,6 +539,8 @@ func _show_briefing(mode: String, back: Callable = Callable()) -> void:
 func _goals(plan: Dictionary, defense: bool) -> Array[String]:
 	var waves: int = plan.waves.size()
 	var hold := roundi(float(plan.hold))
+	if plan.get("ship",false):
+		return ["Kabin, restoran ve güvertede ikmal ara", "%d dalgayı atlat" % waves, "Atriyumu %d saniye koru" % hold]
 	if plan.harbor:
 		return ["Üç ikmal sandığını bul", "%d panoya güç ver, gelen %d saldırıyı durdur" % [waves, waves], "Feribot kalkana kadar iskeleyi %d saniye tut" % hold]
 	if plan.chapter == 1:
@@ -1254,8 +1257,8 @@ func _set_touch_sensitivity(value: float) -> void:
 	_settings.save("user://settings.cfg")
 	MobileInputManager.set_touch_sensitivity(0.005 * value)
 
-func _continue_game() -> void:
-	if not SaveManager.resume():
+func _continue_game(ship: bool = false) -> void:
+	if not SaveManager.resume(ship):
 		_say("Geçerli bir tek oyunculu kayıt bulunamadı.")
 
 func _exit_game() -> void:

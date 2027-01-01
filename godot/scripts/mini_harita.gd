@@ -28,7 +28,7 @@ func _process(delta: float) -> void:
 	if not is_instance_valid(_director):
 		_director = get_tree().get_first_node_in_group("director")
 	if _map == null and is_instance_valid(_director):
-		_map = load("res://assets/arayuz/mini_%s.jpg" % ("liman" if bool(_director.harbor) else "karakol"))
+		_map = load("res://assets/ship/mini_gemi.jpg") if _director.plan.get("ship",false) else load("res://assets/arayuz/mini_%s.jpg" % ("liman" if bool(_director.harbor) else "karakol"))
 	_tick -= delta
 	if _tick <= 0.0:
 		# Saniyede 30 çizim yeter.
