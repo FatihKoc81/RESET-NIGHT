@@ -115,7 +115,7 @@ jobs:
            print('NATIVE SYMBOL FILES IN BUNDLE:',len(syms))
           print('PASS package SDK unsigned exact scoped config native adapter compiled')
           PY
-          sha256sum "$A" > out/SHA256SUMS
+          sha256sum "$A" | tee out/SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
           name: reset-play84-configured-unsigned
