@@ -58,6 +58,10 @@ private class Prefs(private val p:SharedPreferences):PlayPresenceState{
 private suspend fun Task<*>.ok(ms:Long=12_000):Boolean=withTimeoutOrNull(ms){
  suspendCancellableCoroutine<Boolean>{c->addOnCompleteListener{t->if(c.isActive)c.resume(t.isSuccessful)}}
 }?:false
+/** Success, or the server refused because no rule exists for this path (so nothing was ever stored there). */
+private suspend fun Task<*>.okOrDenied(ms:Long=12_000):Boolean=withTimeoutOrNull(ms){
+ suspendCancellableCoroutine<Boolean>{c->addOnCompleteListener{t->if(c.isActive)c.resume(t.isSuccessful||(t.exception?.message?.contains("Permission denied",true)==true))}}
+}?:false
 private class PlayTransport(private val ctx:Context,private val cfg:Config,private val prefs:Prefs,private val allowed:()->Boolean):PlayPresenceTransport{
  private var app:FirebaseApp?=null
  private var checkProvider:FirebaseAppCheck?=null
@@ -67,7 +71,7 @@ private class PlayTransport(private val ctx:Context,private val cfg:Config,priva
  override val uid:String? get()=auth?.currentUser?.takeIf{it.isAnonymous}?.uid
  private fun ref(kind:String):DatabaseReference? {
   val u=uid?.takeIf{it.matches(Regex("[A-Za-z0-9_-]{1,128}"))}?:return null
-  return db?.getReference(if(kind=="installApp")"v1/play/installApp/$u" else "v1/play/lastSeen/${cfg.slug}/$u")
+  return db?.getReference(when(kind){"installApp"->"v1/play/installApp/$u";"opens"->"v1/play/opens/${cfg.slug}/$u";else->"v1/play/lastSeen/${cfg.slug}/$u"})
  }
  override suspend fun open(allowNewUser:Boolean):Boolean{
   if(!allowed())return false
@@ -103,6 +107,8 @@ private class PlayTransport(private val ctx:Context,private val cfg:Config,priva
  }
  override suspend fun claim()=allowed()&&(ref("installApp")?.setValue(cfg.slug)?.ok()?:false)
  override suspend fun writeLastSeen()=allowed()&&(ref("lastSeen")?.setValue(ServerValue.TIMESTAMP)?.ok()?:false)
+ override suspend fun writeOpen()=allowed()&&(ref("opens")?.push()?.setValue(ServerValue.TIMESTAMP)?.ok()?:false)
+ override suspend fun deleteOpens()=allowed()&&(ref("opens")?.removeValue()?.okOrDenied()?:false)
  override suspend fun deleteLastSeen()=allowed()&&(ref("lastSeen")?.removeValue()?.ok()?:false)
  override suspend fun deleteClaim()=allowed()&&(ref("installApp")?.removeValue()?.ok()?:false)
  override suspend fun deleteIdentity():Boolean {
@@ -122,6 +128,7 @@ object FkPlayPresence {
  private var transport:PlayTransport?=null
  private var engine:PlayPresenceEngine?=null
  private var loop:Job?=null
+ private var lastOpenMark=0L
  private val scope=CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate)
  private val lock=Mutex()
  @JvmStatic fun install(activity:Activity,slug:String,playPackage:String){
@@ -143,7 +150,12 @@ object FkPlayPresence {
  @JvmStatic fun foreground(value:Boolean){
   if(foreground==value)return
   foreground=value
-  if(value)start()else{loop?.cancel();loop=null;transport?.stopImmediately()}
+  if(value){
+   // Her girişte bir açılış; 30 saniyeden kısa aralıklı dönüşler (ör. ekran döndürme) tek açılış sayılır.
+   val now=System.currentTimeMillis()
+   if(now-lastOpenMark>=30_000||now<lastOpenMark){lastOpenMark=now;engine?.openPending=true}
+   start()
+  }else{loop?.cancel();loop=null;transport?.stopImmediately()}
  }
  private fun start(){
   val p=prefs?:return

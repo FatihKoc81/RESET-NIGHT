@@ -16,6 +16,10 @@ interface PlayPresenceTransport {
     suspend fun open(allowNewUser: Boolean): Boolean
     suspend fun claim(): Boolean
     suspend fun writeLastSeen(): Boolean
+    /** One record per app open: opens/{app}/{uid}/{pushId}. A denied write (rule not yet live) returns false and changes nothing else. */
+    suspend fun writeOpen(): Boolean
+    /** Deletes own open records; true when deleted or when the server has no opens rule (nothing could have been written). */
+    suspend fun deleteOpens(): Boolean
     suspend fun deleteLastSeen(): Boolean
     suspend fun deleteClaim(): Boolean
     suspend fun deleteIdentity(): Boolean
@@ -24,6 +28,8 @@ interface PlayPresenceTransport {
 /** Only foreground, opted-in, independently attested genuine app usage. No user/Play count claims. */
 class PlayPresenceEngine(private val state: PlayPresenceState, private val transport: PlayPresenceTransport,
     private val now: () -> Long, private val foreground: () -> Boolean) {
+    /** Set once per foreground entry by FkPlayPresence; cleared after the open record is written. */
+    @Volatile var openPending=false
     private fun enabled()=foreground() && state.consent && !state.deletePending
     private fun valid(uid:String)=uid.matches(Regex("[A-Za-z0-9_-]{1,128}"))
     suspend fun step():PlayPresenceResult {
@@ -43,6 +49,8 @@ class PlayPresenceEngine(private val state: PlayPresenceState, private val trans
             state.hadData=true;state.lastSeenCleared=false;state.recordsCleared=false
             if(!enabled() || !transport.claim())return PlayPresenceResult.UNAVAILABLE
             if(!enabled() || !transport.writeLastSeen())return PlayPresenceResult.UNAVAILABLE
+            // Açılış kaydı ayrı ve isteğe bağlı: yazılamazsa (kural yoksa) mevcut sayım aynen devam eder.
+            if(openPending && enabled() && transport.writeOpen()) openPending=false
             return PlayPresenceResult.RECORDED
         }finally{transport.stopImmediately()}
     }
@@ -55,6 +63,7 @@ class PlayPresenceEngine(private val state: PlayPresenceState, private val trans
             else {
                 if(!valid(uid) || state.boundUid?.let{it!=uid}==true)return PlayPresenceResult.DELETION_PENDING
                 if(!state.recordsCleared){
+                    if(!foreground()||!transport.deleteOpens())return PlayPresenceResult.DELETION_PENDING
                     if(!state.lastSeenCleared){
                         if(!foreground()||!transport.deleteLastSeen())return PlayPresenceResult.DELETION_PENDING
                         state.lastSeenCleared=true
